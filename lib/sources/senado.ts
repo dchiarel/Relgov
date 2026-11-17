@@ -1,17 +1,11 @@
-import type { BillRefParts } from "@/lib/billref";
-import { asArray, getJson } from "./http";
+import { parseBillRef, type BillRefParts } from "@/lib/billref";
+import { asArray, brasiliaIso, getJson } from "./http";
 import { NOT_FOUND, UNEXPECTED, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://legis.senado.leg.br/dadosabertos";
 
+type OneOrMany<T> = T | T[] | null | undefined;
 type Processo = { id: number; ementa?: string; autoria?: string };
-type Senadores = {
-  ListaParlamentarEmExercicio?: {
-    Parlamentares?: {
-      Parlamentar?: unknown;
-    };
-  };
-};
 type Senador = {
   IdentificacaoParlamentar?: {
     CodigoParlamentar?: string;
@@ -20,6 +14,30 @@ type Senador = {
     UfParlamentar?: string;
   };
 };
+type Senadores = { ListaParlamentarEmExercicio?: { Parlamentares?: { Parlamentar?: OneOrMany<Senador> } } };
+type ItemReuniao = { nome?: string };
+type Parte = { itens?: OneOrMany<ItemReuniao> };
+type Reuniao = {
+  codigo?: string;
+  dataInicio?: string;
+  situacao?: string;
+  colegiados?: { sigla?: string; nome?: string };
+  partes?: OneOrMany<Parte>;
+};
+type AgendaComissoes = { AgendaReuniao?: { reunioes?: { reuniao?: OneOrMany<Reuniao> } | null } };
+type Materia = { SiglaMateria?: string; NumeroMateria?: string; AnoMateria?: string; Parecer?: string };
+type Sessao = {
+  CodigoSessao?: string;
+  Data?: string;
+  Hora?: string;
+  Casa?: string;
+  SituacaoSessao?: string;
+  Materias?: { Materia?: OneOrMany<Materia> } | null;
+};
+type AgendaPlenario = { AgendaPlenario?: { Sessoes?: { Sessao?: OneOrMany<Sessao> } | null } };
+
+const ymd = (iso: string) => iso.replaceAll("-", "");
+const RX_RELATOR = /Relator(?:a)?:\s*([^,;.\n]+)/;
 
 export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
   return {
@@ -44,7 +62,7 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
       const list = r.data?.ListaParlamentarEmExercicio?.Parlamentares;
       if (!list) return { ok: false, error: UNEXPECTED };
       const out: SourceLegislator[] = [];
-      for (const s of asArray(list.Parlamentar as Senador | Senador[])) {
+      for (const s of asArray(list.Parlamentar)) {
         const id = s.IdentificacaoParlamentar;
         if (!id?.CodigoParlamentar || !id.NomeParlamentar) continue;
         out.push({
@@ -58,8 +76,56 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
       return { ok: true, data: out };
     },
 
-    async fetchAgenda(): Promise<SourceResult<AgendaEntry[]>> {
-      return { ok: false, error: "Pauta do Senado ainda não implementada." };
+    async fetchAgenda(fromISO: string, toISO: string): Promise<SourceResult<AgendaEntry[]>> {
+      const out = new Map<string, AgendaEntry>();
+
+      // Comissões
+      const com = await getJson<AgendaComissoes>(fetchImpl, `${BASE}/comissao/agenda/${ymd(fromISO)}/${ymd(toISO)}.json`);
+      if (!com.ok) return com;
+      if (!com.data?.AgendaReuniao) return { ok: false, error: UNEXPECTED };
+      for (const r of asArray(com.data.AgendaReuniao.reunioes?.reuniao)) {
+        if (!r.codigo || !r.dataInicio || /Cancelad/i.test(r.situacao ?? "")) continue;
+        const body = r.colegiados?.nome ?? r.colegiados?.sigla ?? "Comissão do Senado";
+        for (const parte of asArray(r.partes)) {
+          for (const item of asArray(parte.itens)) {
+            const ref = parseBillRef(item.nome ?? "");
+            if (!ref) continue;
+            const sourceKey = `senado:${r.codigo}:${ref.type}-${ref.number}-${ref.year}`;
+            out.set(sourceKey, { house: "senado", ref, body, startsAt: brasiliaIso(r.dataInicio), sourceKey });
+          }
+        }
+      }
+
+      // Plenário: o serviço devolve da data pedida até o fim do mês.
+      // Se a janela vira o mês, consulta também o mês seguinte.
+      const starts = [fromISO];
+      if (toISO.slice(0, 7) !== fromISO.slice(0, 7)) starts.push(`${toISO.slice(0, 7)}-01`);
+      for (const start of starts) {
+        const plen = await getJson<AgendaPlenario>(fetchImpl, `${BASE}/plenario/agenda/mes/${ymd(start)}.json`);
+        if (!plen.ok) return plen;
+        if (!plen.data?.AgendaPlenario) return { ok: false, error: UNEXPECTED };
+        for (const s of asArray(plen.data.AgendaPlenario.Sessoes?.Sessao)) {
+          if (!s.CodigoSessao || !s.Data || s.Data < fromISO || s.Data > toISO) continue;
+          if (/Cancelad/i.test(s.SituacaoSessao ?? "")) continue;
+          const body = s.Casa === "CN" ? "Plenário do Congresso" : "Plenário do Senado";
+          for (const m of asArray(s.Materias?.Materia)) {
+            const number = Number(m.NumeroMateria);
+            const year = Number(m.AnoMateria);
+            if (!m.SiglaMateria || !number || !year) continue;
+            const sourceKey = `senado:plen-${s.CodigoSessao}:${m.SiglaMateria}-${number}-${year}`;
+            const rapporteur = RX_RELATOR.exec(m.Parecer ?? "")?.[1]?.trim();
+            out.set(sourceKey, {
+              house: "senado",
+              ref: { type: m.SiglaMateria, number, year },
+              body,
+              startsAt: brasiliaIso(s.Data, s.Hora ?? "14:00"),
+              ...(rapporteur ? { rapporteur } : {}),
+              sourceKey,
+            });
+          }
+        }
+      }
+      return { ok: true, data: [...out.values()] };
     },
   };
 }

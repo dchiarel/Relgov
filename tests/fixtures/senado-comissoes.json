@@ -1,0 +1,519 @@
+{
+ "AgendaReuniao": {
+  "Metadados": {
+   "Versao": "17/11/2026 00:56:03",
+   "VersaoServico": "2",
+   "DataVersaoServico": "2020-08-07",
+   "DescricaoDataSet": "Agenda das Reuniões das Comissões no período informado."
+  },
+  "reunioes": {
+   "reuniao": [
+    {
+     "codigo": "15060",
+     "versao": "2026-11-15T09:36:07.876",
+     "descricao": "76ª, Extraordinária - Semipresencial",
+     "titulo": "76ª Reunião Extraordinária Semipresencial",
+     "colegiadoCriador": {
+      "codigo": "834",
+      "sigla": "CDH",
+      "nome": "Comissão de Direitos Humanos e Legislação Participativa",
+      "siglaCasa": "SF",
+      "codigoTipo": "21",
+      "descricaoTipo": "Comissão Permanente"
+     },
+     "dataInicio": "2026-11-18T11:15:00.000",
+     "dataInicioFormatadaComObsHorario": "18/11/2026, Logo após a 75ª Reunião",
+     "observacaoHorario": "Logo após a 75ª Reunião",
+     "isExibirNoPortal": "true",
+     "confirmada": "false",
+     "realizada": "false",
+     "foiAgendadaAposTerSidoSuspensa": "false",
+     "codigoSituacao": "1",
+     "situacao": "Agendada",
+     "status": "Agendada",
+     "secreta": "false",
+     "local": "Anexo II, Ala Senador Nilo Coelho, Plenário nº 2",
+     "numReuniao": "76",
+     "urlUltimaPautaSimplesPublicada": "https://legis.senado.leg.br/sdleg-getter/documento/download/21285989-126f-4e57-840a-0c025471cc1a",
+     "urlUltimaPautaCheiaPublicada": "https://legis.senado.leg.br/sdleg-getter/documento/download/858c89a4-7968-45dc-b7f8-1a9474ab2a38",
+     "idUltimaPublicacaoPautaSimples": "21285989-126f-4e57-840a-0c025471cc1a",
+     "tipoPresenca": "Semipresencial",
+     "continuacaoCancelada": "false",
+     "tipo": {
+      "codigo": "2",
+      "descricao": "Extraordinária",
+      "sigla": "EXT"
+     },
+     "sessaoLegislativa": {
+      "codigo": "874",
+      "numeroLegislatura": "57",
+      "numero": "4",
+      "descricao": "57a. Legislatura (2026) - 4a. Sessão Legislativa Ordinária",
+      "inicio": "2026-02-02",
+      "fim": "2026-12-22"
+     },
+     "permitePresencaApp": "true",
+     "permiteVotacaoSemPresencaFisica": "true",
+     "possuiVotacaoSecreta": "false",
+     "dataReuniao": {
+      "codigo": "69242",
+      "dataEvento": "2026-11-18T11:00:00.000",
+      "codigoSituacao": "1",
+      "descricaoSituacao": "Agendada",
+      "realizada": "false"
+     },
+     "colegiados": {
+      "codigo": "834",
+      "nome": "Comissão de Direitos Humanos e Legislação Participativa",
+      "sigla": "CDH",
+      "siglaCasa": "SF",
+      "codigoTipoColegiado": "21",
+      "nomeTipoColegiado": "Comissão Permanente",
+      "numeroReuniao": "76",
+      "isSubcomissao": "false",
+      "composicaoPublica": "true",
+      "publicoPortal": "true"
+     },
+     "partes": [
+      {
+       "codigo": "19399",
+       "nome": "Deliberativa",
+       "codigoTipo": "2",
+       "descricaoTipo": "Deliberativa",
+       "sequencial": "1",
+       "sequencialFormatado": "1ª PARTE",
+       "isDeliberativa": "true",
+       "finalidade": "Deliberação de matérias legislativas na CDH.",
+       "itens": [
+        {
+         "codigo": "113049",
+         "tipo": "MATE",
+         "ordem": "1",
+         "nome": "PLS 253/2017",
+         "relatorio": "Pela rejeição do projeto.",
+         "siglaRelatorio": "Pela rejeição",
+         "doma": {
+          "idProcesso": "6358877"
+         }
+        },
+        {
+         "codigo": "113050",
+         "tipo": "MATE",
+         "ordem": "2",
+         "nome": "SUG 4/2020",
+         "relatorio": "Pela rejeição da sugestão.",
+         "siglaRelatorio": "Pela rejeição",
+         "doma": {
+          "idProcesso": "7893246"
+         }
+        },
+        {
+         "codigo": "113051",
+         "tipo": "MATE",
+         "ordem": "3",
+         "nome": "SUG 27/2021",
+         "relatorio": "Pelo arquivamento da sugestão.",
+         "siglaRelatorio": "Pelo arquivamento",
+         "doma": {
+          "idProcesso": "8161219"
+         }
+        }
+       ]
+      }
+     ],
+     "localReuniao": {
+      "codigo": "1",
+      "descricao": "Anexo II, Ala Senador Nilo Coelho, Plenário nº 2",
+      "ordem": "21",
+      "suportaSve": "true"
+     }
+    },
+    {
+     "codigo": "15028",
+     "versao": "2026-11-16T12:46:20.222",
+     "descricao": "11ª, Reunião - Semipresencial",
+     "titulo": "11ª Reunião Semipresencial",
+     "colegiadoCriador": {
+      "codigo": "1774",
+      "sigla": "CMCVM",
+      "nome": "Comissão Permanente Mista de Combate à Violência contra a Mulher",
+      "siglaCasa": "CN",
+      "codigoTipo": "41",
+      "descricaoTipo": "Comissão Permanente",
+      "materiasOriginadoras": {
+       "nomeFormatado": "OFN 12/2015",
+       "sigla": "OFN",
+       "numero": "00012",
+       "ano": "2015",
+       "idProcesso": "2600591",
+       "codMateriaLegado": "119800"
+      }
+     },
+     "dataInicio": "2026-11-18T14:30:00.000",
+     "dataInicioFormatadaComObsHorario": "18/11/2026 às 14h30",
+     "isExibirNoPortal": "true",
+     "confirmada": "false",
+     "realizada": "false",
+     "foiAgendadaAposTerSidoSuspensa": "false",
+     "codigoSituacao": "1",
+     "situacao": "Agendada",
+     "status": "Agendada",
+     "secreta": "false",
+     "local": "Anexo II, Ala Senador Nilo Coelho, Plenário nº 6",
+     "numReuniao": "11",
+     "linkECidadania": "https://www12.senado.leg.br/ecidadania/visualizacaoaudiencia?id=41130",
+     "urlUltimaPautaSimplesPublicada": "https://legis.senado.leg.br/sdleg-getter/documento/download/3743d9bb-8fb7-4874-80c7-d2ecc3da5ee8",
+     "urlUltimaPautaCheiaPublicada": "https://legis.senado.leg.br/sdleg-getter/documento/download/6f1182ee-d752-4521-a6a5-fc2335dad9fb",
+     "idUltimaPublicacaoPautaSimples": "3743d9bb-8fb7-4874-80c7-d2ecc3da5ee8",
+     "tipoPresenca": "Semipresencial",
+     "continuacaoCancelada": "false",
+     "tipo": {
+      "codigo": "5",
+      "descricao": "Reunião",
+      "sigla": "REU"
+     },
+     "sessaoLegislativa": {
+      "codigo": "874",
+      "numeroLegislatura": "57",
+      "numero": "4",
+      "descricao": "57a. Legislatura (2026) - 4a. Sessão Legislativa Ordinária",
+      "inicio": "2026-02-02",
+      "fim": "2026-12-22"
+     },
+     "permitePresencaApp": "true",
+     "permiteVotacaoSemPresencaFisica": "true",
+     "possuiVotacaoSecreta": "false",
+     "dataReuniao": {
+      "codigo": "69179",
+      "dataEvento": "2026-11-18T14:30:00.000",
+      "codigoSituacao": "1",
+      "descricaoSituacao": "Agendada",
+      "realizada": "false"
+     },
+     "colegiados": {
+      "codigo": "1774",
+      "nome": "Comissão Permanente Mista de Combate à Violência contra a Mulher",
+      "sigla": "CMCVM",
+      "siglaCasa": "CN",
+      "codigoTipoColegiado": "41",
+      "nomeTipoColegiado": "Comissão Permanente",
+      "numeroReuniao": "11",
+      "isSubcomissao": "false",
+      "composicaoPublica": "true",
+      "publicoPortal": "true"
+     },
+     "partes": [
+      {
+       "codigo": "19354",
+       "nome": "Emendas ao PLOA 2027",
+       "codigoTipo": "4",
+       "descricaoTipo": "Reunião de Trabalho",
+       "sequencial": "1",
+       "sequencialFormatado": "1ª PARTE",
+       "isDeliberativa": "false",
+       "evento": {
+        "codigo": "10504",
+        "finalidade": "Discussão e deliberação das emendas a serem apresentadas pela Comissão Mista de Combate à Violência contra a Mulher (CMCVM) ao PLOA 2027 (PLN 24/2026-CN), perante a Comissão Mista de Planos, Orçamentos Públicos e Fiscalização (CMO).",
+        "isPublicado": "true",
+        "isRealizado": "false"
+       },
+       "itens": []
+      },
+      {
+       "codigo": "19375",
+       "nome": "Deliberativa",
+       "codigoTipo": "2",
+       "descricaoTipo": "Deliberativa",
+       "sequencial": "2",
+       "sequencialFormatado": "2ª PARTE",
+       "isDeliberativa": "true",
+       "finalidade": "Apreciação de Requerimentos",
+       "itens": [
+        {
+         "codigo": "112989",
+         "tipo": "MATE",
+         "ordem": "1",
+         "nome": "REQ 42/2026 - CMCVM",
+         "nomeFormatadoComOrdem": "1 - REQ 42/2026 - CMCVM",
+         "descricao": "REQ 42/2026 - CMCVM",
+         "autorItemPauta": {
+          "nomeAutoria": "Deputada Federal Luizianne Lins (REDE/CE)",
+          "isParlamentar": "true",
+          "isColegiado": "false",
+          "possuiOutrosAutores": "false",
+          "tipoAutoriaDomaSigla": "DEPUTADO",
+          "tipoAutoriaDomaDescricao": "Deputado",
+          "parlamentar": {
+           "codigo": "5701",
+           "nome": "Luizianne Lins",
+           "sexo": "F",
+           "isDeputado": "false",
+           "isSenador": "true",
+           "partidoSigla": "REDE"
+          }
+         },
+         "isTerminativo": "false",
+         "tipoPauta": "Pauta",
+         "categoria": "Matéria",
+         "classificacao": {
+          "codigo": "1",
+          "descricao": "Vinculado a uma matéria"
+         },
+         "ordemDeliberacao": "1",
+         "apreciado": "false",
+         "emDeliberacao": "false",
+         "revisado": "false",
+         "resultadoPublico": "false",
+         "cabecalhoParecer": "REQ 42/2026 - CMCVM",
+         "dataHoraEstadoAtual": "2026-11-11T17:09:48.000",
+         "textosPauta": {
+          "ordemNaPauta": "1",
+          "idDoma": "10347206",
+          "idProcesso": "9124417",
+          "identificacao": "Requerimento",
+          "descricaoTipoDoma": "Requerimento",
+          "siglaTipoDoma": "REQUERIMENTO",
+          "dataAtualizacao": "2026-11-10",
+          "codigoColegiado": "1774",
+          "siglaColegiado": "CMCVM",
+          "conteudoInformacional": "REQ 42/2026 - CMCVM",
+          "urlDownload": "https://legis.senado.leg.br/sdleg-getter/documento/download/88bed94b-5f3f-4700-9d43-e920c556cdc4",
+          "descricao": "Requeiro, nos termos do art. 58, §2º, inciso II, da Constituição Federal, combinado com o art. 3º, inciso III e V, da Resolução do Congresso Nacional nº 1, de 2014, a realização de Seminário e Exposição para demonstração de experiências exitosas de tecnologias utilizadas no combate à violência contra a mulher, no âmbito dos 21 Dias de Ativismo de combate à violência contra a Mulher."
+         },
+         "doma": {
+          "idDoma": "10347206",
+          "idProcesso": "9124417",
+          "autoria": "Deputada Federal Luizianne Lins (REDE/CE)",
+          "idTipoDoma": "87",
+          "numeroSedol": "CD262419691200",
+          "descricaoTipoDoma": "Requerimento",
+          "siglaTipoDoma": "REQUERIMENTO",
+          "ementa": "Requeiro, nos termos do art. 58, §2º, inciso II, da Constituição Federal, combinado com o art. 3º, inciso III e V, da Resolução do Congresso Nacional nº 1, de 2014, a realização de Seminário e Exposição para demonstração de experiências exitosas de tecnologias utilizadas no combate à violência contra a mulher, no âmbito dos 21 Dias de Ativismo de combate à violência contra a Mulher.",
+          "dataApresentacao": "2026-11-10T12:58:02.000",
+          "sigla": "REQ",
+          "numero": "00042",
+          "ano": "2026",
+          "identificacao": "REQ 42/2026 - CMCVM",
+          "identificacaoPorExtenso": "Requerimento da Comissão Permanente Mista de Combate à Violência contra a Mulher n° 42, de 2026",
+          "idConteudoInformacional": "7674650",
+          "codigoMateria": "176267",
+          "siglaPorExtenso": "Requerimento",
+          "complementar": "false",
+          "consolidacao": "false",
+          "proposicao": "true",
+          "identificado": "true",
+          "textos": {
+           "idDoma": "10347206",
+           "idProcesso": "9124417",
+           "identificacao": "Requerimento",
+           "descricaoTipoDoma": "Requerimento",
+           "siglaTipoDoma": "REQUERIMENTO",
+           "dataAtualizacao": "2026-11-10",
+           "codigoColegiado": "1774",
+           "conteudoInformacional": "REQ 42/2026 - CMCVM",
+           "urlDownload": "https://legis.senado.leg.br/sdleg-getter/documento/download/88bed94b-5f3f-4700-9d43-e920c556cdc4",
+           "descricao": "Requeiro, nos termos do art. 58, §2º, inciso II, da Constituição Federal, combinado com o art. 3º, inciso III e V, da Resolução do Congresso Nacional nº 1, de 2014, a realização de Seminário e Exposição para demonstração de experiências exitosas de tecnologias utilizadas no combate à violência contra a mulher, no âmbito dos 21 Dias de Ativismo de combate à violência contra a Mulher."
+          },
+          "autorias": {
+           "ordem": "1",
+           "siglaTipo": "DEPUTADO",
+           "descricaoTipo": "Deputado",
+           "isAutoriaComOutros": "false",
+           "nome": "Luizianne Lins",
+           "tratamento": "Deputada",
+           "parlamentar": {
+            "codigo": "5701",
+            "nome": "Luizianne de Oliveira Lins",
+            "nomeParlamentar": "Luizianne Lins",
+            "sexo": "F",
+            "cargo": "Deputada",
+            "nomeComCargo": "Deputada Luizianne Lins",
+            "nomeComCargoResumido": "Dep. Luizianne Lins",
+            "casa": "CD",
+            "ufPartido": "CE",
+            "siglaPartido": "REDE",
+            "partido": "Rede Sustentabilidade",
+            "codigoDeputado": "178866",
+            "urlFoto": "https://www.camara.leg.br/internet/deputado/bandep/178866.jpgmaior.jpg",
+            "urlPagina": "https://www.camara.leg.br/deputados/178866",
+            "isSenador": "false",
+            "isDeputado": "true",
+            "data": "2026-11-10T00:00:00.000"
+           }
+          }
+         },
+         "possuiVotacaoSecreta": "false",
+         "urlDownload": "https://legis.senado.leg.br/sdleg-getter/documento/download/88bed94b-5f3f-4700-9d43-e920c556cdc4"
+        }
+       ]
+      },
+      {
+       "codigo": "19367",
+       "nome": "Audiência Pública Interativa",
+       "codigoTipo": "1",
+       "descricaoTipo": "Audiência Pública Interativa",
+       "sequencial": "3",
+       "sequencialFormatado": "3ª PARTE",
+       "isDeliberativa": "false",
+       "evento": {
+        "codigo": "10512",
+        "finalidade": "Discutir as violações de direitos e as diversas formas de violência contra a mulher idosa, com foco na intersecção entre o envelhecimento populacional e a violência de gênero.",
+        "isPublicado": "true",
+        "isRealizado": "false",
+        "observacoes": "A reunião será interativa, transmitida ao vivo e aberta à participação dos interessados por meio do portal e-cidadania, na internet, em senado.leg.br/ecidadania ou pelo telefone da ouvidoria 0800 061 22 11.",
+        "convidados": [
+         {
+          "codigo": "43836",
+          "ordem": "1",
+          "nome": "Márcia Helena Carvalho Lopes",
+          "sexo": "F",
+          "cargo": "Ministra de Estado das Mulheres",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         },
+         {
+          "codigo": "43837",
+          "ordem": "2",
+          "nome": "Alexandre da Silva",
+          "sexo": "M",
+          "cargo": "Secretário Nacional dos Direitos da Pessoa Idosa (MDHC)",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         },
+         {
+          "codigo": "43840",
+          "ordem": "3",
+          "nome": "Jaceguara Dantas da Silva",
+          "sexo": "F",
+          "cargo": "Conselheira Nacional de Justiça (CNJ)",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         },
+         {
+          "codigo": "43841",
+          "ordem": "4",
+          "nome": "Lúcia Helena Barbosa Brasileiro dos Passos",
+          "sexo": "F",
+          "cargo": "Promotora de Justiça da Pessoa Idosa - MPDFT",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         },
+         {
+          "codigo": "43843",
+          "ordem": "5",
+          "nome": "Renato Sérgio de Lima",
+          "sexo": "M",
+          "cargo": "Diretor-Presidente do Fórum Brasileiro de Segurança Pública (FBSP)",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         },
+         {
+          "codigo": "43842",
+          "ordem": "6",
+          "nome": "Maria Cecília de Souza Minayo",
+          "sexo": "F",
+          "cargo": "Doutora em Saúde Pública",
+          "isDepoentePresente": "false",
+          "isPorVideoConferencia": "false",
+          "codigoSituacao": "1"
+         }
+        ],
+        "domasRelacionados": {
+         "finalidade": "C",
+         "descricaoFinalidade": "Solicitação de realização de Audiência Pública Interativa",
+         "ordem": "1",
+         "doma": {
+          "idDoma": "10231654",
+          "idProcesso": "9054195",
+          "autoria": "Deputada Federal Luizianne Lins (REDE/CE)",
+          "idTipoDoma": "87",
+          "numeroSedol": "CD262233392500",
+          "descricaoTipoDoma": "Requerimento",
+          "siglaTipoDoma": "REQUERIMENTO",
+          "ementa": "Requeiro, nos termos do art. 58, §2º, inciso II, da Constituição Federal, combinado com o art. 3º, inciso III e V, da Resolução do Congresso Nacional nº1, de 2014, a realização de audiência pública para discutir as violações de direitos e as diversas formas de violência contra a mulher idosa, com foco na intersecção entre o envelhecimento populacional e a violência de gênero",
+          "dataApresentacao": "2026-05-27T09:18:22.000",
+          "sigla": "REQ",
+          "numero": "00032",
+          "ano": "2026",
+          "identificacao": "REQ 32/2026 - CMCVM",
+          "identificacaoPorExtenso": "Requerimento da Comissão Permanente Mista de Combate à Violência contra a Mulher n° 32, de 2026",
+          "idConteudoInformacional": "7659035",
+          "codigoMateria": "174328",
+          "siglaPorExtenso": "Requerimento",
+          "complementar": "false",
+          "consolidacao": "false",
+          "proposicao": "true",
+          "identificado": "true",
+          "textos": [
+           {
+            "idDoma": "10231654",
+            "idProcesso": "9054195",
+            "identificacao": "Requerimento",
+            "descricaoTipoDoma": "Requerimento",
+            "siglaTipoDoma": "REQUERIMENTO",
+            "dataAtualizacao": "2026-05-27",
+            "codigoColegiado": "1774",
+            "conteudoInformacional": "REQ 32/2026 - CMCVM",
+            "urlDownload": "https://legis.senado.leg.br/sdleg-getter/documento/download/c1c2a928-fa44-48bd-8522-77be1d0877e6",
+            "descricao": "Requeiro, nos termos do art. 58, §2º, inciso II, da Constituição Federal, combinado com o art. 3º, inciso III e V, da Resolução do Congresso Nacional nº1, de 2014, a realização de audiência pública para discutir as violações de direitos e as diversas formas de violência contra a mulher idosa, com foco na intersecção entre o envelhecimento populacional e a violência de gênero"
+           },
+           {
+            "idDoma": "10271552",
+            "identificacao": "Listagem ou relatório descritivo",
+            "descricaoTipoDoma": "Listagem ou relatório descritivo",
+            "siglaTipoDoma": "LISTAGEM_RELATORIO",
+            "dataAtualizacao": "2026-07-08",
+            "codigoColegiado": "1774",
+            "urlDownload": "https://legis.senado.leg.br/sdleg-getter/documento/download/2fe22a78-f9a8-4429-9963-2ffc42b824ac",
+            "descricao": "Lista de presença da 9ª Reunião"
+           }
+          ],
+          "autorias": {
+           "ordem": "1",
+           "siglaTipo": "DEPUTADO",
+           "descricaoTipo": "Deputado",
+           "isAutoriaComOutros": "false",
+           "nome": "Luizianne Lins",
+           "tratamento": "Deputada",
+           "parlamentar": {
+            "codigo": "5701",
+            "nome": "Luizianne de Oliveira Lins",
+            "nomeParlamentar": "Luizianne Lins",
+            "sexo": "F",
+            "cargo": "Deputada",
+            "nomeComCargo": "Deputada Luizianne Lins",
+            "nomeComCargoResumido": "Dep. Luizianne Lins",
+            "casa": "CD",
+            "ufPartido": "CE",
+            "siglaPartido": "REDE",
+            "partido": "Rede Sustentabilidade",
+            "codigoDeputado": "178866",
+            "urlFoto": "https://www.camara.leg.br/internet/deputado/bandep/178866.jpgmaior.jpg",
+            "urlPagina": "https://www.camara.leg.br/deputados/178866",
+            "isSenador": "false",
+            "isDeputado": "true",
+            "data": "2026-05-27T00:00:00.000"
+           }
+          }
+         }
+        }
+       },
+       "itens": []
+      }
+     ],
+     "localReuniao": {
+      "codigo": "3",
+      "descricao": "Anexo II, Ala Senador Nilo Coelho, Plenário nº 6",
+      "ordem": "22",
+      "suportaSve": "true"
+     }
+    }
+   ]
+  }
+ }
+}

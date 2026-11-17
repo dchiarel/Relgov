@@ -3,6 +3,8 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { listOpenContacts } from "@/lib/data/contacts";
+import { listUpcomingAgenda } from "@/lib/data/agenda";
+import { AgendaList } from "@/components/agenda-list";
 import { sortPending } from "@/lib/contacts/pending";
 import { billLabel, formatDate } from "@/lib/labels";
 import { completeContactAction } from "./registros/actions";
@@ -10,8 +12,11 @@ import { completeContactAction } from "./registros/actions";
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   const user = await requireUser();
   const { erro } = await searchParams;
-  const open = await listOpenContacts(getDb(), user);
-  const pending = sortPending(open, todayInSaoPaulo());
+  const db = getDb();
+  const today = todayInSaoPaulo();
+  const open = await listOpenContacts(db, user);
+  const pending = sortPending(open, today);
+  const myAgenda = await listUpcomingAgenda(db, user, today, { ownerId: user.id });
   const byId = new Map(open.map((c) => [c.id, c]));
 
   return (
@@ -69,7 +74,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
       </section>
 
-      <div id="em-pauta" />
+      <section className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-lg font-bold">Meus projetos em pauta</h2>
+          <Link href="/pauta" className="text-sm text-brand underline">
+            Ver todos
+          </Link>
+        </div>
+        <AgendaList items={myAgenda} empty="Nenhum projeto seu em pauta nos próximos 14 dias." />
+      </section>
     </div>
   );
 }

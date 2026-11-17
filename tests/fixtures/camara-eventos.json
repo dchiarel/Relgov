@@ -1,0 +1,100 @@
+{
+ "dados": [
+  {
+   "id": 83249,
+   "uri": "https://dadosabertos.camara.leg.br/api/v2/eventos/83249",
+   "dataHoraInicio": "2026-11-17T13:00",
+   "dataHoraFim": null,
+   "situacao": "Convocada",
+   "descricaoTipo": "Reunião Deliberativa",
+   "descricao": "Definição das emendas da comissão ao Projeto de Lei Orçamentária Anual para 2027",
+   "localExterno": null,
+   "orgaos": [
+    {
+     "id": 537480,
+     "uri": "https://dadosabertos.camara.leg.br/api/v2/orgaos/537480",
+     "sigla": "CPD",
+     "nome": "Comissão de Defesa dos Direitos das Pessoas com Deficiência",
+     "apelido": "Defesa dos Direitos das Pessoas com Deficiência",
+     "codTipoOrgao": 2,
+     "tipoOrgao": "Comissão Permanente",
+     "nomePublicacao": "Comissão de Defesa dos Direitos das Pessoas com Deficiência",
+     "nomeResumido": "Pessoas com Deficiência"
+    }
+   ],
+   "localCamara": {
+    "nome": "Anexo II, Plenário 13",
+    "predio": null,
+    "sala": null,
+    "andar": null
+   },
+   "urlRegistro": null
+  },
+  {
+   "id": 82887,
+   "uri": "https://dadosabertos.camara.leg.br/api/v2/eventos/82887",
+   "dataHoraInicio": "2026-11-18T14:00",
+   "dataHoraFim": null,
+   "situacao": "Convocada",
+   "descricaoTipo": "Reunião Deliberativa",
+   "descricao": "Definição das Emendas da Comissão ao Projeto de Lei Orçamentária Anual para 2027",
+   "localExterno": null,
+   "orgaos": [
+    {
+     "id": 539385,
+     "uri": "https://dadosabertos.camara.leg.br/api/v2/orgaos/539385",
+     "sigla": "CCOM",
+     "nome": "Comissão de Comunicação",
+     "apelido": "Comunicação",
+     "codTipoOrgao": 2,
+     "tipoOrgao": "Comissão Permanente",
+     "nomePublicacao": "Comissão de Comunicação",
+     "nomeResumido": "Comunicação"
+    }
+   ],
+   "localCamara": {
+    "nome": "Anexo II, Plenário 11",
+    "predio": null,
+    "sala": null,
+    "andar": null
+   },
+   "urlRegistro": null
+  },
+  {
+   "id": 82418,
+   "uri": "https://dadosabertos.camara.leg.br/api/v2/eventos/82418",
+   "dataHoraInicio": "2026-11-18T10:22",
+   "dataHoraFim": null,
+   "situacao": "Convocada",
+   "descricaoTipo": "Sessão Não Deliberativa Solene",
+   "descricao": "Homenagem aos 30 anos de criação da ANEEL - Agência Nacional de Energia Elétrica",
+   "localExterno": null,
+   "orgaos": [
+    {
+     "id": 111,
+     "uri": "https://dadosabertos.camara.leg.br/api/v2/orgaos/111",
+     "sigla": "CN",
+     "nome": "CONGRESSO NACIONAL",
+     "apelido": "CONGRESSO NACIONAL",
+     "codTipoOrgao": 81001,
+     "tipoOrgao": "Órgão do Congresso Nacional",
+     "nomePublicacao": "CN",
+     "nomeResumido": "Congresso Nacional"
+    }
+   ],
+   "localCamara": {
+    "nome": "Plenário do Senado Federal",
+    "predio": null,
+    "sala": null,
+    "andar": null
+   },
+   "urlRegistro": null
+  }
+ ],
+ "links": [
+  {
+   "rel": "self",
+   "href": "x"
+  }
+ ]
+}

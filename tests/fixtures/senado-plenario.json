@@ -1,0 +1,132 @@
+{
+ "AgendaPlenario": {
+  "noNamespaceSchemaLocation": "https://legis.senado.leg.br/dadosabertos/dados/AgendaPlenariov2.xsd",
+  "Metadados": {
+   "Versao": "17/11/2026 01:12:07",
+   "VersaoServico": "2",
+   "DataVersaoServico": "2019-10-15",
+   "DescricaoDataSet": "Retorna a Agenda do mês nos Plenários do Senado Federal e Congresso Nacional (a partir da data informada até o fim do mês."
+  },
+  "Sessoes": {
+   "Sessao": [
+    {
+     "DiaUtil": "17",
+     "Data": "2026-11-17",
+     "DiaSemana": "terça-feira",
+     "Mes": "Novembro",
+     "Horario": "14 horas ",
+     "Hora": "14:00",
+     "TipoSessao": "SESSÃO DELIBERATIVA ORDINÁRIA ",
+     "Comunicado": "Destinada à deliberação da Medida Provisória nº 1.379, de 2026, e dos demais itens constantes da pauta publicada pela Secretaria-Geral da Mesa.",
+     "LocalSessao": "Plenário do Senado Federal",
+     "CodigoSessao": "594178",
+     "Casa": "SF",
+     "SessaoLegislativa": "4",
+     "Legislatura": "57",
+     "CodigoSituacaoSessao": "30",
+     "SituacaoSessao": "Agendada",
+     "Realizada": {
+      "Status": "Não"
+     },
+     "PautaConfirmada": "Sim",
+     "TipoPresenca": "S",
+     "DescricaoTipoPresenca": "Semipresencial",
+     "Oradores": {
+      "TipoOrador": [
+       {
+        "DescricaoTipoOrador": "Oradores Inscritos",
+        "CodigoTipoOrador": "13",
+        "OradorSessao": {
+         "Orador": [
+          {
+           "Ordem": "1",
+           "Parlamentar": "Senador Paulo Paim",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "2",
+           "Parlamentar": "Senador Sargento Reginauro",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "3",
+           "Parlamentar": "Senador Esperidião Amin",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "4",
+           "Parlamentar": "Senador Chico Rodrigues",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "5",
+           "Parlamentar": "Senador Beto Faro",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "6",
+           "Parlamentar": "Senador Humberto Costa",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "7",
+           "Parlamentar": "Senadora Zenaide Maia",
+           "IndicadorCancelado": "N"
+          },
+          {
+           "Ordem": "8",
+           "Parlamentar": "Senadora Teresa Leitão",
+           "IndicadorCancelado": "N"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "Materias": {
+      "Materia": [
+       {
+        "CodigoMateria": "176328",
+        "SiglaMateria": "PLP",
+        "NumeroMateria": "00299",
+        "AnoMateria": "2026",
+        "Ementa": "Altera a Lei Complementar nº 200, de 30 de agosto de 2023, para conferir ao Poder Executivo federal novos instrumentos d",
+        "Parecer": "Parecer nº 221, de 2026, de Plenário, Relator: Senador Eduardo Braga, favorável ao projeto, às Emendas nºs 11, 13, 16, 18, 20, 41, 42, 45 e 53; parcialmente favorável às Emendas nºs 2, 7, 14, 17, 21, "
+       },
+       {
+        "CodigoMateria": "172286",
+        "SiglaMateria": "PL",
+        "NumeroMateria": "06683",
+        "AnoMateria": "2025",
+        "Ementa": "Dispõe sobre os requisitos essenciais relativos aos implantes cirúrgicos; e estabelece a notificação compulsória das fal",
+        "Parecer": "Pareceres favoráveis:\n- nº 43, de 2026, da Comissão de Constituição, Justiça e Cidadania, Relatora: Senadora Mara Gabrilli, Relatora \"ad hoc\": Senadora Eliziane Gama; e\n- nº 71, de 2026, da Comissão d"
+       }
+      ]
+     }
+    },
+    {
+     "DiaUtil": "17",
+     "Data": "2026-11-17",
+     "DiaSemana": "terça-feira",
+     "Mes": "Novembro",
+     "Horario": "10 horas ",
+     "Hora": "10:00",
+     "TipoSessao": "SESSÃO ESPECIAL ",
+     "LocalSessao": "Plenário do Senado Federal",
+     "CodigoSessao": "570202",
+     "Casa": "SF",
+     "SessaoLegislativa": "4",
+     "Legislatura": "57",
+     "CodigoSituacaoSessao": "30",
+     "SituacaoSessao": "Agendada",
+     "Realizada": {
+      "Status": "Não"
+     },
+     "PautaConfirmada": "Sim",
+     "TipoPresenca": "S",
+     "DescricaoTipoPresenca": "Semipresencial"
+    }
+   ]
+  }
+ }
+}

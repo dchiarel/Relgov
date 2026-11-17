@@ -28,6 +28,13 @@ export async function getJson<T = unknown>(fetchImpl: typeof fetch, url: string,
   }
 }
 
+/** As fontes dão a hora local de Brasília sem fuso ("2026-11-17T13:00"). Devolve ISO com -03:00. */
+export function brasiliaIso(date: string, time = "00:00"): string {
+  const d = date.slice(0, 10);
+  const t = (date.length > 10 ? date.slice(11, 16) : time).padEnd(5, "0").slice(0, 5);
+  return `${d}T${t}:00-03:00`;
+}
+
 /** Onde há um só elemento, algumas fontes devolvem objeto em vez de lista. */
 export function asArray<T>(x: T | T[] | null | undefined): T[] {
   return x == null ? [] : Array.isArray(x) ? x : [x];

@@ -1,5 +1,5 @@
 import type { BillRefParts } from "@/lib/billref";
-import { getJson, getText } from "./http";
+import { brasiliaIso, getJson, getText } from "./http";
 import { NOT_FOUND, UNEXPECTED, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://ww4.al.rs.gov.br";
@@ -24,6 +24,18 @@ export function extractAlrsData(html: string): Record<string, unknown> | null {
 
 type Proposicao = { proposicaoId?: string; ementa?: string; nomeProponente?: string };
 type Deputado = { idDeputado?: number; nomeDeputado?: string; siglaPartido?: string };
+type OrdemDia = {
+  dthOrdemDia?: string;
+  dthOrdemDiaSessao?: string;
+  siglaTipoProposicao?: string;
+  nroProposicao?: string;
+  anoProposicao?: string;
+};
+
+/** "03/11/2026" → "2026-11-03" */
+function brDate(s?: string): string | null {
+  return s && /^\d{2}\/\d{2}\/\d{4}/.test(s) ? `${s.slice(6, 10)}-${s.slice(3, 5)}-${s.slice(0, 2)}` : null;
+}
 
 export function alrsSource(fetchImpl: typeof fetch = fetch): Source {
   return {
@@ -61,8 +73,39 @@ export function alrsSource(fetchImpl: typeof fetch = fetch): Source {
       return { ok: true, data: out };
     },
 
-    async fetchAgenda(): Promise<SourceResult<AgendaEntry[]>> {
-      return { ok: false, error: "Pauta da ALRS ainda não implementada." };
+    /**
+     * Só o plenário. As pautas das comissões da ALRS existem apenas em PDF, num servidor que
+     * recusa download automático; por decisão da equipe, são lançadas à mão no aplicativo.
+     */
+    async fetchAgenda(fromISO: string, toISO: string): Promise<SourceResult<AgendaEntry[]>> {
+      const page = await getText(fetchImpl, `${BASE}/legislativo`);
+      if (!page.ok) return page;
+      const data = extractAlrsData(page.data);
+      if (!data) return { ok: false, error: UNEXPECTED };
+
+      const out = new Map<string, AgendaEntry>();
+      const lists: [string, "dthOrdemDia" | "dthOrdemDiaSessao"][] = [
+        ["proposicoesOrdemDia", "dthOrdemDia"],
+        ["proposicoesOrdemDiaSessao", "dthOrdemDiaSessao"],
+      ];
+      for (const [listKey, dateKey] of lists) {
+        const lista = (data[listKey] as { lista?: OrdemDia[] } | undefined)?.lista ?? [];
+        for (const p of lista) {
+          const day = brDate(p[dateKey]);
+          const number = Number(p.nroProposicao);
+          const year = Number(p.anoProposicao);
+          if (!day || day < fromISO || day > toISO || !p.siglaTipoProposicao || !number || !year) continue;
+          const sourceKey = `alrs:plen-${day}:${p.siglaTipoProposicao}-${number}-${year}`;
+          out.set(sourceKey, {
+            house: "alrs",
+            ref: { type: p.siglaTipoProposicao, number, year },
+            body: "Plenário da ALRS",
+            startsAt: brasiliaIso(day, "14:00"),
+            sourceKey,
+          });
+        }
+      }
+      return { ok: true, data: [...out.values()] };
     },
   };
 }

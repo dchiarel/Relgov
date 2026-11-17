@@ -1,0 +1,51 @@
+{
+ "dados": [
+  {
+   "ordem": 5,
+   "topico": "Tramitação Ordinária",
+   "regime": "Matéria Sobre a Mesa",
+   "codRegime": 99,
+   "titulo": "SOR 1/2026 CPD",
+   "proposicao_": {
+    "id": 2654043,
+    "uri": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2654043",
+    "siglaTipo": "REL",
+    "codTipo": 292,
+    "numero": 1,
+    "ano": 2026,
+    "ementa": "Dispõe sobre as emendas da Comissão de Defesa dos Direitos das Pessoas com Deficiência, ao PLN n.º 24, de 2026-CN – Projeto de Lei Orçamentária Anual para 2027, nos termos da Resolução 01, de 2006-CN.",
+    "dataApresentacao": "2026-11-12T15:01"
+   },
+   "relator": {
+    "id": 141533,
+    "uri": "https://dadosabertos.camara.leg.br/api/v2/deputados/141533",
+    "nome": "Rodrigo Rollemberg",
+    "siglaPartido": "PSB",
+    "uriPartido": "https://dadosabertos.camara.leg.br/api/v2/partidos/36832",
+    "siglaUf": "DF",
+    "idLegislatura": 57,
+    "urlFoto": "https://www.camara.leg.br/internet/deputado/bandep/141533.jpg",
+    "email": "dep.rodrigorollemberg@camara.leg.br"
+   },
+   "textoParecer": null,
+   "proposicaoRelacionada_": {
+    "id": 2653287,
+    "uri": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2653287",
+    "siglaTipo": "SOR",
+    "codTipo": "611",
+    "numero": "1",
+    "ano": "2026",
+    "ementa": "Sugestões de emendas apresentadas ao PLOA 2027 na Comissão de Defesa dos Direitos das Pessoas com Deficiência (CPD).",
+    "dataApresentacao": null
+   },
+   "uriVotacao": null,
+   "situacaoItem": null
+  }
+ ],
+ "links": [
+  {
+   "rel": "self",
+   "href": "https://dadosabertos.camara.leg.br/api/v2/eventos/83249/pauta"
+  }
+ ]
+}

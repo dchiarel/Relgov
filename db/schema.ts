@@ -121,3 +121,39 @@ export const contactParties = pgTable(
   },
   (t) => [check('contact_parties_who_check', sql`${t.legislatorId} is not null or ${t.otherName} is not null`)],
 )
+
+export const agendaItems = pgTable(
+  'agenda_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    house: text('house').notNull(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+    body: text('body').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    rapporteur: text('rapporteur'),
+    source: text('source').notNull(),
+    sourceKey: text('source_key').notNull().unique(),
+    status: text('status').notNull().default('scheduled'),
+    // Assinatura atual (quando e onde) e a última que foi avisada por e-mail.
+    signature: text('signature').notNull(),
+    notifiedSignature: text('notified_signature'),
+    removedOn: date('removed_on', { mode: 'string' }),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agenda_items_house_check', HOUSE_CHECK(t.house)),
+    check('agenda_items_source_check', sql`${t.source} in ('auto','manual')`),
+    check('agenda_items_status_check', sql`${t.status} in ('scheduled','removed')`),
+  ],
+)
+
+export const collectorRuns = pgTable('collector_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  house: text('house').notNull(),
+  ranAt: timestamp('ran_at', { withTimezone: true }).notNull().defaultNow(),
+  ok: boolean('ok').notNull(),
+  message: text('message').notNull().default(''),
+})
