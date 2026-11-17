@@ -1,0 +1,115 @@
+import { beforeEach, expect, test } from "vitest";
+import { createTestDb } from "@/tests/helpers/db";
+import type { Db } from "@/lib/db";
+import { bills, legislators, users } from "@/db/schema";
+import type { User } from "@/lib/auth/types";
+import { saveContact } from "@/lib/data/contacts";
+import { addManualAgendaItem } from "@/lib/data/agenda";
+import { EXPORTS, exportCsv } from "@/lib/data/export";
+
+const TODAY = "2026-11-17";
+let db: Db;
+let ana: User;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
+  ana = { id: a.id, email: a.email, name: a.name, role: "team" };
+  const [b1, b2] = await db
+    .insert(bills)
+    .values([
+      { house: "alrs", type: "PL", number: 418, year: 2026, officialId: "of-418", summary: "Ementa; com ponto e vírgula", ownerId: a.id },
+      { house: "camara", type: "PEC", number: 8, year: 2025, officialId: "2485341", summary: "Jornada" },
+    ])
+    .returning();
+  const [l1] = await db.insert(legislators).values({ house: "alrs", officialId: "2144", name: "Dep. Fulano", party: "PX", state: "RS" }).returning();
+  await saveContact(
+    db,
+    ana,
+    {
+      billIds: [b1.id, b2.id],
+      parties: [
+        { legislatorId: l1.id, viaAide: true, aideName: "Carlos" },
+        { otherName: "Maria", otherRole: "Secretária" },
+      ],
+      date: "2026-11-15",
+      content: "Conversa longa",
+      status: "open",
+      result: "Bom",
+      nextAction: "Ligar",
+      dueDate: "2026-11-20",
+    },
+    TODAY,
+  );
+  await addManualAgendaItem(db, ana, { billId: b1.id, body: "Comissão de Finanças", startsAt: "2026-11-19T09:00:00-03:00", rapporteur: "Dep. Relatora" }, TODAY);
+});
+
+const parse = (csv: string) =>
+  csv
+    .replace(/^﻿/, "")
+    .trim()
+    .split("\r\n")
+    .map((l) => l.split(";"));
+
+test("há quatro arquivos de exportação", () => {
+  expect(Object.keys(EXPORTS).sort()).toEqual(["parlamentares", "pauta", "projetos", "registros"]);
+});
+
+test("registros: uma linha por registro × interlocutor × projeto, com os identificadores oficiais", async () => {
+  const rows = parse(await exportCsv(db, ana, "registros"));
+  expect(rows[0]).toEqual([
+    "data",
+    "projeto",
+    "casa",
+    "projeto_id_oficial",
+    "interlocutor",
+    "interlocutor_id_oficial",
+    "interlocutor_cargo",
+    "via_assessor",
+    "assessor",
+    "conteudo",
+    "status",
+    "resultado",
+    "proxima_acao",
+    "prazo",
+    "autor",
+    "registro_id",
+  ]);
+  expect(rows).toHaveLength(1 + 4);
+  const fulano418 = rows.find((r) => r[1] === "PL 418/2026" && r[4] === "Dep. Fulano")!;
+  expect(fulano418.slice(0, 15)).toEqual([
+    "2026-11-15",
+    "PL 418/2026",
+    "ALRS",
+    "of-418",
+    "Dep. Fulano",
+    "2144",
+    "",
+    "sim",
+    "Carlos",
+    "Conversa longa",
+    "Aberto",
+    "Bom",
+    "Ligar",
+    "2026-11-20",
+    "ana@x.org",
+  ]);
+  const mariaPec = rows.find((r) => r[1] === "PEC 8/2025" && r[4] === "Maria")!;
+  expect(mariaPec.slice(2, 9)).toEqual(["Câmara", "2485341", "Maria", "", "Secretária", "não", ""]);
+  // todas as linhas do mesmo registro compartilham o id
+  expect(new Set(rows.slice(1).map((r) => r[15])).size).toBe(1);
+});
+
+test("projetos: com identificador oficial e responsável; valor com ; vai entre aspas", async () => {
+  const csv = await exportCsv(db, ana, "projetos");
+  expect(csv.split("\r\n")[0]).toBe("﻿casa;projeto;tipo;numero;ano;id_oficial;ementa;autoria;responsavel;acompanhado");
+  expect(csv).toContain('ALRS;PL 418/2026;PL;418;2026;of-418;"Ementa; com ponto e vírgula";;ana@x.org;sim');
+  expect(csv).toContain("Câmara;PEC 8/2025;PEC;8;2025;2485341;Jornada;;;sim");
+});
+
+test("parlamentares e pauta", async () => {
+  expect(await exportCsv(db, ana, "parlamentares")).toContain("ALRS;2144;Dep. Fulano;PX;RS;sim");
+  const pauta = parse(await exportCsv(db, ana, "pauta"));
+  expect(pauta[0]).toEqual(["casa", "projeto", "projeto_id_oficial", "colegiado", "inicio", "relator", "origem", "situacao"]);
+  expect(pauta[1]).toEqual(["ALRS", "PL 418/2026", "of-418", "Comissão de Finanças", "2026-11-19T09:00:00-03:00", "Dep. Relatora", "manual", "agendado"]);
+});

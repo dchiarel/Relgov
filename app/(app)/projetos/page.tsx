@@ -61,11 +61,16 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         </ul>
       )}
 
-      {user.role === "admin" && (
-        <Link href="/admin" className="self-start text-sm text-brand underline">
-          Administração
+      <div className="flex gap-4 text-sm">
+        <Link href="/exportar" className="flex min-h-11 items-center text-brand underline">
+          Exportar dados
         </Link>
-      )}
+        {user.role === "admin" && (
+          <Link href="/admin" className="flex min-h-11 items-center text-brand underline">
+            Administração
+          </Link>
+        )}
+      </div>
     </section>
   );
 }
