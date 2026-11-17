@@ -24,7 +24,7 @@ export async function loginWithPassword(
 ): Promise<{ ok: true; user: User } | { ok: false; error: string }> {
   const email = normalizeEmail(rawEmail);
   const [row] = await db
-    .select({ u: users, role: allowedEmails.role })
+    .select({ u: users, role: allowedEmails.role, canApprove: allowedEmails.canApprove })
     .from(users)
     .innerJoin(allowedEmails, eq(allowedEmails.email, users.email))
     .where(eq(users.email, email));
@@ -48,7 +48,10 @@ export async function loginWithPassword(
   }
 
   if (u.failedLogins !== 0 || u.lockedUntil) await db.update(users).set({ failedLogins: 0, lockedUntil: null }).where(eq(users.id, u.id));
-  return { ok: true, user: { id: u.id, email: u.email, name: u.name, role: row.role as Role, mustChangePassword: u.mustChangePassword } };
+  return {
+    ok: true,
+    user: { id: u.id, email: u.email, name: u.name, role: row.role as Role, mustChangePassword: u.mustChangePassword, canApprove: row.canApprove },
+  };
 }
 
 /**

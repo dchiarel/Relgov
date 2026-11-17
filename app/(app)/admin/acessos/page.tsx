@@ -4,6 +4,7 @@ import { ROLE_LABEL, listAccess, type AccessRow } from "@/lib/data/access";
 import { Badge } from "@/components/ui/feedback";
 import { PageHeader, Panel, RowList } from "@/components/ui/layout";
 import { CreateAccessForm, PersonActions } from "./forms";
+import { setApproverAction } from "./actions";
 
 export const metadata = { title: "Acessos" };
 
@@ -40,9 +41,17 @@ export default async function AccessPage() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Badge tone={a.role === "admin" ? "brand" : "neutral"}>{ROLE_LABEL[a.role]}</Badge>
+                  {a.canApprove && <Badge tone="gold">Aprova notas</Badge>}
                   {status(a)}
                 </div>
               </div>
+              <form action={setApproverAction} className="mt-1">
+                <input type="hidden" name="email" value={a.email} />
+                <input type="hidden" name="canApprove" value={a.canApprove ? "0" : "1"} />
+                <button type="submit" className="flex min-h-11 items-center text-sm text-ink-soft underline-offset-2 hover:text-brand hover:underline">
+                  {a.canApprove ? "Tirar a permissão de aprovar notas" : "Permitir aprovar notas técnicas"}
+                </button>
+              </form>
               {!a.hasPassword && <p className="mt-1 text-[13px] text-warn">Redefina a senha para liberar a entrada.</p>}
               {a.email !== admin.email && <PersonActions email={a.email} role={a.role} />}
             </li>

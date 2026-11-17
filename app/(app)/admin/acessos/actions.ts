@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/types";
-import { createAccess, resetAccessPassword, revokeAccess, setAccessRole } from "@/lib/data/access";
+import { createAccess, resetAccessPassword, revokeAccess, setAccessApprover, setAccessRole } from "@/lib/data/access";
 
 export type AccessState = { error?: string; saved?: string; values?: Record<string, string> } | null;
 
@@ -46,4 +46,10 @@ export async function revokeAccessAction(_prev: AccessState, formData: FormData)
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/acessos");
   return { saved: "Acesso removido." };
+}
+
+export async function setApproverAction(formData: FormData) {
+  const admin = await requireAdmin();
+  await setAccessApprover(getDb(), admin, str(formData, "email"), formData.get("canApprove") === "1");
+  revalidatePath("/admin/acessos");
 }

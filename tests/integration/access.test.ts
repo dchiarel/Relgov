@@ -5,7 +5,7 @@ import { allowedEmails, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { createSession, getSessionUser } from "@/lib/auth/session";
 import { loginWithPassword } from "@/lib/auth/login";
-import { createAccess, listAccess, resetAccessPassword, revokeAccess, setAccessRole } from "@/lib/data/access";
+import { createAccess, listAccess, resetAccessPassword, revokeAccess, setAccessApprover, setAccessRole } from "@/lib/data/access";
 
 const T0 = new Date("2026-11-17T12:00:00Z");
 let db: Db;
@@ -21,8 +21,8 @@ beforeEach(async () => {
 test("cadastra a pessoa com senha provisória e troca obrigatória no primeiro acesso", async () => {
   expect(await createAccess(db, admin, { email: "  Bia@X.org ", name: " Bia ", role: "team", tempPassword: "provisoria-123" })).toEqual({ ok: true });
   expect(await listAccess(db, admin)).toEqual([
-    { email: "ana@x.org", role: "admin", name: "Ana", hasPassword: false, mustChangePassword: false },
-    { email: "bia@x.org", role: "team", name: "Bia", hasPassword: true, mustChangePassword: true },
+    { email: "ana@x.org", role: "admin", name: "Ana", hasPassword: false, mustChangePassword: false, canApprove: false },
+    { email: "bia@x.org", role: "team", name: "Bia", hasPassword: true, mustChangePassword: true, canApprove: false },
   ]);
   const r = await loginWithPassword(db, "bia@x.org", "provisoria-123", T0);
   expect(r.ok && r.user).toMatchObject({ name: "Bia", role: "team", mustChangePassword: true });
@@ -74,4 +74,16 @@ test("o administrador não remove o próprio acesso, não tira o próprio perfil
     ok: false,
     error: "Para trocar a sua própria senha, use \"Trocar senha\".",
   });
+});
+
+test("liga e desliga a marcação de aprovador, que vale na sessão", async () => {
+  await createAccess(db, admin, { email: "bia@x.org", name: "Bia", role: "team", tempPassword: "provisoria-123" });
+  expect(await setAccessApprover(db, admin, "bia@x.org", true)).toEqual({ ok: true });
+  expect((await listAccess(db, admin)).find((a) => a.email === "bia@x.org")?.canApprove).toBe(true);
+  const r = await loginWithPassword(db, "bia@x.org", "provisoria-123", T0);
+  expect(r.ok && r.user.canApprove).toBe(true);
+  await setAccessApprover(db, admin, "bia@x.org", false);
+  if (!r.ok) throw new Error("falhou");
+  const s = await createSession(db, r.user.id, T0);
+  expect((await getSessionUser(db, s, T0))?.canApprove).toBe(false);
 });

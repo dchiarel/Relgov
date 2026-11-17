@@ -29,7 +29,7 @@ const login = (email: string, password: string, now = T0) => loginWithPassword(d
 
 test("e-mail e senha certos entram, com o perfil de allowed_emails", async () => {
   const r = await login(" Ana@Fecomercio-RS.org.br ", PASS);
-  expect(r).toEqual({ ok: true, user: { id: userId, email: EMAIL, name: "Ana", role: "admin", mustChangePassword: false } });
+  expect(r).toEqual({ ok: true, user: { id: userId, email: EMAIL, name: "Ana", role: "admin", mustChangePassword: false, canApprove: false } });
 });
 
 test("senha errada, e-mail desconhecido e e-mail sem senha dão a mesma mensagem", async () => {

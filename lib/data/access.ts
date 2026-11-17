@@ -10,16 +10,23 @@ const ROLES: Role[] = ["team", "admin"];
 export const ROLE_LABEL: Record<Role, string> = { team: "Equipe", admin: "Administrador" };
 
 type Result = { ok: true } | { ok: false; error: string };
-export type AccessRow = { email: string; role: Role; name: string | null; hasPassword: boolean; mustChangePassword: boolean };
+export type AccessRow = { email: string; role: Role; name: string | null; hasPassword: boolean; mustChangePassword: boolean; canApprove: boolean };
 
 /** Quem pode entrar. */
 export async function listAccess(db: Db, _admin: User): Promise<AccessRow[]> {
   const rows = await db
-    .select({ email: allowedEmails.email, role: allowedEmails.role, name: users.name, hash: users.passwordHash, must: users.mustChangePassword })
+    .select({
+      email: allowedEmails.email,
+      role: allowedEmails.role,
+      name: users.name,
+      hash: users.passwordHash,
+      must: users.mustChangePassword,
+      canApprove: allowedEmails.canApprove,
+    })
     .from(allowedEmails)
     .leftJoin(users, eq(users.email, allowedEmails.email))
     .orderBy(asc(allowedEmails.email));
-  return rows.map((r) => ({ email: r.email, role: r.role as Role, name: r.name, hasPassword: !!r.hash, mustChangePassword: !!r.must }));
+  return rows.map((r) => ({ email: r.email, role: r.role as Role, name: r.name, hasPassword: !!r.hash, mustChangePassword: !!r.must, canApprove: r.canApprove }));
 }
 
 /** Cadastra uma pessoa com senha provisória; ela troca a senha no primeiro acesso. */
@@ -72,5 +79,11 @@ export async function revokeAccess(db: Db, admin: User, rawEmail: string): Promi
   const email = normalizeEmail(rawEmail);
   if (email === admin.email) return { ok: false, error: "Você não pode remover o próprio acesso." };
   await db.delete(allowedEmails).where(eq(allowedEmails.email, email));
+  return { ok: true };
+}
+
+/** Liga ou desliga a permissão de aprovar notas técnicas. Vale na próxima requisição da pessoa. */
+export async function setAccessApprover(db: Db, _admin: User, rawEmail: string, canApprove: boolean): Promise<Result> {
+  await db.update(allowedEmails).set({ canApprove }).where(eq(allowedEmails.email, normalizeEmail(rawEmail)));
   return { ok: true };
 }

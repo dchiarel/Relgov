@@ -1,4 +1,4 @@
-import { boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -6,6 +6,8 @@ export const allowedEmails = pgTable(
   {
     email: text('email').primaryKey(),
     role: text('role').notNull().default('team'),
+    // Pode aprovar notas técnicas (etapa 3). Independe do perfil.
+    canApprove: boolean('can_approve').notNull().default(false),
   },
   (t) => [check('allowed_emails_role_check', sql`${t.role} in ('team','admin')`)],
 )
@@ -211,3 +213,42 @@ export const votes = pgTable(
   },
   (t) => [primaryKey({ columns: [t.votingId, t.legislatorId] }), check('votes_vote_check', sql`${t.vote} in ('sim','nao','abstencao','ausente')`)],
 )
+
+export const noteVersions = pgTable(
+  'note_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+    version: integer('version').notNull(),
+    // draft (no máximo um por projeto), approved (a mais recente vale), superseded.
+    status: text('status').notNull().default('draft'),
+    shortName: text('short_name').notNull().default(''),
+    summary: text('summary').notNull().default(''),
+    position: text('position').notNull().default('none'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('note_versions_bill_version').on(t.billId, t.version),
+    uniqueIndex('note_versions_one_draft').on(t.billId).where(sql`${t.status} = 'draft'`),
+    check('note_versions_status_check', sql`${t.status} in ('draft','approved','superseded')`),
+    check('note_versions_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
+  ],
+)
+
+export const noteArguments = pgTable('note_arguments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  versionId: uuid('version_id')
+    .notNull()
+    .references(() => noteVersions.id, { onDelete: 'cascade' }),
+  ord: integer('ord').notNull(),
+  icon: text('icon').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+})

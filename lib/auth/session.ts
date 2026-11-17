@@ -22,7 +22,14 @@ export async function createSession(db: Db, userId: string, now: Date): Promise<
 export async function getSessionUser(db: Db, cookieValue: string | undefined, now: Date): Promise<User | null> {
   if (!cookieValue) return null
   const [row] = await db
-    .select({ id: users.id, email: users.email, name: users.name, role: allowedEmails.role, mustChangePassword: users.mustChangePassword })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: allowedEmails.role,
+      mustChangePassword: users.mustChangePassword,
+      canApprove: allowedEmails.canApprove,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .innerJoin(allowedEmails, eq(allowedEmails.email, users.email))
