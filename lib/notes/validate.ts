@@ -12,7 +12,7 @@ export function validateArgument(a: ArgumentInput): { ok: true } | { ok: false; 
   if (!a.title.trim()) errors.title = "Dê um título ao argumento.";
   else if (a.title.trim().length > MAX_TITLE) errors.title = "O título passa de 120 caracteres.";
   if (!a.body.trim()) errors.body = "Escreva o argumento.";
-  else if (a.body.length > MAX_BODY) errors.body = "O texto passa de 4.000 caracteres.";
+  else if (a.body.trim().length > MAX_BODY) errors.body = "O texto passa de 4.000 caracteres.";
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true };
 }
 

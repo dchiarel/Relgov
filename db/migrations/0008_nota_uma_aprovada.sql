@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "note_versions_one_approved" ON "note_versions" USING btree ("bill_id") WHERE "note_versions"."status" = 'approved';

@@ -39,6 +39,8 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
   if (!note || !note.bill) notFound();
   const bill = note.bill;
   const isDraft = note.status === "draft";
+  const isOld = note.status === "superseded";
+  const mark = isDraft ? "RASCUNHO" : isOld ? "SUBSTITUÍDA" : null;
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" }).format(note.approvedAt ?? note.updatedAt);
 
   return (
@@ -52,6 +54,15 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
         <PrintButton />
       </div>
 
+      {isOld && (
+        <p className="no-print mx-auto mb-4 max-w-[210mm] px-4 text-sm text-warn">
+          Esta versão foi substituída e não representa mais a posição da Fecomércio.{" "}
+          <Link href={`/projetos/${bill.id}/nota`} className="font-medium underline">
+            Ver a nota atual
+          </Link>
+        </p>
+      )}
+
       {isDraft && (
         <p className="no-print mx-auto mb-4 max-w-[210mm] px-4 text-sm text-warn">
           Esta é a versão em rascunho. O documento sai marcado como rascunho até a aprovação.
@@ -59,15 +70,15 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
       )}
 
       <article className="sheet relative mx-auto max-w-[210mm] overflow-hidden border border-line bg-white px-6 py-8 shadow-panel sm:px-[16mm] sm:py-[14mm]">
-        {isDraft && (
+        {mark && (
           <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="-rotate-30 text-[88px] font-bold tracking-[0.08em] text-ink/[0.06]">RASCUNHO</span>
+            <span className="-rotate-30 text-[88px] font-bold tracking-[0.08em] text-ink/[0.06]">{mark}</span>
           </div>
         )}
 
         <header className="flex items-start justify-between gap-6 border-b-2 border-brand pb-4">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-brand">Nota técnica{isDraft ? " · rascunho" : ""}</p>
+            <p className="text-[13px] font-medium text-brand">Nota técnica{isDraft ? " · rascunho" : isOld ? " · versão substituída" : ""}</p>
             <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.01em] text-ink">{note.shortName || billLabel(bill)}</h1>
             <p className="mt-1.5 text-[14px] text-ink-soft">
               <span className="tabular font-medium text-ink">{billLabel(bill)}</span> · {houseLabel(bill.house)}
@@ -117,7 +128,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
         <footer className="mt-10 flex justify-between gap-4 border-t border-line pt-3 text-[11px] text-ink-faint">
           <span>Fecomércio-RS · Acompanhamento legislativo</span>
           <span>
-            {isDraft ? "Rascunho de " : "Versão de "}
+            {isDraft ? "Rascunho de " : isOld ? "Versão substituída, de " : "Versão de "}
             {date}
           </span>
         </footer>

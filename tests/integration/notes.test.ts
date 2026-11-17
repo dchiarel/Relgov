@@ -189,9 +189,9 @@ test("busca e cópia de argumentos de outras notas aprovadas", async () => {
   const v1 = await readyDraft();
   await approveDraft(db, aprovador, v1);
   const other = await startDraft(db, autor, bill2);
-  const found = await searchArguments(db, autor, "preços", other);
+  const found = await searchArguments(db, autor, "preços");
   expect(found.map((f) => [f.title, f.billLabel])).toEqual([["Impacto sobre os preços", "PEC 8/2025"]]);
-  expect(await searchArguments(db, autor, "inexistente", other)).toEqual([]);
+  expect(await searchArguments(db, autor, "inexistente")).toEqual([]);
   expect(await copyArgument(db, autor, other, found[0].id)).toEqual({ ok: true });
   const copied = (await getNoteState(db, autor, bill2)).draft!.arguments;
   expect(copied.map((a) => [a.title, a.icon])).toEqual([["Impacto sobre os preços", "IconScale"]]);
@@ -203,4 +203,63 @@ test("versão para impressão traz o projeto", async () => {
   const v = await getVersion(db, autor, id);
   expect(v).toMatchObject({ id, status: "draft", bill: { type: "PEC", number: 8, year: 2025, house: "camara" } });
   expect(v!.arguments).toHaveLength(2);
+});
+
+test("aprovar o que mudou depois de a página abrir é recusado", async () => {
+  const id = await readyDraft();
+  const seen = (await getNoteState(db, aprovador, bill)).draft!.updatedAt.getTime();
+  await new Promise((r) => setTimeout(r, 5));
+  await updateDraftHeader(db, autor, id, { shortName: "Escala 6x1", summary: "Outro resumo.", position: "favor" });
+  expect(await approveDraft(db, aprovador, id, seen)).toEqual({ ok: false, errors: ["O rascunho mudou depois que você abriu a página. Revise antes de aprovar."] });
+  const fresh = (await getNoteState(db, aprovador, bill)).draft!.updatedAt.getTime();
+  expect(await approveDraft(db, aprovador, id, fresh)).toEqual({ ok: true });
+});
+
+test("descartar não apaga versão aprovada", async () => {
+  const id = await readyDraft();
+  await approveDraft(db, aprovador, id);
+  expect(await discardDraft(db, autor, id)).toEqual({ ok: false, error: "Só o rascunho pode ser descartado." });
+  expect((await getNoteState(db, autor, bill)).approved!.id).toBe(id);
+});
+
+test("remover, mover e copiar para a versão aprovada são recusados", async () => {
+  const id = await readyDraft();
+  await approveDraft(db, aprovador, id);
+  const [a1, a2] = (await getNoteState(db, autor, bill)).approved!.arguments;
+  const notDraft = { ok: false, errors: { _: "Só o rascunho pode ser alterado." } };
+  expect(await removeArgument(db, autor, a1.id)).toEqual(notDraft);
+  expect(await moveArgument(db, autor, a2.id, "up")).toEqual(notDraft);
+  expect((await copyArgument(db, autor, id, a1.id)).ok).toBe(false);
+  expect((await getNoteState(db, autor, bill)).approved!.arguments.map((a) => a.title)).toEqual(["Inviabilidade prática", "Impacto sobre os preços"]);
+});
+
+test("só se copia argumento de nota aprovada de outro projeto ou versão", async () => {
+  const other = await startDraft(db, autor, bill2);
+  await addArgument(db, autor, other, arg("Rascunho alheio"));
+  const draftArg = (await getNoteState(db, autor, bill2)).draft!.arguments[0];
+  const mine = await startDraft(db, autor, bill);
+  const refused = { ok: false, errors: { _: "Só dá para copiar argumentos de notas aprovadas." } };
+  expect(await copyArgument(db, autor, mine, draftArg.id)).toEqual(refused);
+  expect(await copyArgument(db, autor, other, draftArg.id)).toEqual(refused);
+});
+
+test("resumo longo demais é recusado", async () => {
+  const id = await startDraft(db, autor, bill);
+  expect(await updateDraftHeader(db, autor, id, { shortName: "x", summary: "a".repeat(4001), position: "favor" })).toEqual({
+    ok: false,
+    error: "O resumo passa de 4.000 caracteres.",
+  });
+});
+
+test("um id malformado não derruba a aplicação", async () => {
+  const id = await startDraft(db, autor, bill);
+  expect(await removeArgument(db, autor, "nao-e-uuid")).toEqual({ ok: false, errors: { _: "Só o rascunho pode ser alterado." } });
+  expect(await copyArgument(db, autor, id, "nao-e-uuid")).toEqual({ ok: false, errors: { _: "Só dá para copiar argumentos de notas aprovadas." } });
+  expect(await approveDraft(db, aprovador, "nao-e-uuid")).toEqual({ ok: false, errors: ["Rascunho não encontrado."] });
+});
+
+test("o banco impede duas versões aprovadas do mesmo projeto", async () => {
+  const id = await readyDraft();
+  await approveDraft(db, aprovador, id);
+  await expect(db.insert(noteVersions).values({ billId: bill, version: 9, status: "approved", createdBy: autor.id, updatedBy: autor.id })).rejects.toThrow();
 });

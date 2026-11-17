@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { allowedEmails, bills, noteArguments, noteVersions } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { billLabel } from "@/lib/labels";
+import { isUuid } from "@/lib/ids";
 import { validateArgument, validateForApproval, type ArgumentInput } from "@/lib/notes/validate";
 import { POSITIONS, type Position } from "@/lib/votes/position";
 
@@ -27,6 +28,7 @@ export type NoteView = {
   arguments: NoteArgument[];
 };
 
+const MAX_SUMMARY = 4000;
 const NOT_DRAFT = "Só o rascunho pode ser alterado.";
 type ArgResult = { ok: true } | { ok: false; errors: Record<string, string> };
 
@@ -108,13 +110,33 @@ export async function startDraft(db: Db, user: User, billId: string): Promise<st
   }
 }
 
-async function draftOrNull(db: Db, versionId: string) {
-  const [v] = await db.select().from(noteVersions).where(eq(noteVersions.id, versionId));
-  return v && v.status === "draft" ? v : null;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Version = typeof noteVersions.$inferSelect;
+
+/**
+ * Toda alteração passa por aqui: numa só transação, trava a versão, confere que ainda é rascunho,
+ * aplica a mudança e marca quem editou por último. Assim uma aprovação ou um descarte que chegue
+ * ao mesmo tempo espera, e nunca se aprova algo editado no meio do caminho.
+ */
+async function inDraft<T>(db: Db, versionId: string, user: User, fn: (tx: Tx, v: Version) => Promise<T>): Promise<T | null> {
+  if (!isUuid(versionId)) return null;
+  return db.transaction(async (tx) => {
+    const [v] = await tx
+      .select()
+      .from(noteVersions)
+      .where(and(eq(noteVersions.id, versionId), eq(noteVersions.status, "draft")))
+      .for("update");
+    if (!v) return null;
+    const out = await fn(tx, v);
+    await tx.update(noteVersions).set({ updatedBy: user.id, updatedAt: sql`now()` }).where(eq(noteVersions.id, versionId));
+    return out;
+  });
 }
 
-async function touch(db: Db, versionId: string, user: User) {
-  await db.update(noteVersions).set({ updatedBy: user.id, updatedAt: sql`now()` }).where(eq(noteVersions.id, versionId));
+async function versionOfArg(db: Db, argId: string): Promise<string | null> {
+  if (!isUuid(argId)) return null;
+  const [a] = await db.select({ versionId: noteArguments.versionId }).from(noteArguments).where(eq(noteArguments.id, argId));
+  return a?.versionId ?? null;
 }
 
 export async function updateDraftHeader(
@@ -123,68 +145,65 @@ export async function updateDraftHeader(
   versionId: string,
   input: { shortName: string; summary: string; position: Position },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await draftOrNull(db, versionId))) return { ok: false, error: NOT_DRAFT };
   if (!POSITIONS.includes(input.position)) return { ok: false, error: "Posição inválida." };
   if (input.shortName.trim().length > 80) return { ok: false, error: "O nome curto passa de 80 caracteres." };
-  await db
-    .update(noteVersions)
-    .set({ shortName: input.shortName.trim(), summary: input.summary.trim(), position: input.position, updatedBy: user.id, updatedAt: sql`now()` })
-    .where(eq(noteVersions.id, versionId));
-  return { ok: true };
+  if (input.summary.trim().length > MAX_SUMMARY) return { ok: false, error: "O resumo passa de 4.000 caracteres." };
+  const done = await inDraft(db, versionId, user, (tx) =>
+    tx.update(noteVersions).set({ shortName: input.shortName.trim(), summary: input.summary.trim(), position: input.position }).where(eq(noteVersions.id, versionId)),
+  );
+  return done ? { ok: true } : { ok: false, error: NOT_DRAFT };
 }
 
 export async function addArgument(db: Db, user: User, versionId: string, input: ArgumentInput): Promise<ArgResult> {
-  if (!(await draftOrNull(db, versionId))) return { ok: false, errors: { _: NOT_DRAFT } };
   const valid = validateArgument(input);
-  if (!valid.ok) return valid;
-  const [{ last }] = await db.select({ last: max(noteArguments.ord) }).from(noteArguments).where(eq(noteArguments.versionId, versionId));
-  await db.insert(noteArguments).values({ versionId, ord: (last ?? 0) + 1, icon: input.icon, title: input.title.trim(), body: input.body.trim() });
-  await touch(db, versionId, user);
-  return { ok: true };
-}
-
-async function argInDraft(db: Db, argId: string) {
-  const [a] = await db.select().from(noteArguments).where(eq(noteArguments.id, argId));
-  if (!a) return null;
-  return (await draftOrNull(db, a.versionId)) ? a : null;
+  const done = await inDraft(db, versionId, user, async (tx) => {
+    if (!valid.ok) return valid;
+    // A trava da versão também serializa inclusões simultâneas: a ordem não se repete.
+    const [{ last }] = await tx.select({ last: max(noteArguments.ord) }).from(noteArguments).where(eq(noteArguments.versionId, versionId));
+    await tx.insert(noteArguments).values({ versionId, ord: (last ?? 0) + 1, icon: input.icon, title: input.title.trim(), body: input.body.trim() });
+    return { ok: true } as const;
+  });
+  return done ?? { ok: false, errors: { _: NOT_DRAFT } };
 }
 
 export async function updateArgument(db: Db, user: User, argId: string, input: ArgumentInput): Promise<ArgResult> {
-  const a = await argInDraft(db, argId);
-  if (!a) return { ok: false, errors: { _: NOT_DRAFT } };
+  const versionId = await versionOfArg(db, argId);
   const valid = validateArgument(input);
-  if (!valid.ok) return valid;
-  await db.update(noteArguments).set({ icon: input.icon, title: input.title.trim(), body: input.body.trim() }).where(eq(noteArguments.id, argId));
-  await touch(db, a.versionId, user);
-  return { ok: true };
+  const done = versionId
+    ? await inDraft(db, versionId, user, async (tx) => {
+        if (!valid.ok) return valid;
+        await tx.update(noteArguments).set({ icon: input.icon, title: input.title.trim(), body: input.body.trim() }).where(eq(noteArguments.id, argId));
+        return { ok: true } as const;
+      })
+    : null;
+  return done ?? { ok: false, errors: { _: NOT_DRAFT } };
 }
 
 export async function removeArgument(db: Db, user: User, argId: string): Promise<ArgResult> {
-  const a = await argInDraft(db, argId);
-  if (!a) return { ok: false, errors: { _: NOT_DRAFT } };
-  await db.delete(noteArguments).where(eq(noteArguments.id, argId));
-  await touch(db, a.versionId, user);
-  return { ok: true };
+  const versionId = await versionOfArg(db, argId);
+  const done = versionId ? await inDraft(db, versionId, user, (tx) => tx.delete(noteArguments).where(eq(noteArguments.id, argId))) : null;
+  return done ? { ok: true } : { ok: false, errors: { _: NOT_DRAFT } };
 }
 
 /** Troca o argumento de lugar com o vizinho. No limite da lista, não faz nada. */
 export async function moveArgument(db: Db, user: User, argId: string, dir: "up" | "down"): Promise<ArgResult> {
-  const a = await argInDraft(db, argId);
-  if (!a) return { ok: false, errors: { _: NOT_DRAFT } };
-  const list = await db.select().from(noteArguments).where(eq(noteArguments.versionId, a.versionId)).orderBy(asc(noteArguments.ord));
-  const i = list.findIndex((x) => x.id === argId);
-  const j = dir === "up" ? i - 1 : i + 1;
-  if (j < 0 || j >= list.length) return { ok: true };
-  [list[i], list[j]] = [list[j], list[i]];
-  await db.transaction(async (tx) => {
-    for (let k = 0; k < list.length; k++) await tx.update(noteArguments).set({ ord: k + 1 }).where(eq(noteArguments.id, list[k].id));
-  });
-  await touch(db, a.versionId, user);
-  return { ok: true };
+  const versionId = await versionOfArg(db, argId);
+  const done = versionId
+    ? await inDraft(db, versionId, user, async (tx) => {
+        const list = await tx.select().from(noteArguments).where(eq(noteArguments.versionId, versionId)).orderBy(asc(noteArguments.ord), asc(noteArguments.id));
+        const i = list.findIndex((x) => x.id === argId);
+        const j = dir === "up" ? i - 1 : i + 1;
+        if (i < 0 || j < 0 || j >= list.length) return true;
+        [list[i], list[j]] = [list[j], list[i]];
+        for (let k = 0; k < list.length; k++) await tx.update(noteArguments).set({ ord: k + 1 }).where(eq(noteArguments.id, list[k].id));
+        return true;
+      })
+    : null;
+  return done ? { ok: true } : { ok: false, errors: { _: NOT_DRAFT } };
 }
 
 /** Argumentos de notas aprovadas que contêm o termo, para reaproveitar em outra nota. */
-export async function searchArguments(db: Db, _user: User, q: string, excludeVersionId: string) {
+export async function searchArguments(db: Db, _user: User, q: string) {
   const term = q.trim();
   if (term.length < 2) return [];
   const like = `%${term.replace(/[%_\\]/g, "\\$&")}%`;
@@ -193,46 +212,69 @@ export async function searchArguments(db: Db, _user: User, q: string, excludeVer
     .from(noteArguments)
     .innerJoin(noteVersions, eq(noteVersions.id, noteArguments.versionId))
     .innerJoin(bills, eq(bills.id, noteVersions.billId))
-    .where(and(eq(noteVersions.status, "approved"), ne(noteVersions.id, excludeVersionId), or(ilike(noteArguments.title, like), ilike(noteArguments.body, like))))
+    .where(and(eq(noteVersions.status, "approved"), or(ilike(noteArguments.title, like), ilike(noteArguments.body, like))))
     .orderBy(desc(noteVersions.approvedAt), asc(noteArguments.ord))
     .limit(20);
   return rows.map(({ bill, ...r }) => ({ ...r, billLabel: billLabel(bill) }));
 }
 
+/** Copia para o rascunho um argumento de nota aprovada (a mesma regra da busca). */
 export async function copyArgument(db: Db, user: User, versionId: string, sourceArgId: string): Promise<ArgResult> {
-  const [src] = await db.select().from(noteArguments).where(eq(noteArguments.id, sourceArgId));
-  if (!src) return { ok: false, errors: { _: "Argumento não encontrado." } };
-  return addArgument(db, user, versionId, { icon: src.icon, title: src.title, body: src.body });
+  const refused = { ok: false as const, errors: { _: "Só dá para copiar argumentos de notas aprovadas." } };
+  if (!isUuid(sourceArgId)) return refused;
+  const [src] = await db
+    .select({ icon: noteArguments.icon, title: noteArguments.title, body: noteArguments.body })
+    .from(noteArguments)
+    .innerJoin(noteVersions, eq(noteVersions.id, noteArguments.versionId))
+    .where(and(eq(noteArguments.id, sourceArgId), eq(noteVersions.status, "approved"), ne(noteVersions.id, versionId)));
+  if (!src) return refused;
+  return addArgument(db, user, versionId, src);
 }
+
+const CHANGED = "O rascunho mudou depois que você abriu a página. Revise antes de aprovar.";
 
 /**
  * Aprova o rascunho. Exige a marcação de aprovador (lida do banco, não da sessão) e que o aprovador
- * não seja quem escreveu ou editou por último. A aprovada anterior vira "substituída" e a posição
- * da nota passa a ser a do projeto.
+ * não seja quem escreveu ou editou por último. `seenUpdatedAt` é o instante da última edição que o
+ * aprovador viu na tela: se o rascunho mudou depois disso, a aprovação é recusada. Tudo acontece com
+ * a versão travada, então nenhuma edição entra no meio. A aprovada anterior vira "substituída" e a
+ * posição da nota passa a ser a do projeto.
  */
-export async function approveDraft(db: Db, user: User, versionId: string): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+export async function approveDraft(
+  db: Db,
+  user: User,
+  versionId: string,
+  seenUpdatedAt?: number,
+): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const [perm] = await db.select({ canApprove: allowedEmails.canApprove }).from(allowedEmails).where(eq(allowedEmails.email, user.email));
   if (!perm?.canApprove) return { ok: false, errors: ["Você não tem permissão para aprovar notas."] };
-  const v = await loadVersion(db, versionId);
-  if (!v || v.status !== "draft") return { ok: false, errors: ["Rascunho não encontrado."] };
-  if (v.createdBy === user.id || v.updatedBy === user.id) return { ok: false, errors: ["Quem escreveu ou editou a nota não pode aprová-la."] };
-  const ready = validateForApproval({ shortName: v.shortName, summary: v.summary, position: v.position, argumentCount: v.arguments.length });
-  if (!ready.ok) return ready;
-  await db.transaction(async (tx) => {
+  if (!isUuid(versionId)) return { ok: false, errors: ["Rascunho não encontrado."] };
+  return db.transaction(async (tx) => {
+    const [v] = await tx.select().from(noteVersions).where(eq(noteVersions.id, versionId)).for("update");
+    if (!v || v.status !== "draft") return { ok: false as const, errors: ["Rascunho não encontrado."] };
+    if (v.createdBy === user.id || v.updatedBy === user.id) return { ok: false as const, errors: ["Quem escreveu ou editou a nota não pode aprová-la."] };
+    if (seenUpdatedAt !== undefined && v.updatedAt.getTime() !== seenUpdatedAt) return { ok: false as const, errors: [CHANGED] };
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(noteArguments).where(eq(noteArguments.versionId, versionId));
+    const ready = validateForApproval({ shortName: v.shortName, summary: v.summary, position: v.position as Position, argumentCount: n });
+    if (!ready.ok) return ready;
     await tx
       .update(noteVersions)
       .set({ status: "superseded" })
       .where(and(eq(noteVersions.billId, v.billId), eq(noteVersions.status, "approved")));
     await tx.update(noteVersions).set({ status: "approved", approvedBy: user.id, approvedAt: sql`now()` }).where(eq(noteVersions.id, versionId));
     await tx.update(bills).set({ position: v.position, positionUpdatedAt: new Date(), positionUpdatedBy: user.id }).where(eq(bills.id, v.billId));
+    return { ok: true as const };
   });
-  return { ok: true };
 }
 
 export async function discardDraft(db: Db, _user: User, versionId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await draftOrNull(db, versionId))) return { ok: false, error: "Só o rascunho pode ser descartado." };
-  await db.delete(noteVersions).where(eq(noteVersions.id, versionId));
-  return { ok: true };
+  const gone = isUuid(versionId)
+    ? await db
+        .delete(noteVersions)
+        .where(and(eq(noteVersions.id, versionId), eq(noteVersions.status, "draft")))
+        .returning({ id: noteVersions.id })
+    : [];
+  return gone.length ? { ok: true } : { ok: false, error: "Só o rascunho pode ser descartado." };
 }
 
 /** Uma versão com os dados do projeto, para a página de impressão. */

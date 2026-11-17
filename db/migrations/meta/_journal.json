@@ -57,6 +57,13 @@
       "when": 1794938284772,
       "tag": "0007_nota_tecnica",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794940998599,
+      "tag": "0008_nota_uma_aprovada",
+      "breakpoints": true
     }
   ]
 }

@@ -237,6 +237,7 @@ export const noteVersions = pgTable(
   (t) => [
     unique('note_versions_bill_version').on(t.billId, t.version),
     uniqueIndex('note_versions_one_draft').on(t.billId).where(sql`${t.status} = 'draft'`),
+    uniqueIndex('note_versions_one_approved').on(t.billId).where(sql`${t.status} = 'approved'`),
     check('note_versions_status_check', sql`${t.status} in ('draft','approved','superseded')`),
     check('note_versions_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
   ],

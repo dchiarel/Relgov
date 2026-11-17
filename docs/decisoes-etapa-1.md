@@ -117,3 +117,25 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: minor (deferred): duas gravações simultâneas no mesmo item de pauta mostram mensagem de erro genérica.
 - Final: minor (deferred): "Não houve votação" e a ação de posição não validam o identificador (erro 500 com valor forjado) e não podem ser desfeitos.
 - Final: minor (deferred): responsável que saiu da equipe some da lista do Início, mas o e-mail vai para todos.
+
+## Etapa 3: nota técnica (17/11/2026)
+
+- Ruling: a permissão de aprovar notas é uma marcação por pessoa em Acessos (`can_approve`), independente de ser administrador; é lida do banco a cada aprovação.
+- Ruling: quem criou o rascunho ou o editou por último não aprova. Custo: quem escreveu quase tudo pode aprovar se outra pessoa fizer o último ajuste; e quem clicar "Editar nota" vira autor e não aprova aquela versão.
+- Ruling: editar uma nota aprovada abre um rascunho copiado; a aprovada vale até a nova ser aprovada, quando vira "substituída". Aprovar grava a posição da nota no projeto.
+- Ruling: o documento é uma página de impressão A4; o PDF sai pelo "salvar como PDF" do navegador, sem gerador no servidor. Não mostra autor nem aprovador.
+- Ruling: a ordem dos argumentos muda com botões de subir e descer (sem arrastar), que funcionam bem no celular.
+- Ruling: galeria fechada de 53 ícones Tabler em grupos temáticos, com nomes em português; nada de emoji.
+
+### Revisão final da etapa 3
+
+- Final: fixed (Critical) aprovar um rascunho alterado depois de a página abrir, ou a própria edição feita noutra aba: a aprovação leva o instante da última edição vista e roda com a versão travada; teste "aprovar o que mudou depois de a página abrir é recusado" RED→GREEN.
+- Final: fixed (Critical) descartar no mesmo instante de uma aprovação podia apagar a versão aprovada: o descarte só apaga com status rascunho na própria instrução.
+- Final: fixed (Important) edição simultânea a uma aprovação podia cair na versão aprovada: toda alteração trava a versão, confere o rascunho e marca o editor na mesma transação (também resolve ordem repetida em inclusões simultâneas).
+- Final: fixed (Important) texto digitado sumia quando o servidor recusava o argumento ou o cabeçalho: os formulários da nota não são mais limpos pelo React; limites de 4.000 caracteres e campos obrigatórios também no navegador.
+- Final: fixed (Important) versão substituída imprimia como válida: marca d'água "SUBSTITUÍDA" e aviso com link para a nota atual.
+- Final: fixed (Important) a cópia aceitava argumento de rascunho ou de versão não aprovada; teste "só se copia argumento de nota aprovada" RED→GREEN.
+- Final: fixed (Minor) id malformado dava erro 500; remover, mover, copiar e descartar sem efeito agora avisam; resumo limitado a 4.000 caracteres; limite do texto conta sem espaços das pontas; índice único de uma aprovada por projeto (migração 0008).
+- Final: Ruling: a posição do projeto ainda pode ser mudada na página do projeto depois da aprovação da nota, como na etapa 2. Custo: a nota aprovada e a posição do projeto podem divergir até a próxima nota.
+- Final: minor (deferred): outros formulários com lista de escolha (novo projeto, registro, votação, acessos) podem voltar a lista à opção inicial quando o servidor recusa o envio, pelo mesmo comportamento do React 19.
+- Final: minor (deferred): a permissão de aprovar é ligada e desligada sem confirmação em Acessos.

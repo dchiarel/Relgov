@@ -42,3 +42,8 @@ test("todo símbolo da galeria tem nome em português", async () => {
   const { NOTE_ICONS, NOTE_ICON_LABEL } = await import("@/lib/notes/icons");
   expect(NOTE_ICONS.filter((k) => !NOTE_ICON_LABEL[k])).toEqual([]);
 });
+
+test("o limite do texto conta sem os espaços das pontas, como o título", () => {
+  const r = validateArgument({ icon: "IconScale", title: "T", body: ` ${"a".repeat(4000)}  ` });
+  expect(r.ok).toBe(true);
+});

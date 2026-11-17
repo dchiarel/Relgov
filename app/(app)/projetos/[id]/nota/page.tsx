@@ -66,17 +66,23 @@ export default async function NotePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ editar?: string; busca?: string; aprovada?: string }>;
+  searchParams: Promise<{ editar?: string; busca?: string; aprovada?: string; erro?: string }>;
 }) {
   const user = await requireUser();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { editar, busca = "", aprovada } = await searchParams;
+  const { editar, busca = "", aprovada, erro } = await searchParams;
+  const erroNotice =
+    erro === "rascunho" ? (
+      <Notice tone="warn">Não deu para alterar: este rascunho já foi aprovado ou descartado por outra pessoa. Esta é a situação atual da nota.</Notice>
+    ) : erro === "copia" ? (
+      <Notice tone="warn">Esse argumento não está mais numa nota aprovada e não pode ser copiado.</Notice>
+    ) : null;
   const db = getDb();
   const bill = await getBill(db, user, id);
   if (!bill) notFound();
   const { approved, draft } = await getNoteState(db, user, id);
-  const found = draft && busca ? await searchArguments(db, user, busca, draft.id) : [];
+  const found = draft && busca ? await searchArguments(db, user, busca) : [];
   const back = { href: `/projetos/${id}`, label: billLabel(bill) };
   const kicker = (
     <>
@@ -88,6 +94,7 @@ export default async function NotePage({
   if (!draft && !approved) {
     return (
       <div className="flex flex-col gap-6">
+        {erroNotice}
         <PageHeader back={back} kicker={kicker} title="Nota técnica" />
         <Panel flush>
           <EmptyState
@@ -111,6 +118,7 @@ export default async function NotePage({
   if (!draft && approved) {
     return (
       <div className="flex flex-col gap-6">
+        {erroNotice}
         {aprovada === "1" && <Notice tone="ok">Nota aprovada. A posição do projeto foi atualizada.</Notice>}
         <PageHeader
           back={back}
@@ -145,6 +153,7 @@ export default async function NotePage({
   const isAuthor = d.createdBy === user.id || d.updatedBy === user.id;
   return (
     <div className="flex flex-col gap-6">
+      {erroNotice}
       <PageHeader
         back={back}
         kicker={kicker}
@@ -284,7 +293,7 @@ export default async function NotePage({
                 Ao aprovar, esta versão passa a valer
                 {approved ? ` no lugar da versão ${approved.version}` : ""} e a posição do projeto vira “{POSITION_LABEL[d.position]}”.
               </p>
-              <ApproveForm ids={ids} />
+              <ApproveForm ids={ids} seen={d.updatedAt.getTime()} />
             </>
           )}
           <details className="border-t border-line pt-3">
