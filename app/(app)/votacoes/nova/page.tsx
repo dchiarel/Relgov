@@ -7,7 +7,7 @@ import { legislatorsOfHouse } from "@/lib/data/pickers";
 import { getAgendaItemForVoting, listUnrecordedVotes } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
 import { billLabel, formatDateTime } from "@/lib/labels";
-import { originLabel } from "@/lib/manual";
+import { isManual, originLabel } from "@/lib/manual";
 import { orientationFor, type Position } from "@/lib/votes/position";
 import { Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
@@ -38,7 +38,7 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Registrar votação" back={{ href: `/projetos/${bill.id}`, label: billLabel(bill) }}>
         Escolha os parlamentares cujo voto você quer registrar. A aderência conta só os votos Sim e Não.
       </PageHeader>
-      {bill.position === "none" && (
+      {bill.position === "none" && !isManual(bill) && (
         <Notice tone="info" title="Este projeto está sem posição da Fecomércio">
           A orientação vem como Liberado e a votação não entra na aderência. Defina a posição na página do projeto, ou escolha Sim ou Não abaixo só para esta votação.
         </Notice>
@@ -47,6 +47,7 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
         <VotingForm
           billLabel={`${billLabel(bill)} · ${originLabel(bill)}`}
           legislators={await legislatorsOfHouse(db, user, bill.house)}
+          resultOnly={isManual(bill)}
           today={today}
           agendaOptions={fromUrl ? [] : agendaOptions}
           initial={{
@@ -57,7 +58,7 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
             subject: "",
             orientation: orientationFor(bill.position as Position),
             result: "aprovado",
-            symbolic: false,
+            symbolic: isManual(bill),
             votes: [],
           }}
         />

@@ -26,7 +26,7 @@ export async function createManualBill(db: Db, user: User, input: ManualInput, t
         .values({
           house: MANUAL_HOUSE,
           type: MANUAL_TYPE,
-          number: (last ?? 0) + 1 + attempt,
+          number: (last ?? 0) + 1,
           year,
           ...valid.values,
           ownerId: input.ownerId || null,
@@ -35,7 +35,9 @@ export async function createManualBill(db: Db, user: User, input: ManualInput, t
         .returning({ id: bills.id });
       return { ok: true, billId: row.id };
     } catch (err) {
-      if (attempt === 4) throw err;
+      // Só número repetido (outra inclusão no mesmo instante) merece nova tentativa, relendo o maior número.
+      const e = err as { code?: string; cause?: { code?: string } };
+      if ((e.code ?? e.cause?.code) !== "23505" || attempt === 4) throw err;
     }
   }
   throw new Error("inalcançável");

@@ -1,4 +1,5 @@
 import { formatBillRef, parseBillRef } from "@/lib/billref";
+import { MANUAL_TYPE, MAN_RESERVED } from "@/lib/manual";
 import type { House } from "@/lib/sources";
 
 export type ImportRow = { house: House; type: string; number: number; year: number; ownerEmail?: string };
@@ -40,6 +41,7 @@ export function parseBillsCsv(csv: string): ImportResult {
     if (!house) return void errors.push({ line, message: `Casa não reconhecida: "${houseText}"` });
     const ref = parseBillRef(refText);
     if (!ref) return void errors.push({ line, message: `Projeto não reconhecido: "${refText}"` });
+    if (ref.type === MANUAL_TYPE) return void errors.push({ line, message: MAN_RESERVED });
     const ownerEmail = ownerText.toLowerCase();
     if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
       return void errors.push({ line, message: `E-mail do responsável inválido: "${ownerText}"` });

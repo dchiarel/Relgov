@@ -1,4 +1,5 @@
 import { houseLabel } from "@/lib/labels";
+import { isUuid } from "@/lib/ids";
 
 /**
  * Projetos manuais (MAN n/ano): obras de infraestrutura, pleitos junto ao Poder Executivo e
@@ -27,9 +28,12 @@ const MAX_TEXT = 4000;
 export function validateManual(input: ManualInput): { ok: true; values: ManualValues } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const kind = input.kind as ManualKind;
-  const title = input.title.trim();
-  const description = input.description.trim();
-  const place = input.place.trim();
+  // O navegador envia quebra de linha como CR+LF; o limite conta como o campo conta (só LF).
+  const clean = (t: string) => t.replace(/\r\n?/g, "\n").trim();
+  const title = clean(input.title);
+  const description = clean(input.description);
+  const place = clean(input.place);
+  if (input.ownerId && !isUuid(input.ownerId)) return { ok: false, errors: { _: "Responsável inválido." } };
   if (!title) errors.title = "Dê um título ao projeto.";
   else if (title.length > MAX_TITLE) errors.title = "O título passa de 200 caracteres.";
   if (!MANUAL_KINDS.includes(kind)) errors.kind = "Escolha o tipo.";
@@ -49,3 +53,6 @@ export function originLabel(b: { house: string; manualKind?: string | null; manu
 }
 
 export const isManual = (b: { house: string }) => b.house === MANUAL_HOUSE;
+
+/** "MAN" é reservado aos projetos manuais: não entra como tipo de projeto de Casa legislativa. */
+export const MAN_RESERVED = "MAN é a numeração dos projetos manuais. Inclua-o pela aba Projeto manual.";

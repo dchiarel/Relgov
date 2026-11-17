@@ -30,6 +30,18 @@ async function checkAgendaItem(db: Db, input: VotingInput, ignoreVotingId?: stri
   return null;
 }
 
+/** Os votos têm de ser de parlamentares da Casa do projeto; projeto manual não tem parlamentares. */
+async function checkVoteHouses(db: Db, input: VotingInput): Promise<string | null> {
+  if (input.votes.length === 0) return null;
+  const [bill] = await db.select({ house: bills.house }).from(bills).where(eq(bills.id, input.billId));
+  if (!bill) return "Projeto não encontrado.";
+  if (bill.house === "manual") return "Projeto manual não tem parlamentares: registre só o resultado.";
+  const ids = [...new Set(input.votes.map((v) => v.legislatorId))];
+  const rows = await db.select({ house: legislators.house }).from(legislators).where(inArray(legislators.id, ids));
+  if (rows.length !== ids.length || rows.some((r) => r.house !== bill.house)) return "Há parlamentar de outra Casa entre os votos.";
+  return null;
+}
+
 function fields(input: VotingInput) {
   return {
     billId: input.billId,
@@ -48,6 +60,8 @@ const LINK_ERROR = { ok: false as const, errors: { _: "Projeto ou parlamentar n�
 export async function saveVoting(db: Db, user: User, input: VotingInput, today: string): Promise<SaveResult> {
   const valid = validateVoting(input, today);
   if (!valid.ok) return valid;
+  const voteProblem = await checkVoteHouses(db, input);
+  if (voteProblem) return { ok: false, errors: { votes: voteProblem } };
   const agendaProblem = await checkAgendaItem(db, input);
   if (agendaProblem) return { ok: false, errors: { _: agendaProblem } };
   try {
@@ -74,6 +88,8 @@ export async function updateVoting(db: Db, user: User, id: string, rawInput: Vot
   const input = { ...rawInput, billId: existing.billId };
   const valid = validateVoting(input, today);
   if (!valid.ok) return valid;
+  const voteProblem = await checkVoteHouses(db, input);
+  if (voteProblem) return { ok: false, errors: { votes: voteProblem } };
   const agendaProblem = await checkAgendaItem(db, input, id);
   if (agendaProblem) return { ok: false, errors: { _: agendaProblem } };
   // Sem agendaItemId na edição, o vínculo com o item de pauta é mantido.

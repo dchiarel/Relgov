@@ -70,6 +70,7 @@ export function VotingForm({
   billLabel,
   today,
   agendaOptions = [],
+  resultOnly = false,
 }: {
   initial: VotingFormInitial;
   legislators: PickerItem[];
@@ -77,10 +78,12 @@ export function VotingForm({
   today: string;
   /** Itens de pauta pendentes do projeto, para ligar a votação e fechar a pendência. */
   agendaOptions?: { id: string; label: string }[];
+  /** Projeto manual: não há parlamentares, registra-se só o resultado (gravado como votação simbólica). */
+  resultOnly?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveVotingAction, null);
   const [orientation, setOrientation] = useState<Orientation>(initial.orientation);
-  const [symbolic, setSymbolic] = useState(initial.symbolic);
+  const [symbolic, setSymbolic] = useState(resultOnly || initial.symbolic);
   const [list, setList] = useState(initial.votes);
   const errors = state?.errors ?? {};
   const byId = new Map(legislators.map((l) => [l.id, l]));
@@ -142,10 +145,12 @@ export function VotingForm({
         </select>
       </Field>
 
-      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] text-ink">
-        <input type="checkbox" checked={symbolic} onChange={(e) => setSymbolic(e.target.checked)} className="size-[18px] accent-brand" />
-        Votação simbólica (sem votos nominais)
-      </label>
+      {!resultOnly && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] text-ink">
+          <input type="checkbox" checked={symbolic} onChange={(e) => setSymbolic(e.target.checked)} className="size-[18px] accent-brand" />
+          Votação simbólica (sem votos nominais)
+        </label>
+      )}
 
       {!symbolic && (
         <div className="flex flex-col gap-3">

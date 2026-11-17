@@ -2,13 +2,14 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
-import { agendaItems, allowedEmails, bills, users } from "@/db/schema";
+import { agendaItems, allowedEmails, bills, legislators, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { createManualBill, updateManualBill } from "@/lib/data/manual";
-import { getBill, listBills, refreshPendingBills } from "@/lib/data/bills";
+import { addTrackedBill, getBill, listBills, refreshPendingBills, trackBill, untrackBill } from "@/lib/data/bills";
+import { parseBillsCsv } from "@/lib/import/bills";
+import { listUnrecordedVotes, saveVoting } from "@/lib/data/votes";
 import { addManualAgendaItem } from "@/lib/data/agenda";
 import { notifyAgenda } from "@/lib/data/notify";
-import { listUnrecordedVotes } from "@/lib/data/votes";
 import { billLabel } from "@/lib/labels";
 import { originLabel } from "@/lib/manual";
 
@@ -90,4 +91,73 @@ test("pauta lançada à mão num projeto manual não gera aviso nem pendência d
   expect(await listUnrecordedVotes(db, ana, "2027-03-20")).toEqual([]);
   // continua visível no projeto
   expect(await db.select().from(agendaItems).where(eq(agendaItems.billId, a.id))).toHaveLength(1);
+});
+
+test("duas inclusões ao mesmo tempo recebem números seguidos, sem pular", async () => {
+  const rs = await Promise.all([
+    createManualBill(db, ana, infra, "2027-03-10"),
+    createManualBill(db, ana, { ...infra, title: "Outro" }, "2027-03-10"),
+    createManualBill(db, ana, { ...infra, title: "Mais um" }, "2027-03-10"),
+  ]);
+  expect(rs.every((r) => r.ok)).toBe(true);
+  expect((await db.select().from(bills)).map((b) => b.number).sort()).toEqual([1, 2, 3]);
+});
+
+test("responsável inválido vira erro de formulário, sem gastar número", async () => {
+  expect(await createManualBill(db, ana, { ...infra, ownerId: "nao-e-uuid" }, "2027-03-10")).toEqual({ ok: false, errors: { _: "Responsável inválido." } });
+  expect(await db.select().from(bills)).toHaveLength(0);
+});
+
+test("quebras de linha do navegador (\r\n) não estouram o limite da descrição", async () => {
+  const text = `${"a".repeat(1999)}\r\n${"b".repeat(2000)}`;
+  const r = await createManualBill(db, ana, { ...infra, description: text }, "2027-03-10");
+  expect(r.ok).toBe(true);
+  expect((await db.select().from(bills))[0].description).toBe(`${"a".repeat(1999)}\n${"b".repeat(2000)}`);
+});
+
+test("trocar Poder Executivo por Infraestrutura apaga a esfera", async () => {
+  const e = await create({ kind: "executivo", sphere: "municipal" });
+  expect(await updateManualBill(db, ana, e.id, { ...infra })).toEqual({ ok: true });
+  expect((await getBill(db, ana, e.id))!.manualSphere).toBeNull();
+});
+
+test("MAN não entra como projeto de Casa legislativa, nem pela planilha", async () => {
+  const lookup = vi.fn();
+  expect(await addTrackedBill(db, ana, lookup, { house: "alrs", refText: "MAN 1/2027" })).toEqual({
+    ok: false,
+    error: "MAN é a numeração dos projetos manuais. Inclua-o pela aba Projeto manual.",
+  });
+  expect(lookup).not.toHaveBeenCalled();
+  expect(parseBillsCsv("casa;projeto\nALRS;MAN 1/2027").errors[0].message).toMatch(/MAN é a numeração dos projetos manuais/);
+});
+
+test("projeto que deixou de ser acompanhado pode voltar", async () => {
+  const a = await create();
+  await untrackBill(db, ana, a.id);
+  expect(await listBills(db, ana)).toHaveLength(0);
+  await trackBill(db, ana, a.id);
+  expect((await listBills(db, ana)).map(billLabel)).toEqual(["MAN 1/2027"]);
+});
+
+test("votação em projeto manual não aceita votos de parlamentares; só o resultado", async () => {
+  const a = await create();
+  const [leg] = await db.insert(legislators).values({ house: "alrs", officialId: "1", name: "Dep. X", party: "P", state: "RS" }).returning();
+  const base = { billId: a.id, votedOn: "2027-03-09", body: "Câmara de Vereadores", subject: "", orientation: "sim" as const, result: "aprovado" as const };
+  expect(await saveVoting(db, ana, { ...base, symbolic: false, votes: [{ legislatorId: leg.id, vote: "sim" }] }, "2027-03-10")).toEqual({
+    ok: false,
+    errors: { votes: "Projeto manual não tem parlamentares: registre só o resultado." },
+  });
+  expect((await saveVoting(db, ana, { ...base, symbolic: true, votes: [] }, "2027-03-10")).ok).toBe(true);
+});
+
+test("voto de parlamentar de outra Casa é recusado", async () => {
+  const [pl] = await db.insert(bills).values({ house: "camara", type: "PL", number: 5, year: 2026 }).returning();
+  const [leg] = await db.insert(legislators).values({ house: "alrs", officialId: "1", name: "Dep. X", party: "P", state: "RS" }).returning();
+  const r = await saveVoting(
+    db,
+    ana,
+    { billId: pl.id, votedOn: "2027-03-09", body: "Plenário", subject: "", orientation: "sim", result: "aprovado", symbolic: false, votes: [{ legislatorId: leg.id, vote: "sim" }] },
+    "2027-03-10",
+  );
+  expect(r).toEqual({ ok: false, errors: { votes: "Há parlamentar de outra Casa entre os votos." } });
 });

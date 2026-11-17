@@ -19,7 +19,7 @@ export default async function NewBillPage({ searchParams }: { searchParams: Prom
   const team = await listTeam(getDb(), user);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Acompanhar projeto" back={{ href: "/projetos", label: "Projetos" }}>
+      <PageHeader title={manual ? "Incluir projeto manual" : "Acompanhar projeto"} back={{ href: "/projetos", label: "Projetos" }}>
         {manual
           ? "Infraestrutura, Poder Executivo ou câmara de vereadores. Recebe o próximo número MAN do ano e fica fora dos avisos automáticos."
           : "Ementa e autoria são buscadas na fonte oficial da Casa."}

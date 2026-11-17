@@ -139,3 +139,20 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: Ruling: a posição do projeto ainda pode ser mudada na página do projeto depois da aprovação da nota, como na etapa 2. Custo: a nota aprovada e a posição do projeto podem divergir até a próxima nota.
 - Final: minor (deferred): outros formulários com lista de escolha (novo projeto, registro, votação, acessos) podem voltar a lista à opção inicial quando o servidor recusa o envio, pelo mesmo comportamento do React 19.
 - Final: minor (deferred): a permissão de aprovar é ligada e desligada sem confirmação em Acessos.
+
+## Projetos manuais MAN n/ano (17/11/2026)
+
+- Ruling (do Djonathan): três tipos (Infraestrutura, Poder Executivo com esfera municipal/estadual/federal, Câmara de Vereadores), incluídos à mão, sem avisos automáticos, numerados MAN n/ano pelo ano de entrada (horário de Brasília).
+- Ruling: ficam na mesma tabela dos projetos, com Casa "manual" e tipo "MAN"; o título faz o papel da ementa (aparece nas listas, na busca e na nota). Descrição e local ou órgão são opcionais.
+- Ruling: ficam fora da consulta às fontes oficiais, da leitura da pauta, dos e-mails de pauta e da pendência de votos (inclusive o lembrete semanal). Pauta lançada à mão aparece no aplicativo, sem e-mail. Custo: quem quiser aviso de uma audiência de projeto manual precisa acompanhar pela tela Em pauta.
+- Ruling: votação de projeto manual registra só data, colegiado e resultado (gravada como simbólica, fora da aderência); o servidor recusa votos de parlamentares nesses projetos.
+- Ruling: "MAN" é reservado: não entra como tipo de projeto de Casa legislativa, nem pela planilha.
+
+### Revisão final dos projetos manuais
+
+- Final: fixed (Important) inclusões simultâneas pulavam números (MAN 1, MAN 3): a nova tentativa relê o maior número sem somar; só número repetido é tentado de novo; teste "duas inclusões ao mesmo tempo" RED→GREEN.
+- Final: fixed (Important) projeto que deixou de ser acompanhado não voltava: botão "Voltar a acompanhar este projeto" (vale para todos); teste RED→GREEN.
+- Final: fixed (Important) votação em projeto manual exigia parlamentar: formulário só de resultado; servidor recusa votos em projeto manual e votos de parlamentar de outra Casa em qualquer projeto (fecha também o menor adiado da etapa 2); testes RED→GREEN.
+- Final: fixed (Minor) responsável inválido dava erro 500; quebras de linha contadas como no navegador; MAN reservado; formulário com action e tipo obrigatório; título da tela "Incluir projeto manual".
+- Final: minor (deferred): o seletor de projeto nos registros e a coluna "casa" da exportação mostram "Manual" em vez do tipo (a coluna categoria_manual tem o tipo).
+- Final: minor (deferred): a mensagem "Informe a comissão ou o plenário" da pauta manual não combina com projeto de infraestrutura.

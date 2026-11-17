@@ -36,7 +36,7 @@ export function ManualBillForm({
     startTransition(() => action(fd));
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form action={action} onSubmit={submit} className="flex flex-col gap-5">
       {billId && <input type="hidden" name="billId" value={billId} />}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-sm font-medium text-ink">Tipo</legend>
@@ -45,7 +45,7 @@ export function ManualBillForm({
             key={k}
             className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-line-strong bg-surface px-3.5 py-3 hover:border-ink-faint has-checked:border-brand has-checked:bg-brand-soft"
           >
-            <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
+            <input type="radio" name="kind" value={k} required checked={kind === k} onChange={() => setKind(k)} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
             <span className="min-w-0">
               <span className="block text-[15px] font-medium text-ink">{MANUAL_KIND_LABEL[k]}</span>
               <span className="block text-[13px] text-ink-soft">{KIND_HINT[k]}</span>

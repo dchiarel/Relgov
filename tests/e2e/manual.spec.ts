@@ -30,5 +30,13 @@ test("inclui um projeto manual do Poder Executivo, edita e acha pela busca", asy
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
 
   await page.goto("/projetos?q=Secretaria+da+Fazenda");
-  await expect(page.getByRole("link", { name: new RegExp(label) })).toBeVisible();
+  await page.getByRole("link", { name: new RegExp(label) }).click();
+
+  // Votação de projeto manual: só o resultado, sem parlamentares
+  await page.getByRole("link", { name: "Registrar votação" }).click();
+  await expect(page.getByPlaceholder("Nome do parlamentar")).toHaveCount(0);
+  await expect(page.getByText("Votação simbólica (sem votos nominais)")).toHaveCount(0);
+  await page.getByLabel("Comissão ou plenário").fill("Conselho de Desenvolvimento");
+  await page.getByRole("button", { name: "Salvar votação" }).click();
+  await expect(page.getByText("Votação salva.")).toBeVisible();
 });

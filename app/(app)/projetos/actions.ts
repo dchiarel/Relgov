@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth/guard";
-import { addTrackedBill, importBills, setBillOwner, setBillPosition, untrackBill } from "@/lib/data/bills";
+import { addTrackedBill, importBills, setBillOwner, setBillPosition, trackBill, untrackBill } from "@/lib/data/bills";
 import type { Position } from "@/lib/votes/position";
 import { parseBillsCsv } from "@/lib/import/bills";
 import { HOUSES, sourceFor, type House } from "@/lib/sources";
@@ -32,6 +32,15 @@ export async function setOwnerAction(formData: FormData) {
   const user = await requireUser();
   const billId = String(formData.get("billId") ?? "");
   await setBillOwner(getDb(), user, billId, String(formData.get("ownerId") ?? "") || null);
+  revalidatePath(`/projetos/${billId}`);
+}
+
+export async function trackAction(formData: FormData) {
+  const user = await requireUser();
+  const billId = String(formData.get("billId") ?? "");
+  if (!isUuid(billId)) return;
+  await trackBill(getDb(), user, billId);
+  revalidatePath("/projetos");
   revalidatePath(`/projetos/${billId}`);
 }
 

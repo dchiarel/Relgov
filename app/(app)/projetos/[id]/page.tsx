@@ -17,7 +17,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { Badge, EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
-import { setOwnerAction, setPositionAction, untrackAction } from "../actions";
+import { setOwnerAction, setPositionAction, trackAction, untrackAction } from "../actions";
 
 export const metadata = { title: "Projeto" };
 
@@ -206,6 +206,16 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           }
         />
       </Panel>
+
+      {!bill.tracked && (
+        <form action={trackAction} className="border-t border-line pt-4">
+          <input type="hidden" name="billId" value={bill.id} />
+          <button type="submit" className="min-h-11 text-sm font-medium text-brand underline-offset-2 hover:underline">
+            Voltar a acompanhar este projeto
+          </button>
+          <p className="text-[13px] text-ink-faint">Ele volta para a lista de projetos{manual ? "" : " e para a leitura da pauta"}.</p>
+        </form>
+      )}
 
       {bill.tracked && (
         <form action={untrackAction} className="border-t border-line pt-4">

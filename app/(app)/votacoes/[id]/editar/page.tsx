@@ -7,7 +7,7 @@ import { legislatorsOfHouse } from "@/lib/data/pickers";
 import { getVoting } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
 import { billLabel } from "@/lib/labels";
-import { originLabel } from "@/lib/manual";
+import { isManual, originLabel } from "@/lib/manual";
 import { PageHeader, Panel } from "@/components/ui/layout";
 import { VotingForm } from "../../form";
 
@@ -30,6 +30,7 @@ export default async function EditVotingPage({ params }: { params: Promise<{ id:
         <VotingForm
           billLabel={`${billLabel(bill)} · ${originLabel(bill)}`}
           legislators={await legislatorsOfHouse(db, user, bill.house)}
+          resultOnly={isManual(bill)}
           today={todayInSaoPaulo()}
           initial={{
             votingId: voting.id,
