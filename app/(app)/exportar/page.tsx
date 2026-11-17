@@ -12,6 +12,8 @@ const DESCRIPTION: Record<string, string> = {
   pauta: "Itens de pauta coletados e lançados à mão.",
   votacoes: "Cada votação registrada, com orientação e resultado.",
   votos: "Um voto por linha, dizendo se acompanhou a orientação da Fecomércio.",
+  notas: "Cada versão das notas técnicas: rascunho, aprovada ou substituída, com posição e resumo.",
+  argumentos: "Os argumentos de cada versão, na ordem da nota, com título, texto e símbolo.",
 };
 
 export default async function ExportPage() {

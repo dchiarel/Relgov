@@ -26,7 +26,7 @@ O Representa+ Novo está parado e a troca do sistema atual enfrenta resistência
 - Página pública aberta e mobilização de empresários (listas, envio de convocações).
 - Captação automática de proposições novas (o boletim diário continua fazendo isso).
 - Coleta automática de votos nominais.
-- Câmaras municipais.
+- Leitura de pauta e alertas de câmaras municipais (os projetos pontuais de câmaras de vereadores entram como projetos manuais, abaixo).
 - Deliberação de conselhos como fluxo próprio.
 
 ## O que faria isto fracassar
@@ -160,6 +160,16 @@ Uma galeria de cerca de 60 ícones de traço, numa só cor, organizados por tema
 
 ---
 
+## Projetos manuais (MAN n/ano)
+
+Pedido do Djonathan em 17/11/2026: três tipos de projeto que hoje são registrados à mão no CMS e continuam assim.
+
+- **Tipos:** Infraestrutura (obras acompanhadas pelo RS); Poder Executivo, com a esfera municipal, estadual ou federal; Câmara de Vereadores (projetos pontuais).
+- **Numeração:** só sequencial, por ano de entrada: MAN 1/2027, MAN 2/2027, MAN 1/2028. "MAN" é reservado e não serve como tipo de projeto de Casa legislativa.
+- **Campos:** tipo, esfera (só no Poder Executivo), título, local ou órgão, descrição e responsável. O título faz o papel da ementa nas listas, na busca e na nota.
+- **Sem avisos automáticos:** não há fonte oficial a consultar, nem leitura de pauta, nem e-mail de pauta, nem pendência de votos. Pauta lançada à mão aparece no aplicativo.
+- **Funciona como os outros projetos:** registros de contato, posição, nota técnica e impressão, exportação. Votação registra só data, colegiado e resultado, sem parlamentares, e não entra na aderência.
+
 ## Saída dos dados (todas as etapas)
 
 - Exportação completa em planilha (CSV) a qualquer momento: projetos, parlamentares, registros, votações, votos e notas, cada um com o identificador oficial.
@@ -175,7 +185,8 @@ Uma galeria de cerca de 60 ícones de traço, numa só cor, organizados por tema
 - **Login com e-mail e senha**, restrito a e-mails autorizados. Todo dado exige login. O administrador cadastra cada pessoa com senha provisória, trocada no primeiro acesso, e redefine a senha de quem esquecer. Cinco senhas erradas bloqueiam o e-mail por 15 minutos. (Decisão do Djonathan em 17/11/2026, no lugar do login por link: o link abre no navegador e não no aplicativo instalado no celular.)
 - **Alerta por e-mail** e telas no aplicativo. Sem WhatsApp nem notificação no celular por ora.
 - **Rotina de pauta no servidor**, reaproveitando a lógica do coletor do boletim diário.
-- **Três perfis:** Equipe (registra e vê tudo), Aprovador (aprova notas) e Administrador (gerencia acessos e responsáveis).
+- **Três perfis:** Equipe (registra e vê tudo), Aprovador (aprova notas) e Administrador (gerencia acessos e responsáveis). Aprovar notas é uma permissão dada a qualquer pessoa, além do perfil. Equipe inicial (17/11/2026): Djonathan Chiarel (administrador), Adriano Beuren, Lucas Schifino, Jéssica Oliveira, Lisiane Ribeiro, Eduardo Pereira e Marcia Lang; aprovam notas Djonathan, Adriano e Lucas.
+- **Notas do CMS atual:** o CMS não exporta as notas; elas serão redigitadas à mão no Acompanha, sem migração automática (decisão do Djonathan em 17/11/2026).
 - **Posições:** as quatro listadas na etapa 2.
 
 ## Riscos e o que verificar primeiro

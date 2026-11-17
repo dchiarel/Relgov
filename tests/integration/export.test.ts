@@ -6,6 +6,9 @@ import type { User } from "@/lib/auth/types";
 import { saveContact } from "@/lib/data/contacts";
 import { addManualAgendaItem } from "@/lib/data/agenda";
 import { EXPORTS, exportCsv } from "@/lib/data/export";
+import { addArgument, approveDraft, startDraft, updateDraftHeader } from "@/lib/data/notes";
+import { allowedEmails } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 const TODAY = "2026-11-17";
 let db: Db;
@@ -51,8 +54,8 @@ const parse = (csv: string) =>
     .split("\r\n")
     .map((l) => l.split(";"));
 
-test("há seis arquivos de exportação", () => {
-  expect(Object.keys(EXPORTS).sort()).toEqual(["parlamentares", "pauta", "projetos", "registros", "votacoes", "votos"]);
+test("há oito arquivos de exportação", () => {
+  expect(Object.keys(EXPORTS).sort()).toEqual(["argumentos", "notas", "parlamentares", "pauta", "projetos", "registros", "votacoes", "votos"]);
 });
 
 test("registros: uma linha por registro × interlocutor × projeto, com os identificadores oficiais", async () => {
@@ -112,4 +115,30 @@ test("parlamentares e pauta", async () => {
   const pauta = parse(await exportCsv(db, ana, "pauta"));
   expect(pauta[0]).toEqual(["casa", "projeto", "projeto_id_oficial", "colegiado", "inicio", "relator", "origem", "situacao"]);
   expect(pauta[1]).toEqual(["ALRS", "PL 418/2026", "of-418", "Comissão de Finanças", "2026-11-19T09:00:00-03:00", "Dep. Relatora", "manual", "agendado"]);
+});
+
+test("notas e argumentos: cada versão com situação, posição e quem aprovou; argumentos em ordem, com o nome do símbolo", async () => {
+  const [bia] = await db.insert(users).values({ email: "bia@x.org", name: "Bia", role: "team" }).returning();
+  await db.insert(allowedEmails).values({ email: "bia@x.org", role: "team", canApprove: true });
+  const pec = (await db.select().from(bills).where(eq(bills.type, "PEC")))[0];
+  const id = await startDraft(db, ana, pec.id);
+  await updateDraftHeader(db, ana, id, { shortName: "Escala 6x1", summary: "Reduz a jornada.", position: "contra" });
+  await addArgument(db, ana, id, { icon: "IconCoin", title: "Custo", body: "Aumenta o custo; e muito." });
+  await addArgument(db, ana, id, { icon: "IconHourglass", title: "Prazo", body: "Prazo curto." });
+  await approveDraft(db, { id: bia.id, email: bia.email, name: bia.name, role: "team", mustChangePassword: false }, id);
+  const v2 = await startDraft(db, ana, pec.id);
+
+  const notas = parse(await exportCsv(db, ana, "notas"));
+  expect(notas[0]).toEqual(["projeto", "casa", "projeto_id_oficial", "versao", "situacao", "nome_curto", "posicao", "resumo", "escrita_por", "aprovada_por", "aprovada_em", "nota_id"]);
+  expect(notas.slice(1).map((r) => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[11]])).toEqual([
+    ["PEC 8/2025", "Câmara", "2485341", "2", "rascunho", "Escala 6x1", "Não favorável", "Reduz a jornada.", "Ana", "", v2],
+    ["PEC 8/2025", "Câmara", "2485341", "1", "aprovada", "Escala 6x1", "Não favorável", "Reduz a jornada.", "Ana", "Bia", id],
+  ]);
+  expect(notas[2][10]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
+
+  const args = await exportCsv(db, ana, "argumentos");
+  expect(parse(args)[0]).toEqual(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "nota_id"]);
+  expect(args).toContain(`PEC 8/2025;1;aprovada;1;Moeda;IconCoin;Custo;"Aumenta o custo; e muito.";${id}`);
+  expect(args).toContain(`PEC 8/2025;1;aprovada;2;Prazo;IconHourglass;Prazo;Prazo curto.;${id}`);
+  expect(args).toContain(`PEC 8/2025;2;rascunho;1;Moeda;IconCoin;Custo;`);
 });

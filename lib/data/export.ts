@@ -1,8 +1,10 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db";
-import { agendaItems, bills, contactBills, contactParties, contacts, legislators, users, votes, votings } from "@/db/schema";
+import { agendaItems, bills, contactBills, contactParties, contacts, legislators, noteArguments, noteVersions, users, votes, votings } from "@/db/schema";
 import { adherence } from "@/lib/votes/adherence";
-import { ORIENTATION_LABEL, RESULT_LABEL, VOTE_LABEL, type Orientation, type Result, type Vote } from "@/lib/votes/position";
+import { NOTE_ICON_LABEL } from "@/lib/notes/icons";
+import { ORIENTATION_LABEL, POSITION_LABEL, RESULT_LABEL, VOTE_LABEL, type Orientation, type Position, type Result, type Vote } from "@/lib/votes/position";
 import type { User } from "@/lib/auth/types";
 import { STATUS_LABEL, type ContactStatus } from "@/lib/contacts/validate";
 import { toCsv, type CsvColumn } from "@/lib/export/csv";
@@ -193,7 +195,61 @@ export const EXPORTS = {
         };
       }),
   },
+  notas: {
+    filename: "notas.csv",
+    label: "Notas técnicas",
+    columns: cols(["projeto", "casa", "projeto_id_oficial", "versao", "situacao", "nome_curto", "posicao", "resumo", "escrita_por", "aprovada_por", "aprovada_em", "nota_id"]),
+    rows: async (db) => {
+      const name = (col: AnyPgColumn) => sql<string | null>`(select name from users u where u.id = ${col})`;
+      return (
+        await db
+          .select({ n: noteVersions, b: bills, author: name(noteVersions.createdBy), approver: name(noteVersions.approvedBy) })
+          .from(noteVersions)
+          .innerJoin(bills, eq(bills.id, noteVersions.billId))
+          .orderBy(asc(bills.year), asc(bills.type), asc(bills.number), desc(noteVersions.version))
+      ).map(({ n, b, author, approver }) => ({
+        projeto: billLabel(b),
+        casa: originLabel(b),
+        projeto_id_oficial: b.officialId,
+        versao: n.version,
+        situacao: NOTE_STATUS_LABEL[n.status] ?? n.status,
+        nome_curto: n.shortName,
+        posicao: POSITION_LABEL[n.position as Position],
+        resumo: n.summary,
+        escrita_por: author,
+        aprovada_por: approver,
+        aprovada_em: n.approvedAt ? brasiliaIso(n.approvedAt) : null,
+        nota_id: n.id,
+      }));
+    },
+  },
+  argumentos: {
+    filename: "argumentos.csv",
+    label: "Argumentos das notas",
+    columns: cols(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "nota_id"]),
+    rows: async (db) =>
+      (
+        await db
+          .select({ a: noteArguments, n: noteVersions, b: bills })
+          .from(noteArguments)
+          .innerJoin(noteVersions, eq(noteVersions.id, noteArguments.versionId))
+          .innerJoin(bills, eq(bills.id, noteVersions.billId))
+          .orderBy(asc(bills.year), asc(bills.type), asc(bills.number), desc(noteVersions.version), asc(noteArguments.ord))
+      ).map(({ a, n, b }) => ({
+        projeto: billLabel(b),
+        versao: n.version,
+        situacao: NOTE_STATUS_LABEL[n.status] ?? n.status,
+        ordem: a.ord,
+        simbolo: NOTE_ICON_LABEL[a.icon] ?? a.icon,
+        simbolo_chave: a.icon,
+        titulo: a.title,
+        texto: a.body,
+        nota_id: n.id,
+      })),
+  },
 } satisfies Record<string, Exporter>;
+
+const NOTE_STATUS_LABEL: Record<string, string> = { draft: "rascunho", approved: "aprovada", superseded: "substituída" };
 
 export type ExportName = keyof typeof EXPORTS;
 export const isExportName = (name: string): name is ExportName => Object.hasOwn(EXPORTS, name);
