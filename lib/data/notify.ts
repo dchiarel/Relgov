@@ -1,0 +1,117 @@
+import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
+import type { Db } from "@/lib/db";
+import { agendaItems, allowedEmails, bills, users } from "@/db/schema";
+import { buildAlertEmail, buildAllFailedEmail, type AlertKind } from "@/lib/agenda/email";
+import { recipientsFor } from "@/lib/agenda/recipients";
+import { listContactsForBill } from "@/lib/data/contacts";
+import { billLabel, formatDate, formatDateTime, houseLabel } from "@/lib/labels";
+import type { Mail } from "@/lib/mail";
+import { HOUSES, HOUSE_LABEL, type House } from "@/lib/sources/types";
+
+const REMOVED = "removed";
+
+export type NotifyDeps = {
+  sendMail: (to: string[], mail: Mail) => Promise<void>;
+  today: string;
+  appUrl: string;
+  failures: { house: House; error: string }[];
+};
+
+/**
+ * Envia os avisos de pauta pendentes. Chamada só pela rota de cron.
+ *
+ * Um item está pendente quando o que foi avisado por último (`notified_signature`) difere do
+ * estado atual. A marca só é gravada depois que o e-mail sai: se o envio falhar, o item
+ * continua pendente e é reenviado na próxima execução.
+ */
+export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: number; failed: number }> {
+  const current = sql<string>`case when ${agendaItems.status} = 'removed' then 'removed' else ${agendaItems.signature} end`;
+  const pending = await db
+    .select({
+      id: agendaItems.id,
+      house: agendaItems.house,
+      body: agendaItems.body,
+      startsAt: agendaItems.startsAt,
+      rapporteur: agendaItems.rapporteur,
+      status: agendaItems.status,
+      signature: agendaItems.signature,
+      notified: agendaItems.notifiedSignature,
+      billId: bills.id,
+      type: bills.type,
+      number: bills.number,
+      year: bills.year,
+      summary: bills.summary,
+      ownerEmail: users.email,
+    })
+    .from(agendaItems)
+    .innerJoin(bills, eq(bills.id, agendaItems.billId))
+    .leftJoin(users, eq(users.id, bills.ownerId))
+    .where(
+      and(
+        gte(agendaItems.startsAt, new Date(`${deps.today}T00:00:00-03:00`)),
+        or(isNull(agendaItems.notifiedSignature), sql`${agendaItems.notifiedSignature} <> ${current}`),
+      ),
+    )
+    .orderBy(agendaItems.startsAt);
+
+  const team = await db.select({ email: allowedEmails.email, role: allowedEmails.role }).from(allowedEmails).orderBy(allowedEmails.email);
+  const teamEmails = team.map((t) => t.email);
+  const failures = deps.failures.map((f) => ({ houseLabel: HOUSE_LABEL[f.house] }));
+
+  let sent = 0;
+  let failed = 0;
+  for (const item of pending) {
+    const removed = item.status === REMOVED;
+    const mark = (value: string) => db.update(agendaItems).set({ notifiedSignature: value }).where(eq(agendaItems.id, item.id));
+
+    // Entrou e saiu de pauta antes de qualquer aviso: não há o que contar a ninguém.
+    if (removed && item.notified === null) {
+      await mark(REMOVED);
+      continue;
+    }
+    const kind: AlertKind = removed ? "removed" : item.notified === null || item.notified === REMOVED ? "added" : "changed";
+
+    const contacts = await listContactsForBill(db, null, item.billId, 3);
+    const mail = buildAlertEmail({
+      kind,
+      billLabel: billLabel(item),
+      summary: item.summary,
+      houseLabel: houseLabel(item.house),
+      body: item.body,
+      startsAtLocal: formatDateTime(item.startsAt),
+      rapporteur: item.rapporteur ?? undefined,
+      lastContacts: contacts.map((c) => ({
+        date: formatDate(c.contactDate),
+        who: c.parties.map((p) => p.name + (p.viaAide ? ` (via assessor${p.aideName ? `: ${p.aideName}` : ""})` : "")).join("; "),
+        excerpt: c.content.length > 300 ? `${c.content.slice(0, 300)}…` : c.content,
+      })),
+      failures,
+      appUrl: `${deps.appUrl}/projetos/${item.billId}`,
+    });
+    const to = recipientsFor({ ownerEmail: item.ownerEmail }, teamEmails);
+    if (to.length === 0) continue;
+    try {
+      await deps.sendMail(to, mail);
+      await mark(removed ? REMOVED : item.signature);
+      sent++;
+    } catch (err) {
+      console.error(`Falha ao enviar o aviso de pauta do item ${item.id}:`, err);
+      failed++;
+    }
+  }
+
+  // Nenhuma Casa foi lida e nada foi avisado: quem administra precisa saber que o dia ficou cego.
+  if (deps.failures.length === HOUSES.length && sent === 0 && failed === 0) {
+    const admins = team.filter((t) => t.role === "admin").map((t) => t.email);
+    if (admins.length > 0) {
+      try {
+        await deps.sendMail(admins, buildAllFailedEmail(deps.failures.map((f) => ({ houseLabel: HOUSE_LABEL[f.house], error: f.error }))));
+        sent++;
+      } catch (err) {
+        console.error("Falha ao avisar os administradores:", err);
+        failed++;
+      }
+    }
+  }
+  return { sent, failed };
+}

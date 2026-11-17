@@ -1,0 +1,13 @@
+# Rotinas do Acompanha. Instalar com:  sudo crontab -u acompanha deploy/crontab
+# Os horários são de Brasília.
+CRON_TZ=America/Sao_Paulo
+SHELL=/bin/bash
+
+# Pauta das três Casas e avisos por e-mail: todo dia às 6h.
+0 6 * * * . /etc/acompanha.env && curl -fsS -m 900 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/agenda >> /var/log/acompanha/cron.log 2>&1
+
+# Lista de parlamentares: toda segunda-feira às 5h.
+0 5 * * 1 . /etc/acompanha.env && curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/legislators >> /var/log/acompanha/cron.log 2>&1
+
+# Cópia diária do banco, guardada por 14 dias: todo dia às 3h30.
+30 3 * * * /opt/acompanha/deploy/backup.sh >> /var/log/acompanha/backup.log 2>&1

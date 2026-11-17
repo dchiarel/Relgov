@@ -10,11 +10,11 @@ import { ManualAgendaForm } from "./form";
 
 /** Diz se dá para confiar no silêncio: uma lista vazia com a leitura falhando não significa "nada em pauta". */
 function runLine(house: House, run: RunInfo): { text: string; bad: boolean } {
-  const scope = house === "alrs" ? "plenário " : "";
+  const name = house === "alrs" ? "ALRS (plenário)" : HOUSE_LABEL[house];
   const tail = house === "alrs" ? "; comissões por lançamento manual" : "";
-  if (!run) return { text: `${HOUSE_LABEL[house]}: ${scope}ainda não lida${tail}`, bad: true };
-  if (!run.ok) return { text: `${HOUSE_LABEL[house]}: falha na última leitura (${run.message})${tail}`, bad: true };
-  return { text: `${HOUSE_LABEL[house]}: ${scope}atualizada em ${formatDateTime(run.ranAt)}${tail}`, bad: false };
+  if (!run) return { text: `${name}: ainda não lida${tail}`, bad: true };
+  if (!run.ok) return { text: `${name}: falha na última leitura (${run.message})${tail}`, bad: true };
+  return { text: `${name}: atualizada em ${formatDateTime(run.ranAt)}${tail}`, bad: false };
 }
 
 export default async function AgendaPage() {
