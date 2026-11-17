@@ -38,14 +38,9 @@ npm run test:e2e  # ponta a ponta no Chrome, em tela de celular
 
 ## Acesso
 
-Só entra quem estiver na tabela `allowed_emails`. O primeiro administrador é autorizado com
-`--allow` no comando de migração; os demais, pelo mesmo comando ou direto no banco:
-
-```sql
-insert into allowed_emails (email, role) values ('pessoa@fecomercio-rs.org.br', 'team');
-```
-
-Tirar o e-mail da tabela encerra o acesso na hora, inclusive de sessões abertas.
+Só entra quem estiver autorizado. O primeiro administrador é autorizado com `--allow` no
+comando de migração; os demais, pelo próprio aplicativo, em Projetos → Administração →
+Acessos. Remover alguém encerra o acesso na hora, inclusive de sessões abertas.
 
 ## Carga inicial de projetos
 

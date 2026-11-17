@@ -7,6 +7,9 @@ export default async function AdminPage() {
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-xl font-bold">Administração</h1>
+      <Link href="/admin/acessos" className={item}>
+        Acessos: quem pode entrar
+      </Link>
       <Link href="/admin/importar" className={item}>
         Importar projetos por planilha
       </Link>

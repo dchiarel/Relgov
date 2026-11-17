@@ -1,7 +1,7 @@
 import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { agendaItems, allowedEmails, bills, users } from "@/db/schema";
-import { buildAlertEmail, buildAllFailedEmail, type AlertKind } from "@/lib/agenda/email";
+import { buildAlertEmail, buildFailureEmail, type AlertKind } from "@/lib/agenda/email";
 import { recipientsFor } from "@/lib/agenda/recipients";
 import { listContactsForBill } from "@/lib/data/contacts";
 import { billLabel, formatDate, formatDateTime, houseLabel } from "@/lib/labels";
@@ -48,6 +48,7 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
     .leftJoin(users, eq(users.id, bills.ownerId))
     .where(
       and(
+        eq(bills.tracked, true),
         gte(agendaItems.startsAt, new Date(`${deps.today}T00:00:00-03:00`)),
         or(isNull(agendaItems.notifiedSignature), sql`${agendaItems.notifiedSignature} <> ${current}`),
       ),
@@ -100,12 +101,14 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
     }
   }
 
-  // Nenhuma Casa foi lida e nada foi avisado: quem administra precisa saber que o dia ficou cego.
-  if (deps.failures.length === HOUSES.length && sent === 0 && failed === 0) {
+  // Alguma Casa não foi lida e nenhum aviso saiu levando essa informação:
+  // quem administra precisa saber que o silêncio daquela Casa não é confiável.
+  if (deps.failures.length > 0 && sent === 0 && failed === 0) {
     const admins = team.filter((t) => t.role === "admin").map((t) => t.email);
     if (admins.length > 0) {
       try {
-        await deps.sendMail(admins, buildAllFailedEmail(deps.failures.map((f) => ({ houseLabel: HOUSE_LABEL[f.house], error: f.error }))));
+        const list = deps.failures.map((f) => ({ houseLabel: HOUSE_LABEL[f.house], error: f.error }));
+        await deps.sendMail(admins, buildFailureEmail(list, deps.failures.length === HOUSES.length));
         sent++;
       } catch (err) {
         console.error("Falha ao avisar os administradores:", err);

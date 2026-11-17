@@ -27,12 +27,14 @@ export async function collectAgenda(db: Db, sources: Record<House, Source>, toda
         year: b.year,
       })),
     loadExisting: async () =>
+      // Só itens de projetos ainda acompanhados: deixar de acompanhar não pode parecer retirada de pauta.
       (
         await db
-          .select()
+          .select({ i: agendaItems })
           .from(agendaItems)
-          .where(and(eq(agendaItems.source, "auto"), gte(agendaItems.startsAt, startOfDay(today))))
-      ).map((i) => ({ house: i.house as House, sourceKey: i.sourceKey, signature: i.signature, status: i.status as "scheduled" | "removed" })),
+          .innerJoin(bills, eq(bills.id, agendaItems.billId))
+          .where(and(eq(agendaItems.source, "auto"), eq(bills.tracked, true), gte(agendaItems.startsAt, startOfDay(today))))
+      ).map(({ i }) => ({ house: i.house as House, sourceKey: i.sourceKey, signature: i.signature, status: i.status as "scheduled" | "removed" })),
     upsert: (item) => {
       const values = {
         house: item.house,
@@ -136,6 +138,7 @@ const agendaSelect = (db: Db) =>
 /** Tela "Em pauta": próximos 14 dias; os retirados continuam visíveis por 2 dias depois da retirada. */
 export async function listUpcomingAgenda(db: Db, _user: User, today: string, opts: { ownerId?: string } = {}): Promise<AgendaRow[]> {
   const conds = [
+    eq(bills.tracked, true),
     gte(agendaItems.startsAt, startOfDay(today)),
     lt(agendaItems.startsAt, startOfDay(addDays(today, AGENDA_WINDOW_DAYS + 1))),
     or(eq(agendaItems.status, "scheduled"), gte(agendaItems.removedOn, addDays(today, -2)))!,

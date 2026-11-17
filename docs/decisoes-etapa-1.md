@@ -1,0 +1,74 @@
+# Decisões tomadas na construção da etapa 1
+
+Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superpowers/plans/2026-11-17-etapa-1-registro-e-alerta.md). Cada linha `Ruling:` é uma decisão tomada no caminho, com o custo se estiver errada; as linhas `minor (deferred)` são achados menores da revisão final deixados para depois.
+
+- Nota: o plano e o spec chegam a esta pasta ao fim do turno da Task 1 (cópia feita pelo app); a Task 1 foi executada a partir do texto do plano em contexto.
+- Task 1: Ruling: scripts do spike em .mjs com node puro, em vez de .ts com tsx — sem dependências num teste descartável — custo se errado: nenhum, o spike é descartável.
+- Task 1: Ruling: veredito da ALRS é "parcial", que o plano não previa (plenário automático; comissões só com data da reunião, itens em PDF no servidor NoPaper, não baixado) — Task 7 ganha fetchCommitteeMeetings e um aviso de "pauta publicada", a confirmar com o Djonathan — custo se errado: alerta de comissão da ALRS depende de lançamento manual.
+- Task 1: passos 1 a 4 feitos; arquivos preparados (git add). FALTA o commit: o git não tem identidade de autor configurada neste repositório. Depois do commit, registrar "Task 1: complete".
+- Task 1: Ruling (do Djonathan, 17/11): comissões da ALRS só por lançamento manual, sem aviso de pauta publicada e sem fetchCommitteeMeetings — substitui o ruling anterior — Task 7: alrs.fetchAgenda devolve só plenário.
+- Task 1: complete (commit c9cb000, sem testes automatizados: spike; achados em docs/spike-pauta.md)
+- Task 2: Ruling: proxy.ts em vez de middleware.ts — o Next 16 renomeou a convenção — custo se errado: nenhum.
+- Task 2: Ruling: o link do e-mail abre uma página com o botão Entrar e o token é consumido no clique (Server Action), não num GET — servidores de e-mail pré-visualizam links e gastariam o link de uso único — custo se errado: um toque a mais no login.
+- Task 2: Ruling: requireAdmin redireciona para /?erro=acesso em vez de 403 — forbidden() é experimental no Next 16 — custo se errado: não-admin vê o Início em vez de uma página de erro.
+- Task 2: Ruling: cacheComponents desligado no next.config — toda página depende do login — custo se errado: nenhum ganho de cache perdido que importe para 10 usuários.
+- Task 2: Ruling: DATABASE_URL=pglite:./pasta usa Postgres embutido em arquivo no desenvolvimento local (a máquina não tem PostgreSQL); produção segue com pg — custo se errado: diferença de comportamento entre PGlite e PostgreSQL só apareceria na VPS; a Task 10 roda o teste de fumaça lá.
+- Task 2: Ruling: o perfil (role) é lido de allowed_emails a cada requisição, não de users — mudança de perfil e remoção de acesso valem na hora — custo se errado: nenhum.
+- Task 2: complete (commit d053c36, tests: npx vitest run → 18/18; login conferido à mão no navegador em 375px)
+- Task 3: EM ANDAMENTO (commit 3dd5ac6): passos 1 e 2 feitos (parseBillRef/formatBillRef, 18 testes); fixtures da Câmara e do Senado em tests/fixtures (passo 3 parcial: faltam ALRS e lista de deputados estaduais). Senado: usar /dadosabertos/processo?sigla=&numero=&ano= (o serviço materia/ está descontinuado). Faltam passos 4 a 7. Suíte: 36/36 até aqui (login 4, auth 14, billref 18).
+- Task 3: Ruling: lista de deputados estaduais vem de GET ww4.al.rs.gov.br:5000/listarDestaqueDeputados (serviço público que a página /deputados consulta) — o spike não tinha coberto parlamentares — custo se errado: lista da ALRS para de atualizar e os nomes existentes ficam.
+- Task 3: Ruling: lista vazia de uma Casa não desativa ninguém — uma resposta vazia é mais provavelmente falha do que renúncia coletiva — custo se errado: nenhum realista.
+- Task 3: Ruling: tsconfig target ES2022 (era ES2017) — a expressão regular do bloco Drupal usa a flag s — custo se errado: nenhum, o código roda em Node 22+.
+- Task 3: Nota: lib/cron-auth.ts foi escrito junto com o teste, sem ver o teste falhar antes (5 testes passam).
+- Task 3: complete (commit 5e547a3, tests: npx vitest run → ver contagem abaixo)
+-       Tests  62 passed (62)
+- Task 4: Ruling: projeto que a fonte oficial diz não existir é recusado; só indisponibilidade da fonte grava com ementa pendente — evita cadastrar número digitado errado — custo se errado: projeto real que a busca da fonte não acha não pode ser cadastrado pela tela (entra pela planilha).
+- Task 4: Ruling: a importação por planilha não consulta as fontes; refreshPendingBills(db, lookup, limit) preenche as ementas depois, pela rota de cron (ligar na Task 8) — centenas de consultas não cabem numa requisição — custo se errado: ementas demoram um dia para aparecer.
+- Task 4: Ruling: a planilha aceita ; ou , e dispensa cabeçalho; projeto repetido e e-mail malformado viram erro de linha.
+- Task 4: complete (commit 18f9c5d, tests: npx vitest run → Tests 82 passed (82); cadastro da PEC 8/2025 conferido no navegador contra a Câmara real)
+- Task 5: Ruling: saveContact/updateContact recebem (db, user, input, today) — o plano só listava input — a regra 'sem usuário não há acesso a dados' exige o usuário, e 'today' torna a validação de data testável.
+- Task 5: Ruling: projetos e parlamentares ativos vão inteiros para o celular e a busca é local (cerca de 650 parlamentares) — busca instantânea sem ida ao servidor — custo se errado: página de registro fica pesada se a lista de projetos acompanhados passar de alguns milhares.
+- Task 5: Ruling: depois de salvar, o aplicativo abre o histórico do primeiro projeto com o aviso 'Registro salvo'.
+- Task 5: Nota: os testes de validate e de contatos foram escritos antes do código, mas só rodaram depois dele (28 passam de primeira); não vi a falha por comportamento, só a de módulo ausente no padrão das tasks anteriores.
+- Task 5: complete (commit 012b187, tests: npx vitest run → Tests 110 passed (110); registro com assessor conferido no navegador em 375px, com parlamentares reais)
+- Task 6: complete (commit d3a4d4c, tests: npx vitest run → Tests 116 passed (116))
+- Task 7: Ruling: runAgendaCollection devolve contagens e grava por upsert/markRemoved; os avisos saem depois, do estado gravado (signature x notified_signature), e não de uma lista de mudanças em memória — se o e-mail falhar, o item continua pendente de aviso sem depender de a fonte mudar de novo — custo se errado: nenhum; é mais robusto que o plano.
+- Task 7: Ruling: uma falha em qualquer pauta de evento invalida a coleta da Casa inteira — lista parcial faria itens parecerem retirados — custo se errado: uma instabilidade pontual da Câmara atrasa os alertas dela em um dia.
+- Task 7: Ruling: a Câmara devolve numero/ano ora como número, ora como texto (achado no dado real); o código converte.
+- Task 7: Ruling: ALRS coleta só plenário, às 14h00 por convenção (a fonte não dá hora); comissões por lançamento manual (decisão do Djonathan).
+- Task 7: Ruling: coluna removed_on (data) em agenda_items, para mostrar os retirados por 2 dias.
+- Task 7: complete (commit 729ee36, tests: npx vitest run → Tests 151 passed (151))
+- Task 8: Ruling: o aviso sai do estado gravado — pendente é o item cuja notified_signature difere do estado atual; a marca só é gravada após o envio — ver ruling da Task 7.
+- Task 8: Ruling: item que entrou e saiu de pauta antes de qualquer aviso não gera e-mail.
+- Task 8: Ruling: responsável que saiu de allowed_emails não recebe; o aviso vai para a equipe.
+- Task 8: Ruling: a rotina também preenche até 30 ementas pendentes por execução (refreshPendingBills).
+- Task 8: complete (commit 2222a72, tests: npx vitest run → Tests 176 passed (176); rotina rodada 2x contra as fontes reais: 1ª = 1 item + 1 e-mail (PL 1634/2020, CVT, 18/11 10h, relator Bebeto), 2ª = 0 e 0; as três Casas em cerca de 20 s)
+- Task 9: Ruling: exportação em /exportar (qualquer usuário autorizado), fora de /admin — o spec diz 'a qualquer momento' sem restringir a administradores.
+- Task 9: Ruling: registros.csv ganhou as colunas projeto_id_oficial, interlocutor_id_oficial, interlocutor_cargo e registro_id além das do plano — sem elas a importação em outro sistema não reagrupa as linhas nem casa os parlamentares.
+- Task 9: Ruling: texto iniciado por = + - @ ganha apóstrofo na planilha (proteção contra fórmula no Excel) — custo se errado: um número negativo digitado num campo de texto aparece com apóstrofo.
+- Task 9: complete (commit 8475bee, tests: npx vitest run → Tests 187 passed (187); download conferido no aplicativo rodando, e sem sessão redireciona ao login)
+- Task 10: EM ANDAMENTO (commit 7296434, tests → Tests 189 passed (189)): feito só o SOURCES_FIXTURE (fonte simulada, ignorada em produção) e a instalação do @playwright/test. FALTA: tests/e2e/smoke.spec.ts + playwright.config.ts (usar channel 'chrome', next dev -p 3100, DATABASE_URL=pglite:./.data/e2e, globalSetup que migra e cria usuário+sessão+parlamentar; parar o servidor de preview antes), README.md, .env.example, deploy/{setup.md,Caddyfile,acompanha.service,backup.sh,deploy.sh} (deploy/crontab já existe), e os passos 5 a 7 que dependem do Djonathan (VPS, domínio, SMTP). Depois: revisão final do branch inteiro.
+- Task 10: Ruling: o teste de ponta a ponta prepara o banco no próprio comando do servidor (scripts/e2e-seed.mjs) e entra por cookie de sessão — PGlite não aceita dois processos no mesmo arquivo, e o login por e-mail não é testável sem caixa postal — custo se errado: o fluxo do link de acesso não está no teste de ponta a ponta (está nos testes de integração e foi conferido à mão).
+- Task 10: Ruling: o teste de ponta a ponta passou na primeira execução (não o vi falhar).
+- Task 10: Ruling: Playwright usa o Chrome instalado (channel chrome) em vez de baixar navegador.
+- Task 10: complete parcial (commit 74065b0, tests: npx vitest run → Tests 189 passed (189); npx playwright test → 2 passed; next build ok). Passos 5 a 7 (VPS, domínio, SMTP, conferência em produção) dependem do Djonathan.
+- Final review: subagente (opus) — Critical 1, Important 4, Minor 9, Declined 6.
+- Final: Ruling: Important #4 (tela de acessos) entra no fix pass — o spec diz que o Administrador 'gerencia acessos' e o README mandava rodar SQL; não é polimento.
+- Final: minor (deferred): tempo de resposta do login revela e-mail autorizado (envio SMTP aguardado).
+- Final: minor (deferred): resposta 4xx da fonte tratada como fonte fora do ar.
+- Final: minor (deferred): fetchBill não confere tipo/número/ano do primeiro resultado da busca.
+- Final: minor (deferred): JSON de interlocutores malformado ou uuid inválido em ação dá erro 500.
+- Final: minor (deferred): hora com segundos no lançamento manual é recusada.
+- Final: minor (deferred): Câmara com mais de 20 páginas de eventos devolve lista parcial.
+- Final: minor (deferred): segredo do cron e senha do banco visíveis em ps; backups sem umask 077; unidade systemd sem endurecimento.
+- Final: minor (deferred): item adiado para fora da janela de 14 dias gera 'Retirado' e depois 'Em pauta'.
+- Final: Ruling: qualquer membro da equipe troca o responsável de um projeto — o plano não restringe e a equipe é pequena — custo se errado: troca indevida, visível no projeto.
+- Final: Ruling: duas execuções simultâneas do cron poderiam duplicar e-mails — há um só crontab — custo se errado: e-mail duplicado.
+- Final: Ruling: data de plenário da ALRS que muda gera 'Retirado' + 'Em pauta' em vez de 'Pauta alterada' — a chave inclui o dia — custo se errado: dois e-mails em vez de um.
+- Final: Ruling: CRON_TZ no cron do Ubuntu 24.04 — se não for respeitado, a rotina roda às 3h de Brasília; as datas seguem corretas — conferir na VPS.
+- Final: fixed Critical #1 (deixar de acompanhar gerava 'Retirado de pauta') — 'deixar de acompanhar um projeto em pauta não gera aviso…' e 'projeto que deixou de ser acompanhado sai da tela Em pauta' RED→GREEN, suite Tests 199 passed (199)
+- Final: fixed Important #1 (.env.example ignorado pelo .gitignore) — git check-ignore deixou de casar; arquivo incluído.
+- Final: fixed Important #2 (falha parcial sem e-mail) — 'falha de uma Casa sem nenhum aviso no dia: os administradores recebem…' RED→GREEN, suite Tests 199 passed (199)
+- Final: fixed Important #3 (projeto inexistente da planilha pendente para sempre) — 'projeto da planilha que a fonte não encontra fica marcado…' RED→GREEN, suite Tests 199 passed (199)
+- Final: fixed Important #4 (sem tela de acessos) — tests/integration/access.test.ts (5 testes) RED→GREEN, suite Tests 199 passed (199); tela conferida no navegador.
+- Final: e2e 2 passed; next build ok.

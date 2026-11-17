@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getBill, listTeam } from "@/lib/data/bills";
-import { billLabel, houseLabel } from "@/lib/labels";
+import { billLabel, houseLabel, summaryText } from "@/lib/labels";
 import { listContactsForBill } from "@/lib/data/contacts";
 import { isUuid } from "@/lib/ids";
 import { ContactList } from "@/components/contact-list";
@@ -36,7 +36,7 @@ export default async function BillPage({
       <div>
         <p className="text-xs text-slate-500">{houseLabel(bill.house)}</p>
         <h1 className="text-xl font-bold">{billLabel(bill)}</h1>
-        <p className="mt-2 text-sm text-slate-700">{bill.summary || "Ementa pendente: fonte indisponível"}</p>
+        <p className="mt-2 text-sm text-slate-700">{summaryText(bill)}</p>
         {bill.author && <p className="mt-1 text-xs text-slate-500">Autoria: {bill.author}</p>}
         {!bill.tracked && <p className="mt-2 rounded bg-slate-200 p-2 text-xs">Este projeto não está mais sendo acompanhado.</p>}
       </div>

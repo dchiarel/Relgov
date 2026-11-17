@@ -162,3 +162,9 @@ test("a lista traz os próximos 14 dias em ordem, e os retirados só por 2 dias"
   ]);
   expect((await listUpcomingAgenda(db, ana, "2026-11-21")).map((i) => i.sourceKey)).toEqual(["camara:1:PL-1-2026"]);
 });
+
+test("projeto que deixou de ser acompanhado sai da tela Em pauta", async () => {
+  await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry()] }) }), TODAY);
+  await db.update(bills).set({ tracked: false });
+  expect(await listUpcomingAgenda(db, ana, TODAY)).toEqual([]);
+});

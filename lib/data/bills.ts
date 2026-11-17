@@ -68,6 +68,7 @@ const withOwner = (db: Db) =>
       author: bills.author,
       ownerId: bills.ownerId,
       tracked: bills.tracked,
+      notFoundAt: bills.notFoundAt,
       createdBy: bills.createdBy,
       createdAt: bills.createdAt,
       ownerName: users.name,
@@ -144,18 +145,25 @@ export async function refreshPendingBills(
   db: Db,
   lookup: SourceLookup,
   limit: number,
-): Promise<{ updated: number; failed: number }> {
+): Promise<{ updated: number; failed: number; notFound: number }> {
   const pending = await db
     .select()
     .from(bills)
-    .where(and(eq(bills.tracked, true), isNull(bills.officialId)))
-    // Ordem aleatória: um projeto que a fonte nunca acha não trava a fila dos outros.
+    .where(and(eq(bills.tracked, true), isNull(bills.officialId), isNull(bills.notFoundAt)))
+    // Ordem aleatória: uma fonte instável para um projeto não trava a fila dos outros.
     .orderBy(sql`random()`)
     .limit(limit);
   let updated = 0;
   let failed = 0;
+  let notFound = 0;
   for (const b of pending) {
     const r = await lookup(b.house as House).fetchBill({ type: b.type, number: b.number, year: b.year });
+    if (!r.ok && r.error === NOT_FOUND) {
+      // Número provavelmente errado: marca, mostra no projeto e para de tentar.
+      await db.update(bills).set({ notFoundAt: new Date() }).where(eq(bills.id, b.id));
+      notFound++;
+      continue;
+    }
     if (!r.ok || !r.data.officialId) {
       failed++;
       continue;
@@ -166,7 +174,7 @@ export async function refreshPendingBills(
       .where(eq(bills.id, b.id));
     updated++;
   }
-  return { updated, failed };
+  return { updated, failed, notFound };
 }
 
 export async function listTeam(db: Db, _user: User) {

@@ -67,6 +67,8 @@ export const bills = pgTable(
     author: text('author').notNull().default(''),
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
     tracked: boolean('tracked').notNull().default(true),
+    // Quando a fonte oficial disse que o projeto não existe (número provavelmente errado na planilha).
+    notFoundAt: timestamp('not_found_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

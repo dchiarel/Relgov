@@ -73,13 +73,18 @@ export function buildAlertEmail(input: AlertEmailInput): Mail {
   return { subject, text, html };
 }
 
-export function buildAllFailedEmail(failures: { houseLabel: string; error: string }[]): Mail {
+/** Aviso aos administradores de que uma ou mais Casas não foram lidas hoje. */
+export function buildFailureEmail(failures: { houseLabel: string; error: string }[], all: boolean): Mail {
   const lines = failures.map((f) => `${f.houseLabel}: ${oneLine(f.error)}`);
+  const subject = all
+    ? "Leitura de pauta falhou hoje em todas as Casas"
+    : `Leitura de pauta falhou hoje: ${failures.map((f) => f.houseLabel).join(", ")}`;
+  const lead = all
+    ? "A rotina diária não conseguiu ler a pauta de nenhuma Casa hoje. Os alertas de pauta não são confiáveis até a próxima leitura."
+    : "A rotina diária não conseguiu ler a pauta destas Casas hoje. Projetos delas podem ter entrado em pauta sem aviso.";
   return {
-    subject: "Leitura de pauta falhou hoje em todas as Casas",
-    text: ["A rotina diária não conseguiu ler a pauta de nenhuma Casa hoje. Os alertas de pauta não são confiáveis até a próxima leitura.", "", ...lines].join("\n"),
-    html: `<p>A rotina diária não conseguiu ler a pauta de nenhuma Casa hoje. Os alertas de pauta não são confiáveis até a próxima leitura.</p><ul>${lines
-      .map((l) => `<li>${escapeHtml(l)}</li>`)
-      .join("")}</ul>`,
+    subject,
+    text: [lead, "", ...lines].join("\n"),
+    html: `<p>${escapeHtml(lead)}</p><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`,
   };
 }

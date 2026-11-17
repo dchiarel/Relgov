@@ -190,3 +190,31 @@ test("item cuja data já passou não gera aviso", async () => {
   const { send } = outbox();
   expect(await notifyAgenda(db, { sendMail: send, today: "2026-11-18", appUrl: APP, failures: [] })).toEqual({ sent: 0, failed: 0 });
 });
+
+test("deixar de acompanhar um projeto em pauta não gera aviso de retirada nem some como retirado", async () => {
+  const { sent, send } = outbox();
+  await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry()] }) }), TODAY);
+  await run(send);
+  await db.update(bills).set({ tracked: false }).where(eq(bills.id, billId));
+  expect(await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry()] }) }), TODAY)).toMatchObject({ removed: 0 });
+  expect((await db.select().from(agendaItems))[0].status).toBe("scheduled");
+  await run(send);
+  expect(sent).toHaveLength(1);
+});
+
+test("falha de uma Casa sem nenhum aviso no dia: os administradores recebem o aviso de falha", async () => {
+  const { sent, send } = outbox();
+  const r = await run(send, [{ house: "camara", error: "Resposta inesperada da fonte oficial." }]);
+  expect(r).toEqual({ sent: 1, failed: 0 });
+  expect(sent[0].to).toEqual(["ana@x.org"]);
+  expect(sent[0].mail.subject).toBe("Leitura de pauta falhou hoje: Câmara");
+  expect(sent[0].mail.text).toContain("Câmara: Resposta inesperada da fonte oficial.");
+});
+
+test("falha de uma Casa num dia com aviso: a falha vai no aviso e não sai e-mail separado", async () => {
+  await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry()] }) }), TODAY);
+  const { sent, send } = outbox();
+  await run(send, [{ house: "senado", error: "HTTP 503" }]);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].mail.text).toContain("Atenção: a leitura da pauta do Senado falhou hoje.");
+});

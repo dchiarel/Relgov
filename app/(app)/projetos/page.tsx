@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listBills } from "@/lib/data/bills";
-import { billLabel, houseLabel } from "@/lib/labels";
+import { billLabel, houseLabel, summaryText } from "@/lib/labels";
 
 export default async function BillsPage({ searchParams }: { searchParams: Promise<{ q?: string; meus?: string }> }) {
   const user = await requireUser();
@@ -52,7 +52,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <span className="text-xs text-slate-500">{houseLabel(b.house)}</span>
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-slate-700">
-                  {b.summary || "Ementa pendente: fonte indisponível"}
+                  {summaryText(b)}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Responsável: {b.ownerName ?? "sem responsável"}</p>
               </Link>

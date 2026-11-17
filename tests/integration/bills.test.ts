@@ -152,14 +152,26 @@ test("ementas pendentes são preenchidas depois, até o limite por execução", 
     { house: "alrs", type: "PL", number: 3, year: 2026 },
   ]);
   const src = sourceWith(found("alrs", "PL", 0, 2026));
-  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 2, failed: 0 });
+  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 2, failed: 0, notFound: 0 });
   expect((await db.select().from(bills)).filter((b) => b.officialId === "oficial-1")).toHaveLength(2);
-  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 1, failed: 0 });
-  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 0, failed: 0 });
+  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 1, failed: 0, notFound: 0 });
+  expect(await refreshPendingBills(db, src, 2)).toEqual({ updated: 0, failed: 0, notFound: 0 });
 });
 
 test("falha da fonte ao preencher pendentes é contada e não altera o projeto", async () => {
   await importBills(db, ana, [{ house: "alrs", type: "PL", number: 1, year: 2026 }]);
-  expect(await refreshPendingBills(db, sourceWith({ ok: false, error: "HTTP 503" }), 5)).toEqual({ updated: 0, failed: 1 });
+  expect(await refreshPendingBills(db, sourceWith({ ok: false, error: "HTTP 503" }), 5)).toEqual({ updated: 0, failed: 1, notFound: 0 });
   expect((await db.select().from(bills))[0].officialId).toBeNull();
+});
+
+test("projeto da planilha que a fonte não encontra fica marcado e sai da fila de tentativas", async () => {
+  await importBills(db, ana, [{ house: "alrs", type: "PL", number: 481, year: 2026 }]);
+  const src = sourceWith({ ok: false, error: "Projeto não encontrado na fonte oficial." });
+  expect(await refreshPendingBills(db, src, 5)).toEqual({ updated: 0, failed: 0, notFound: 1 });
+  const [row] = await db.select().from(bills);
+  expect(row.notFoundAt).not.toBeNull();
+  expect(await refreshPendingBills(db, src, 5)).toEqual({ updated: 0, failed: 0, notFound: 0 });
+  expect(src.calls).toHaveLength(1);
+  const [listed] = await listBills(db, ana, {});
+  expect(listed.notFoundAt).not.toBeNull();
 });
