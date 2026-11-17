@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { agendaItems, bills, collectorRuns } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
@@ -19,7 +19,7 @@ export async function collectAgenda(db: Db, sources: Record<House, Source>, toda
     sources,
     today,
     loadTracked: async () =>
-      (await db.select().from(bills).where(eq(bills.tracked, true))).map((b) => ({
+      (await db.select().from(bills).where(and(eq(bills.tracked, true), ne(bills.house, "manual")))).map((b) => ({
         id: b.id,
         house: b.house as House,
         type: b.type,

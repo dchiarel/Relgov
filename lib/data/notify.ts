@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { agendaItems, allowedEmails, bills, collectorRuns, users } from "@/db/schema";
 import { buildAlertEmail, buildFailureEmail, buildVotesReminderEmail, type AlertKind, type ReminderItem } from "@/lib/agenda/email";
@@ -50,6 +50,8 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
     .where(
       and(
         eq(bills.tracked, true),
+        // Projetos manuais (MAN) não geram aviso automático.
+        ne(bills.house, "manual"),
         gte(agendaItems.startsAt, new Date(`${deps.today}T00:00:00-03:00`)),
         or(isNull(agendaItems.notifiedSignature), sql`${agendaItems.notifiedSignature} <> ${current}`),
       ),

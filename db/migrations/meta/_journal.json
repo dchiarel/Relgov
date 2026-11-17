@@ -64,6 +64,13 @@
       "when": 1794940998599,
       "tag": "0008_nota_uma_aprovada",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794941585179,
+      "tag": "0009_projetos_manuais",
+      "breakpoints": true
     }
   ]
 }

@@ -39,6 +39,8 @@ export const sessions = pgTable('sessions', {
 })
 
 const HOUSE_CHECK = (col: unknown) => sql`${col} in ('alrs','camara','senado')`
+// Projetos e pauta aceitam também 'manual': projetos MAN n/ano, sem Casa legislativa.
+const BILL_HOUSE_CHECK = (col: unknown) => sql`${col} in ('alrs','camara','senado','manual')`
 
 export const legislators = pgTable(
   'legislators',
@@ -75,10 +77,18 @@ export const bills = pgTable(
     positionUpdatedBy: uuid('position_updated_by').references(() => users.id, { onDelete: 'set null' }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // Só nos projetos manuais (house = 'manual'): tipo, esfera (Poder Executivo), descrição e local ou órgão.
+    // O título fica em summary, que faz o papel da ementa no resto do aplicativo.
+    manualKind: text('manual_kind'),
+    manualSphere: text('manual_sphere'),
+    description: text('description').notNull().default(''),
+    place: text('place').notNull().default(''),
   },
   (t) => [
     unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year),
-    check('bills_house_check', HOUSE_CHECK(t.house)),
+    check('bills_house_check', BILL_HOUSE_CHECK(t.house)),
+    check('bills_manual_kind_check', sql`(${t.house} = 'manual') = (${t.manualKind} is not null) and (${t.manualKind} is null or ${t.manualKind} in ('infraestrutura','executivo','camara_municipal'))`),
+    check('bills_manual_sphere_check', sql`(${t.manualKind} = 'executivo') = (${t.manualSphere} is not null) and (${t.manualSphere} is null or ${t.manualSphere} in ('municipal','estadual','federal'))`),
     check('bills_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
   ],
 )
@@ -158,7 +168,7 @@ export const agendaItems = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('agenda_items_house_check', HOUSE_CHECK(t.house)),
+    check('agenda_items_house_check', BILL_HOUSE_CHECK(t.house)),
     check('agenda_items_source_check', sql`${t.source} in ('auto','manual')`),
     check('agenda_items_status_check', sql`${t.status} in ('scheduled','removed')`),
   ],

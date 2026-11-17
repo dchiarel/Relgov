@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { bills, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
@@ -75,6 +75,10 @@ const withOwner = (db: Db) =>
       positionUpdatedBy: bills.positionUpdatedBy,
       createdBy: bills.createdBy,
       createdAt: bills.createdAt,
+      manualKind: bills.manualKind,
+      manualSphere: bills.manualSphere,
+      description: bills.description,
+      place: bills.place,
       ownerName: users.name,
       ownerEmail: users.email,
     })
@@ -92,7 +96,7 @@ export async function listBills(
   if (q) {
     const ref = parseBillRef(q);
     const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
-    const any = [ilike(bills.summary, like), ilike(bills.type, like)];
+    const any = [ilike(bills.summary, like), ilike(bills.type, like), ilike(bills.description, like), ilike(bills.place, like)];
     if (/^\d+$/.test(q)) any.push(eq(bills.number, Number(q)));
     if (ref) any.push(and(eq(bills.type, ref.type), eq(bills.number, ref.number), eq(bills.year, ref.year))!);
     conds.push(or(...any)!);
@@ -153,7 +157,8 @@ export async function refreshPendingBills(
   const pending = await db
     .select()
     .from(bills)
-    .where(and(eq(bills.tracked, true), isNull(bills.officialId), isNull(bills.notFoundAt)))
+    // Projetos manuais (MAN) não têm fonte oficial.
+    .where(and(eq(bills.tracked, true), ne(bills.house, "manual"), isNull(bills.officialId), isNull(bills.notFoundAt)))
     // Ordem aleatória: uma fonte instável para um projeto não trava a fila dos outros.
     .orderBy(sql`random()`)
     .limit(limit);

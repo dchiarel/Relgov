@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { agendaItems, bills, legislators, users, votes, votings } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
@@ -192,6 +192,8 @@ export async function listUnrecordedVotes(
 ): Promise<UnrecordedItem[]> {
   const conds = [
     eq(bills.tracked, true),
+    // Projetos manuais (MAN) ficam fora da pendência de votos e do lembrete.
+    ne(bills.house, "manual"),
     eq(agendaItems.status, "scheduled"),
     lt(agendaItems.startsAt, startOfDay(today)),
     isNull(agendaItems.noVoteReason),
