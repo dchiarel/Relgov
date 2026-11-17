@@ -15,12 +15,13 @@ Precisa de Node.js 22 ou mais novo. Não precisa instalar banco de dados.
 ```bash
 npm install
 cp .env.example .env.local
-npm run db:migrate -- --allow seu-email@fecomercio-rs.org.br
+npm run db:migrate -- --admin seu-email@fecomercio-rs.org.br --name "Seu Nome"
 npm run dev
 ```
 
-Abra http://localhost:3000, peça o link de acesso e copie o link que aparece no terminal
-(sem SMTP configurado, o e-mail é só escrito ali).
+O comando de migração mostra uma senha provisória. Abra http://localhost:3000, entre com o
+seu e-mail e essa senha, e troque-a pela sua. Sem SMTP configurado, os e-mails de alerta só
+aparecem no terminal.
 
 Para carregar os parlamentares e rodar a rotina de pauta à mão:
 
@@ -38,9 +39,17 @@ npm run test:e2e  # ponta a ponta no Chrome, em tela de celular
 
 ## Acesso
 
-Só entra quem estiver autorizado. O primeiro administrador é autorizado com `--allow` no
-comando de migração; os demais, pelo próprio aplicativo, em Projetos → Administração →
-Acessos. Remover alguém encerra o acesso na hora, inclusive de sessões abertas.
+Login com e-mail e senha. O primeiro administrador é criado com `--admin` no comando de
+migração, que mostra uma senha provisória. Os demais são cadastrados pelo próprio
+aplicativo, em Projetos → Administração → Acessos, também com senha provisória.
+
+- No primeiro acesso, a pessoa é obrigada a trocar a senha provisória.
+- Depois de 5 senhas erradas seguidas, o e-mail fica bloqueado por 15 minutos.
+- Quem esquecer a senha pede ao administrador, que define uma nova senha provisória na
+  mesma tela. Isso encerra as sessões abertas da pessoa.
+- Administrador que esqueceu a senha: rode de novo o comando de migração com `--admin`.
+- Remover alguém encerra o acesso na hora, inclusive de sessões abertas.
+- A sessão dura 30 dias. Trocar a senha encerra as outras sessões da pessoa.
 
 ## Carga inicial de projetos
 

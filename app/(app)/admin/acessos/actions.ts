@@ -4,22 +4,45 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/types";
-import { grantAccess, revokeAccess } from "@/lib/data/access";
+import { createAccess, resetAccessPassword, revokeAccess, setAccessRole } from "@/lib/data/access";
 
-export type AccessState = { error?: string; saved?: string } | null;
+export type AccessState = { error?: string; saved?: string; values?: Record<string, string> } | null;
 
-export async function grantAccessAction(_prev: AccessState, formData: FormData): Promise<AccessState> {
+const str = (f: FormData, k: string) => String(f.get(k) ?? "");
+
+export async function createAccessAction(_prev: AccessState, formData: FormData): Promise<AccessState> {
   const admin = await requireAdmin();
-  const email = String(formData.get("email") ?? "");
-  const r = await grantAccess(getDb(), admin, email, String(formData.get("role") ?? "team") as Role);
+  const email = str(formData, "email").trim().toLowerCase();
+  const r = await createAccess(getDb(), admin, {
+    email,
+    name: str(formData, "name"),
+    role: str(formData, "role") as Role,
+    tempPassword: str(formData, "tempPassword"),
+  });
+  if (!r.ok) return { error: r.error, values: { name: str(formData, "name"), email: str(formData, "email"), role: str(formData, "role") } };
+  revalidatePath("/admin/acessos");
+  return { saved: `${email} cadastrado. Passe a senha provisória à pessoa; ela vai trocá-la no primeiro acesso.` };
+}
+
+export async function setRoleAction(_prev: AccessState, formData: FormData): Promise<AccessState> {
+  const admin = await requireAdmin();
+  const r = await setAccessRole(getDb(), admin, str(formData, "email"), str(formData, "role") as Role);
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/acessos");
-  return { saved: `${email.trim().toLowerCase()} autorizado. A pessoa já pode pedir o link de acesso.` };
+  return { saved: "Perfil alterado." };
+}
+
+export async function resetPasswordAction(_prev: AccessState, formData: FormData): Promise<AccessState> {
+  const admin = await requireAdmin();
+  const r = await resetAccessPassword(getDb(), admin, str(formData, "email"), str(formData, "tempPassword"));
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/admin/acessos");
+  return { saved: "Senha redefinida. A pessoa vai trocá-la no próximo acesso." };
 }
 
 export async function revokeAccessAction(_prev: AccessState, formData: FormData): Promise<AccessState> {
   const admin = await requireAdmin();
-  const r = await revokeAccess(getDb(), admin, String(formData.get("email") ?? ""));
+  const r = await revokeAccess(getDb(), admin, str(formData, "email"));
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/acessos");
   return { saved: "Acesso removido." };

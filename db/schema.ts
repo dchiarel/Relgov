@@ -17,18 +17,16 @@ export const users = pgTable(
     email: text('email').notNull().unique(),
     name: text('name').notNull(),
     role: text('role').notNull(),
+    // Só o hash scrypt (lib/auth/password.ts). Nulo: a pessoa ainda não tem senha e não entra.
+    passwordHash: text('password_hash'),
+    // Senha provisória (cadastro ou redefinição): troca obrigatória no próximo acesso.
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    failedLogins: integer('failed_logins').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('users_role_check', sql`${t.role} in ('team','admin')`)],
 )
-
-export const loginTokens = pgTable('login_tokens', {
-  tokenHash: text('token_hash').primaryKey(),
-  email: text('email').notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  usedAt: timestamp('used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-})
 
 export const sessions = pgTable('sessions', {
   idHash: text('id_hash').primaryKey(),

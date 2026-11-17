@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { hashPassword } from "./hash-password.mjs";
 
 const dir = "./.data/e2e";
 rmSync(dir, { recursive: true, force: true });
@@ -21,6 +22,14 @@ await client.query("insert into sessions (id_hash, user_id, expires_at) values (
   rows[0].id,
 ]);
 await client.query("insert into legislators (house, official_id, name, party, state) values ('alrs', '9001', 'Deputada Teste Fulana', 'PX', 'RS')");
+
+// Pessoa recém-cadastrada, com senha provisória, para o teste de login.
+const nova = "nova@fecomercio-rs.org.br";
+await client.query("insert into allowed_emails (email, role) values ($1, 'team')", [nova]);
+await client.query("insert into users (email, name, role, password_hash, must_change_password) values ($1, 'Pessoa Nova', 'team', $2, true)", [
+  nova,
+  hashPassword("provisoria-e2e-123"),
+]);
 await client.close();
 writeFileSync("./.data/e2e-session.txt", session);
 console.log("Banco de teste pronto.");

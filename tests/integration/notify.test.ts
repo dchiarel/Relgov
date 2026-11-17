@@ -55,8 +55,8 @@ beforeEach(async () => {
       { email: "bia@x.org", name: "Bia", role: "team" },
     ])
     .returning();
-  ana = { id: a.id, email: a.email, name: a.name, role: "admin" };
-  bia = { id: b.id, email: b.email, name: b.name, role: "team" };
+  ana = { id: a.id, email: a.email, name: a.name, role: "admin", mustChangePassword: false };
+  bia = { id: b.id, email: b.email, name: b.name, role: "team", mustChangePassword: false };
   const [bill] = await db.insert(bills).values({ house: "camara", type: "PL", number: 1, year: 2026, summary: "Ementa do PL", ownerId: bia.id }).returning();
   billId = bill.id;
 });

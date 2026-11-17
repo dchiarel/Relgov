@@ -1,115 +1,129 @@
-import { beforeEach, expect, test } from 'vitest'
-import { eq } from 'drizzle-orm'
-import { createTestDb } from '@/tests/helpers/db'
-import type { Db } from '@/lib/db'
-import { allowedEmails, loginTokens, sessions } from '@/db/schema'
-import { consumeLoginToken, createLoginToken, countRecentLoginTokens } from '@/lib/auth/tokens'
-import { createSession, getSessionUser } from '@/lib/auth/session'
+import { beforeEach, expect, test } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@/tests/helpers/db";
+import type { Db } from "@/lib/db";
+import { allowedEmails, sessions, users } from "@/db/schema";
+import { changePassword, loginWithPassword, resetPassword, BAD_LOGIN, LOCKED } from "@/lib/auth/login";
+import { hashPassword } from "@/lib/auth/password";
+import { createSession, getSessionUser } from "@/lib/auth/session";
 
-const T0 = new Date('2026-11-17T12:00:00Z')
-const plus = (ms: number) => new Date(T0.getTime() + ms)
-const MIN = 60_000
-const DAY = 24 * 60 * MIN
-const EMAIL = 'ana@fecomercio-rs.org.br'
+const T0 = new Date("2026-11-17T12:00:00Z");
+const plus = (ms: number) => new Date(T0.getTime() + ms);
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const EMAIL = "ana@fecomercio-rs.org.br";
+const PASS = "senha-inicial-123";
 
-let db: Db
+let db: Db;
+let userId: string;
 beforeEach(async () => {
-  db = await createTestDb()
-  await db.insert(allowedEmails).values({ email: EMAIL, role: 'admin' })
-})
+  db = await createTestDb();
+  await db.insert(allowedEmails).values({ email: EMAIL, role: "admin" });
+  const [u] = await db.insert(users).values({ email: EMAIL, name: "Ana", role: "admin", passwordHash: await hashPassword(PASS) }).returning();
+  userId = u.id;
+});
 
-test('link válido entra e cria o usuário com o perfil de allowed_emails', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  const r = await consumeLoginToken(db, token, plus(MIN))
-  expect(r.ok).toBe(true)
-  if (r.ok) {
-    expect(r.user.email).toBe(EMAIL)
-    expect(r.user.role).toBe('admin')
-    expect(r.user.name).toBe('ana')
-  }
-})
+const login = (email: string, password: string, now = T0) => loginWithPassword(db, email, password, now);
 
-test('segundo acesso do mesmo e-mail reaproveita o usuário', async () => {
-  const a = await consumeLoginToken(db, await createLoginToken(db, EMAIL, T0), plus(MIN))
-  const b = await consumeLoginToken(db, await createLoginToken(db, EMAIL, plus(2 * MIN)), plus(3 * MIN))
-  expect(a.ok && b.ok && a.user.id === b.user.id).toBe(true)
-})
+// ---------- login ----------
 
-test('link usado duas vezes: a segunda é recusada', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  expect((await consumeLoginToken(db, token, plus(MIN))).ok).toBe(true)
-  expect(await consumeLoginToken(db, token, plus(2 * MIN))).toEqual({ ok: false })
-})
+test("e-mail e senha certos entram, com o perfil de allowed_emails", async () => {
+  const r = await login(" Ana@Fecomercio-RS.org.br ", PASS);
+  expect(r).toEqual({ ok: true, user: { id: userId, email: EMAIL, name: "Ana", role: "admin", mustChangePassword: false } });
+});
 
-test('link vencido é recusado', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  expect(await consumeLoginToken(db, token, plus(16 * MIN))).toEqual({ ok: false })
-})
+test("senha errada, e-mail desconhecido e e-mail sem senha dão a mesma mensagem", async () => {
+  await db.insert(allowedEmails).values({ email: "semsenha@x.org", role: "team" });
+  await db.insert(users).values({ email: "semsenha@x.org", name: "Sem", role: "team" });
+  expect(await login(EMAIL, "errada-errada")).toEqual({ ok: false, error: BAD_LOGIN });
+  expect(await login("ninguem@x.org", PASS)).toEqual({ ok: false, error: BAD_LOGIN });
+  expect(await login("semsenha@x.org", "")).toEqual({ ok: false, error: BAD_LOGIN });
+  expect(BAD_LOGIN).toBe("E-mail ou senha incorretos.");
+});
 
-test('link ainda vale aos 14 minutos', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  expect((await consumeLoginToken(db, token, plus(14 * MIN))).ok).toBe(true)
-})
+test("quem saiu da lista de autorizados não entra, mesmo com a senha certa", async () => {
+  await db.delete(allowedEmails).where(eq(allowedEmails.email, EMAIL));
+  expect(await login(EMAIL, PASS)).toEqual({ ok: false, error: BAD_LOGIN });
+});
 
-test('token inexistente é recusado', async () => {
-  expect(await consumeLoginToken(db, 'nao-existe', T0)).toEqual({ ok: false })
-})
+test("5 tentativas erradas bloqueiam por 15 minutos, mesmo com a senha certa", async () => {
+  for (let i = 0; i < 4; i++) expect(await login(EMAIL, "errada-errada", plus(i * MIN))).toEqual({ ok: false, error: BAD_LOGIN });
+  expect(await login(EMAIL, "errada-errada", plus(4 * MIN))).toEqual({ ok: false, error: LOCKED });
+  expect(await login(EMAIL, PASS, plus(5 * MIN))).toEqual({ ok: false, error: LOCKED });
+  expect((await login(EMAIL, PASS, plus(20 * MIN))).ok).toBe(true);
+  expect(LOCKED).toBe("Muitas tentativas erradas. Tente de novo em 15 minutos.");
+});
 
-test('link de e-mail que saiu de allowed_emails é recusado', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  await db.delete(allowedEmails).where(eq(allowedEmails.email, EMAIL))
-  expect(await consumeLoginToken(db, token, plus(MIN))).toEqual({ ok: false })
-})
+test("entrar zera a contagem de tentativas erradas", async () => {
+  for (let i = 0; i < 4; i++) await login(EMAIL, "errada-errada");
+  expect((await login(EMAIL, PASS)).ok).toBe(true);
+  for (let i = 0; i < 4; i++) expect(await login(EMAIL, "errada-errada")).toEqual({ ok: false, error: BAD_LOGIN });
+});
 
-test('sessão válida devolve o usuário', async () => {
-  const r = await consumeLoginToken(db, await createLoginToken(db, EMAIL, T0), plus(MIN))
-  if (!r.ok) throw new Error('login falhou')
-  const cookie = await createSession(db, r.user.id, plus(MIN))
-  expect((await getSessionUser(db, cookie, plus(DAY)))?.email).toBe(EMAIL)
-})
+// ---------- troca e redefinição ----------
 
-test('e-mail removido de allowed_emails perde a sessão', async () => {
-  const r = await consumeLoginToken(db, await createLoginToken(db, EMAIL, T0), plus(MIN))
-  if (!r.ok) throw new Error('login falhou')
-  const cookie = await createSession(db, r.user.id, plus(MIN))
-  await db.delete(allowedEmails).where(eq(allowedEmails.email, EMAIL))
-  expect(await getSessionUser(db, cookie, plus(2 * MIN))).toBeNull()
-})
+test("troca de senha: exige a atual, valida a nova e desliga a troca obrigatória", async () => {
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, userId));
+  expect(await changePassword(db, userId, "errada-errada", "nova-senha-boa-1", T0)).toEqual({ ok: false, error: "A senha atual não confere." });
+  expect(await changePassword(db, userId, PASS, "curta", T0)).toEqual({ ok: false, error: "A senha precisa ter pelo menos 10 caracteres." });
+  expect(await changePassword(db, userId, PASS, PASS, T0)).toEqual({ ok: false, error: "A senha nova precisa ser diferente da atual." });
+  expect(await changePassword(db, userId, PASS, "nova-senha-boa-1", T0)).toEqual({ ok: true });
+  expect(await login(EMAIL, PASS)).toEqual({ ok: false, error: BAD_LOGIN });
+  const r = await login(EMAIL, "nova-senha-boa-1");
+  expect(r.ok && r.user.mustChangePassword).toBe(false);
+});
 
-test('mudança de perfil em allowed_emails vale na sessão já aberta', async () => {
-  const r = await consumeLoginToken(db, await createLoginToken(db, EMAIL, T0), plus(MIN))
-  if (!r.ok) throw new Error('login falhou')
-  const cookie = await createSession(db, r.user.id, plus(MIN))
-  await db.update(allowedEmails).set({ role: 'team' }).where(eq(allowedEmails.email, EMAIL))
-  expect((await getSessionUser(db, cookie, plus(2 * MIN)))?.role).toBe('team')
-})
+test("troca de senha encerra as outras sessões e mantém a atual", async () => {
+  const current = await createSession(db, userId, T0);
+  const other = await createSession(db, userId, T0);
+  await changePassword(db, userId, PASS, "nova-senha-boa-1", T0, current);
+  expect(await getSessionUser(db, current, plus(MIN))).not.toBeNull();
+  expect(await getSessionUser(db, other, plus(MIN))).toBeNull();
+});
 
-test('sessão vencida não vale', async () => {
-  const r = await consumeLoginToken(db, await createLoginToken(db, EMAIL, T0), plus(MIN))
-  if (!r.ok) throw new Error('login falhou')
-  const cookie = await createSession(db, r.user.id, T0)
-  expect(await getSessionUser(db, cookie, plus(31 * DAY))).toBeNull()
-})
+test("redefinição pelo administrador: senha provisória, troca obrigatória, sessões encerradas e desbloqueio", async () => {
+  const s = await createSession(db, userId, T0);
+  for (let i = 0; i < 5; i++) await login(EMAIL, "errada-errada");
+  expect(await resetPassword(db, EMAIL, "provisoria-123")).toEqual({ ok: true });
+  expect(await getSessionUser(db, s, plus(MIN))).toBeNull();
+  const r = await login(EMAIL, "provisoria-123");
+  expect(r.ok && r.user.mustChangePassword).toBe(true);
+});
 
-test('cookie ausente ou desconhecido não vale', async () => {
-  expect(await getSessionUser(db, undefined, T0)).toBeNull()
-  expect(await getSessionUser(db, 'qualquer-coisa', T0)).toBeNull()
-})
+test("redefinição com senha provisória fraca é recusada", async () => {
+  expect(await resetPassword(db, EMAIL, "123")).toEqual({ ok: false, error: "A senha precisa ter pelo menos 10 caracteres." });
+});
 
-test('o banco guarda o hash, não o token', async () => {
-  const token = await createLoginToken(db, EMAIL, T0)
-  const r = await consumeLoginToken(db, token, plus(MIN))
-  if (!r.ok) throw new Error('login falhou')
-  const cookie = await createSession(db, r.user.id, plus(MIN))
-  const dump = JSON.stringify([await db.select().from(loginTokens), await db.select().from(sessions)])
-  expect(dump).not.toContain(token)
-  expect(dump).not.toContain(cookie)
-  expect(token.length).toBeGreaterThanOrEqual(43)
-})
+// ---------- sessão ----------
 
-test('conta os pedidos da última hora', async () => {
-  await createLoginToken(db, EMAIL, plus(-61 * MIN))
-  await createLoginToken(db, EMAIL, plus(-30 * MIN))
-  await createLoginToken(db, EMAIL, plus(-MIN))
-  expect(await countRecentLoginTokens(db, EMAIL, T0)).toBe(2)
-})
+test("sessão traz a obrigação de trocar a senha", async () => {
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, userId));
+  const cookie = await createSession(db, userId, T0);
+  expect((await getSessionUser(db, cookie, plus(MIN)))?.mustChangePassword).toBe(true);
+});
+
+test("e-mail removido de allowed_emails perde a sessão", async () => {
+  const cookie = await createSession(db, userId, T0);
+  await db.delete(allowedEmails).where(eq(allowedEmails.email, EMAIL));
+  expect(await getSessionUser(db, cookie, plus(MIN))).toBeNull();
+});
+
+test("mudança de perfil em allowed_emails vale na sessão já aberta", async () => {
+  const cookie = await createSession(db, userId, T0);
+  await db.update(allowedEmails).set({ role: "team" }).where(eq(allowedEmails.email, EMAIL));
+  expect((await getSessionUser(db, cookie, plus(MIN)))?.role).toBe("team");
+});
+
+test("sessão vencida, cookie ausente ou desconhecido não valem", async () => {
+  const cookie = await createSession(db, userId, T0);
+  expect(await getSessionUser(db, cookie, plus(31 * DAY))).toBeNull();
+  expect(await getSessionUser(db, undefined, T0)).toBeNull();
+  expect(await getSessionUser(db, "qualquer-coisa", T0)).toBeNull();
+});
+
+test("o banco guarda hashes, não a senha nem o cookie", async () => {
+  const cookie = await createSession(db, userId, T0);
+  const dump = JSON.stringify([await db.select().from(users), await db.select().from(sessions)]);
+  expect(dump).not.toContain(PASS);
+  expect(dump).not.toContain(cookie);
+});

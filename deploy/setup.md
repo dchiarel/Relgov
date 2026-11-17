@@ -60,7 +60,7 @@ sudo -u acompanha git clone <endereço-do-repositório> /opt/acompanha
 cd /opt/acompanha
 sudo -u acompanha npm ci
 sudo -u acompanha npm run build
-sudo -u acompanha bash -c 'set -a; . /etc/acompanha.env; set +a; node scripts/migrate.mjs --allow seu-email@fecomercio-rs.org.br'
+sudo -u acompanha bash -c 'set -a; . /etc/acompanha.env; set +a; node scripts/migrate.mjs --admin seu-email@fecomercio-rs.org.br --name "Seu Nome"'   # anote a senha provisória mostrada
 
 cp deploy/acompanha.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now acompanha
 cp deploy/Caddyfile /etc/caddy/Caddyfile   # edite o domínio antes
@@ -90,7 +90,7 @@ crontab -u acompanha deploy/crontab
   sudo -u postgres dropdb teste_restauracao
   ```
 
-- No celular, entre pelo link do e-mail e use "Adicionar à tela inicial".
+- No celular, entre com o e-mail e a senha provisória, troque a senha e use "Adicionar à tela inicial".
 
 ## Atualizações
 

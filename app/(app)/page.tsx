@@ -9,9 +9,9 @@ import { sortPending } from "@/lib/contacts/pending";
 import { billLabel, formatDate } from "@/lib/labels";
 import { completeContactAction } from "./registros/actions";
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ erro?: string; senha?: string }> }) {
   const user = await requireUser();
-  const { erro } = await searchParams;
+  const { erro, senha } = await searchParams;
   const db = getDb();
   const today = todayInSaoPaulo();
   const open = await listOpenContacts(db, user);
@@ -21,6 +21,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="flex flex-col gap-6">
+      {senha === "trocada" && (
+        <p role="status" className="rounded-lg bg-green-100 p-3 text-sm text-green-900">
+          Senha trocada.
+        </p>
+      )}
       {erro === "acesso" && (
         <p role="alert" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
           Essa área é só para administradores.

@@ -31,7 +31,7 @@ const entry = (over: Partial<AgendaEntry> = {}): AgendaEntry => ({
 beforeEach(async () => {
   db = await createTestDb();
   const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
-  ana = { id: a.id, email: a.email, name: a.name, role: "team" };
+  ana = { id: a.id, email: a.email, name: a.name, role: "team", mustChangePassword: false };
   const [b] = await db.insert(bills).values({ house: "camara", type: "PL", number: 1, year: 2026, summary: "Ementa" }).returning();
   billId = b.id;
 });

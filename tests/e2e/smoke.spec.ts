@@ -43,5 +43,5 @@ test("sem sessão, o aplicativo manda para o login", async ({ browser, baseURL }
   const page = await (await browser.newContext({ baseURL })).newPage();
   await page.goto("/registros/novo");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("button", { name: "Receber link de acesso" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
 });

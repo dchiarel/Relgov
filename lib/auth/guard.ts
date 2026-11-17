@@ -9,10 +9,14 @@ export async function currentUser(): Promise<User | null> {
   return getSessionUser(getDb(), value, new Date());
 }
 
-/** Toda página e toda Server Action do aplicativo começa por aqui. */
+/**
+ * Toda página e toda Server Action do aplicativo começa por aqui.
+ * Quem está com senha provisória só chega à tela de troca de senha.
+ */
 export async function requireUser(): Promise<User> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  if (user.mustChangePassword) redirect("/trocar-senha");
   return user;
 }
 

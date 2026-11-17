@@ -72,3 +72,13 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: fixed Important #3 (projeto inexistente da planilha pendente para sempre) — 'projeto da planilha que a fonte não encontra fica marcado…' RED→GREEN, suite Tests 199 passed (199)
 - Final: fixed Important #4 (sem tela de acessos) — tests/integration/access.test.ts (5 testes) RED→GREEN, suite Tests 199 passed (199); tela conferida no navegador.
 - Final: e2e 2 passed; next build ok.
+
+## Login por senha (17/11/2026)
+
+- Ruling (do Djonathan): login com e-mail e senha no lugar do link por e-mail — o link abre no navegador e não no aplicativo instalado no celular, e o login passa a não depender da entrega de e-mail.
+- Ruling: senha cifrada com scrypt da biblioteca do Node (sem dependência nova), mínimo de 10 caracteres, máximo de 200, não pode ser o próprio e-mail.
+- Ruling: 5 senhas erradas seguidas bloqueiam o e-mail por 15 minutos, inclusive para a senha certa — custo se errado: alguém mal-intencionado pode bloquear a conta de outra pessoa por 15 minutos digitando senhas erradas.
+- Ruling: e-mail inexistente, não autorizado, sem senha ou com senha errada recebem a mesma mensagem, e o tempo de resposta é igualado com um hash fictício. A mensagem de bloqueio só aparece para e-mails cadastrados — custo se errado: 5 tentativas revelam se um e-mail tem conta.
+- Ruling: sem recuperação de senha por e-mail; o administrador redefine na tela de Acessos, e o administrador que esquecer a própria senha usa `migrate.mjs --admin` no servidor.
+- Ruling: trocar a senha encerra as outras sessões da pessoa e mantém a atual; redefinir pelo administrador encerra todas.
+- Ruling: o formulário de login mantém o e-mail depois de uma senha errada (achado pelo teste de ponta a ponta: o React 19 limpa o formulário a cada envio).

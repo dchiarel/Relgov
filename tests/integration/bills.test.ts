@@ -37,8 +37,8 @@ beforeEach(async () => {
       { email: "bia@x.org", name: "Bia", role: "team" },
     ])
     .returning();
-  ana = { id: a.id, email: a.email, name: a.name, role: "admin" };
-  bia = { id: b.id, email: b.email, name: b.name, role: "team" };
+  ana = { id: a.id, email: a.email, name: a.name, role: "admin", mustChangePassword: false };
+  bia = { id: b.id, email: b.email, name: b.name, role: "team", mustChangePassword: false };
 });
 
 test("acompanha um projeto com os dados da fonte oficial", async () => {

@@ -14,7 +14,7 @@ let ana: User;
 beforeEach(async () => {
   db = await createTestDb();
   const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
-  ana = { id: a.id, email: a.email, name: a.name, role: "team" };
+  ana = { id: a.id, email: a.email, name: a.name, role: "team", mustChangePassword: false };
   const [b1, b2] = await db
     .insert(bills)
     .values([

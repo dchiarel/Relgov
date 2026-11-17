@@ -166,7 +166,7 @@ Uma galeria de cerca de 60 ícones de traço, numa só cor, organizados por tema
 - **Hospedagem numa VPS da Hostinger** (plano KVM 1), com banco, aplicativo e rotina diária na mesma máquina. Hospedagem externa aceita pelo Djonathan em 17/11/2026; a troca de Supabase e Vercel pela VPS foi pedida por ele no mesmo dia.
 - **Envio de e-mail por um servidor SMTP externo**, porque a VPS não inclui caixa de e-mail.
 - **Manutenção da VPS por nossa conta:** atualizações automáticas de segurança, firewall e cópia diária do banco, guardada por 14 dias.
-- **Login por e-mail com link de acesso**, restrito a e-mails autorizados. Todo dado exige login.
+- **Login com e-mail e senha**, restrito a e-mails autorizados. Todo dado exige login. O administrador cadastra cada pessoa com senha provisória, trocada no primeiro acesso, e redefine a senha de quem esquecer. Cinco senhas erradas bloqueiam o e-mail por 15 minutos. (Decisão do Djonathan em 17/11/2026, no lugar do login por link: o link abre no navegador e não no aplicativo instalado no celular.)
 - **Alerta por e-mail** e telas no aplicativo. Sem WhatsApp nem notificação no celular por ora.
 - **Rotina de pauta no servidor**, reaproveitando a lógica do coletor do boletim diário.
 - **Três perfis:** Equipe (registra e vê tudo), Aprovador (aprova notas) e Administrador (gerencia acessos e responsáveis).
