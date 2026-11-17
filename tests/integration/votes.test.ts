@@ -237,3 +237,16 @@ test("quadro geral: filtros por Casa e partido, ordenado pela aderência", async
   expect((await adherenceBoard(db, ana, { party: "PA" })).map((r) => r.name)).toEqual(["Dep. Ana Lima", "Dep. Carla Dias"]);
   expect(await adherenceBoard(db, ana, { house: "camara" })).toEqual([]);
 });
+
+test("editar não muda o projeto da votação", async () => {
+  const r = await saveVoting(db, ana, input(), TODAY);
+  if (!r.ok) throw new Error("falhou");
+  expect((await updateVoting(db, ana, r.id, input({ billId: bill2 }), TODAY)).ok).toBe(true);
+  expect((await getVoting(db, ana, r.id))!.billId).toBe(bill);
+});
+
+test("pendências de um projeto só", async () => {
+  const a = await agendaAt(bill, "2026-11-14T09:00:00-03:00");
+  await agendaAt(bill2, "2026-11-14T09:00:00-03:00");
+  expect((await listUnrecordedVotes(db, ana, TODAY, { billId: bill })).map((i) => i.id)).toEqual([a]);
+});

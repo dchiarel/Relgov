@@ -4,9 +4,9 @@ import { requireUser } from "@/lib/auth/guard";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { getBill } from "@/lib/data/bills";
 import { legislatorsOfHouse } from "@/lib/data/pickers";
-import { getAgendaItemForVoting } from "@/lib/data/votes";
+import { getAgendaItemForVoting, listUnrecordedVotes } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
-import { billLabel, houseLabel } from "@/lib/labels";
+import { billLabel, formatDateTime, houseLabel } from "@/lib/labels";
 import { orientationFor, type Position } from "@/lib/votes/position";
 import { Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
@@ -22,8 +22,15 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
   const bill = await getBill(db, user, projeto);
   if (!bill) notFound();
   const item = pauta && isUuid(pauta) ? await getAgendaItemForVoting(db, user, pauta) : null;
-  const linked = item && item.billId === bill.id ? item : null;
   const today = todayInSaoPaulo();
+  // Sem item de pauta na URL: oferece os itens pendentes do projeto, já escolhendo o mais recente.
+  const pending = await listUnrecordedVotes(db, user, today, { billId: bill.id });
+  const agendaOptions = pending
+    .slice()
+    .reverse()
+    .map((p) => ({ id: p.id, label: `${p.body}, ${formatDateTime(p.startsAt)}` }));
+  const fromUrl = item && item.billId === bill.id ? item : null;
+  const linked = fromUrl ?? (pending.length ? pending[pending.length - 1] : null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -40,6 +47,7 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
           billLabel={`${billLabel(bill)} · ${houseLabel(bill.house)}`}
           legislators={await legislatorsOfHouse(db, user, bill.house)}
           today={today}
+          agendaOptions={fromUrl ? [] : agendaOptions}
           initial={{
             billId: bill.id,
             agendaItemId: linked?.id,

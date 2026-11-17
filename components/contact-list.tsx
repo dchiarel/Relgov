@@ -23,7 +23,7 @@ export function ContactList({ contacts, userId, empty, showBills = true }: { con
             <div className="flex shrink-0 items-center gap-1.5">
               {c.status !== "done" && <Badge tone={c.status === "open" ? "gold" : "neutral"}>{STATUS_LABEL[c.status]}</Badge>}
               {c.authorId === userId && (
-                <Link href={`/registros/${c.id}/editar`} aria-label="Editar registro" title="Editar" className="-my-1.5 flex size-9 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-brand">
+                <Link href={`/registros/${c.id}/editar`} aria-label="Editar registro" title="Editar" className="-my-2.5 -mr-2 flex size-11 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-brand">
                   <IconPencil className="size-[17px]" stroke={1.75} />
                 </Link>
               )}

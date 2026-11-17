@@ -102,3 +102,18 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Ruling: votação simbólica e orientação Liberado ficam fora da aderência; abstenção e ausência também.
 - Ruling: a pendência de votos vale para itens de pauta com data anterior a hoje; projeto sem responsável aparece para todos.
 - Ruling: o lembrete semanal sai às segundas, dentro da rotina diária, um e-mail por destinatário.
+
+### Revisão final da etapa 2
+
+- Final: fixed (Important) editar uma votação aceitava trocar o projeto : teste "editar não muda o projeto da votação" RED→GREEN.
+- Final: fixed (Important) votação registrada pela página do projeto não fechava a pendência: o formulário agora oferece os itens de pauta pendentes do projeto, já escolhendo o mais recente; teste "pendências de um projeto só" RED→GREEN.
+- Final: fixed (Important) lembrete de segunda duplicava se a rotina rodasse duas vezes e se perdia se a de segunda falhasse: a semana fica registrada em collector_runs depois de um envio bem-sucedido; recupera no dia seguinte; testes RED→GREEN.
+- Final: fixed (Important) alvos de toque abaixo de 44 px nos botões de voto, na pendência e nos lápis de edição.
+- Final: Ruling: acúmulo de pendências na primeira publicação não se aplica: nada foi publicado; etapas 1 e 2 vão para o ar juntas, sem pauta antiga no banco. Custo se errado: se o banco de produção vier de uma carga com pauta antiga, as pendências antigas aparecem de uma vez.
+- Final: Ruling: votos de projetos que deixaram de ser acompanhados continuam na aderência, como histórico.
+- Final: minor (deferred): rótulos curtos "Abst." e "Aus." nos botões de voto sem nome acessível completo.
+- Final: minor (deferred): o servidor não confere se o parlamentar é da mesma Casa do projeto (só por requisição forjada).
+- Final: minor (deferred): ao editar votação antiga, parlamentar que saiu de exercício aparece como "Parlamentar".
+- Final: minor (deferred): duas gravações simultâneas no mesmo item de pauta mostram mensagem de erro genérica.
+- Final: minor (deferred): "Não houve votação" e a ação de posição não validam o identificador (erro 500 com valor forjado) e não podem ser desfeitos.
+- Final: minor (deferred): responsável que saiu da equipe some da lista do Início, mas o e-mail vai para todos.

@@ -53,7 +53,7 @@ function Segmented<T extends string>({
           aria-pressed={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={`h-10 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2 text-sm font-medium text-ink-soft transition-colors hover:bg-sunken aria-pressed:font-semibold ${
+          className={`h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2 text-sm font-medium text-ink-soft transition-colors hover:bg-sunken aria-pressed:font-semibold ${
             o.tone ?? "aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
           }`}
         >
@@ -64,7 +64,20 @@ function Segmented<T extends string>({
   );
 }
 
-export function VotingForm({ initial, legislators, billLabel, today }: { initial: VotingFormInitial; legislators: PickerItem[]; billLabel: string; today: string }) {
+export function VotingForm({
+  initial,
+  legislators,
+  billLabel,
+  today,
+  agendaOptions = [],
+}: {
+  initial: VotingFormInitial;
+  legislators: PickerItem[];
+  billLabel: string;
+  today: string;
+  /** Itens de pauta pendentes do projeto, para ligar a votação e fechar a pendência. */
+  agendaOptions?: { id: string; label: string }[];
+}) {
   const [state, action, pending] = useActionState(saveVotingAction, null);
   const [orientation, setOrientation] = useState<Orientation>(initial.orientation);
   const [symbolic, setSymbolic] = useState(initial.symbolic);
@@ -77,7 +90,7 @@ export function VotingForm({ initial, legislators, billLabel, today }: { initial
     <form action={action} className="flex flex-col gap-6">
       {initial.votingId && <input type="hidden" name="votingId" value={initial.votingId} />}
       <input type="hidden" name="billId" value={initial.billId} />
-      {initial.agendaItemId && <input type="hidden" name="agendaItemId" value={initial.agendaItemId} />}
+      {initial.agendaItemId && agendaOptions.length === 0 && <input type="hidden" name="agendaItemId" value={initial.agendaItemId} />}
       <input type="hidden" name="orientation" value={orientation} />
       <input type="hidden" name="symbolic" value={symbolic ? "1" : "0"} />
       <input type="hidden" name="votes" value={JSON.stringify(list)} />
@@ -86,6 +99,19 @@ export function VotingForm({ initial, legislators, billLabel, today }: { initial
         <span className="text-sm font-medium text-ink">Projeto</span>
         <p className="tabular text-[15px] font-semibold text-ink">{billLabel}</p>
       </div>
+
+      {agendaOptions.length > 0 && (
+        <Field label="Item de pauta" hint="Ligar a votação ao item de pauta tira ele da lista de votos não registrados.">
+          <select name="agendaItemId" defaultValue={initial.agendaItemId ?? ""} className={inputClass}>
+            <option value="">Nenhum (votação fora da pauta acompanhada)</option>
+            {agendaOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
         <Field label="Data" error={errors.votedOn}>
@@ -154,7 +180,7 @@ export function VotingForm({ initial, legislators, billLabel, today }: { initial
                         type="button"
                         aria-label={`Remover ${byId.get(v.legislatorId)?.label ?? "parlamentar"}`}
                         onClick={() => setList((prev) => prev.filter((_, j) => j !== i))}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink sm:order-last"
+                        className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink sm:order-last"
                       >
                         <IconX className="size-[18px]" stroke={1.75} />
                       </button>

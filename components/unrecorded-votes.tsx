@@ -23,24 +23,24 @@ export function UnrecordedVotes({ items }: { items: UnrecordedItem[] }) {
           <p className="mt-1 text-sm text-ink">{i.body}</p>
           <p className="text-[13px] text-ink-faint">Em pauta em {formatDateTime(i.startsAt)}</p>
           <div className="mt-3 flex flex-wrap items-start gap-2">
-            <ButtonLink href={`/votacoes/nova?projeto=${i.billId}&pauta=${i.id}`} size="sm" icon={<IconCheckbox stroke={2} />}>
+            <ButtonLink href={`/votacoes/nova?projeto=${i.billId}&pauta=${i.id}`} icon={<IconCheckbox stroke={2} />}>
               Registrar votos
             </ButtonLink>
             <details className="group">
-              <summary className="flex h-9 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink-soft hover:bg-sunken">
+              <summary className="flex h-11 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink-soft hover:bg-sunken">
                 Não houve votação
                 <IconChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180" stroke={2} />
               </summary>
               <form action={markNoVoteAction} className="mt-2 flex gap-2">
                 <input type="hidden" name="agendaItemId" value={i.id} />
-                <select name="reason" defaultValue="adiado" aria-label="Motivo" className={`${inputClass} h-9 text-sm`}>
+                <select name="reason" defaultValue="adiado" aria-label="Motivo" className={`${inputClass} text-sm`}>
                   {NO_VOTE_REASONS.map((r) => (
                     <option key={r} value={r}>
                       {NO_VOTE_LABEL[r]}
                     </option>
                   ))}
                 </select>
-                <button type="submit" className="h-9 shrink-0 rounded-control bg-ink px-3 text-sm font-medium text-white hover:bg-ink-soft">
+                <button type="submit" className="h-11 shrink-0 rounded-control bg-ink px-4 text-sm font-medium text-white hover:bg-ink-soft">
                   Confirmar
                 </button>
               </form>

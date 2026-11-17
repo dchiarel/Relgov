@@ -25,7 +25,7 @@ export function VotingList({ votings, empty }: { votings: VotingView[]; empty: R
               <p className="mt-0.5 text-[15px] font-semibold text-ink">{v.body}</p>
               {v.subject && <p className="text-sm text-ink-soft">{v.subject}</p>}
             </div>
-            <Link href={`/votacoes/${v.id}/editar`} aria-label="Editar votação" title="Editar" className="-my-1.5 flex size-9 shrink-0 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-brand">
+            <Link href={`/votacoes/${v.id}/editar`} aria-label="Editar votação" title="Editar" className="-my-2.5 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-brand">
               <IconPencil className="size-[17px]" stroke={1.75} />
             </Link>
           </div>

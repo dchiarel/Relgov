@@ -1,6 +1,6 @@
 import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { agendaItems, allowedEmails, bills, users } from "@/db/schema";
+import { agendaItems, allowedEmails, bills, collectorRuns, users } from "@/db/schema";
 import { buildAlertEmail, buildFailureEmail, buildVotesReminderEmail, type AlertKind, type ReminderItem } from "@/lib/agenda/email";
 import { listUnrecordedVotesWithOwners } from "@/lib/data/votes";
 import { recipientsFor } from "@/lib/agenda/recipients";
@@ -120,17 +120,40 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
   return { sent, failed };
 }
 
+const REMINDER_KEY = "lembrete_votos";
+
+/** Segunda-feira da semana de uma data "AAAA-MM-DD" (semana de segunda a domingo). */
+function weekStart(isoDate: string): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - back);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
- * Lembrete semanal (segunda-feira) das votações sem registro. Chamada só pelo cron.
+ * Lembrete semanal das votações sem registro. Chamada só pelo cron.
+ * Sai uma vez por semana: na segunda, ou no primeiro dia seguinte em que a rotina rodar, se a de
+ * segunda falhou. A semana fica registrada em collector_runs só depois de algum envio dar certo
+ * (ou de não haver pendência), então rodar de novo no mesmo dia não repete o e-mail.
  * Um e-mail por destinatário: o responsável recebe os seus; projetos sem responsável vão para a equipe toda.
  */
 export async function remindUnrecordedVotes(
   db: Db,
   deps: { sendMail: (to: string[], mail: Mail) => Promise<void>; today: string; appUrl: string },
 ): Promise<{ sent: number; failed: number }> {
-  if (new Date(`${deps.today}T12:00:00-03:00`).getUTCDay() !== 1) return { sent: 0, failed: 0 };
+  const week = weekStart(deps.today);
+  const [done] = await db
+    .select({ id: collectorRuns.id })
+    .from(collectorRuns)
+    .where(and(eq(collectorRuns.house, REMINDER_KEY), eq(collectorRuns.ok, true), eq(collectorRuns.message, week)));
+  if (done) return { sent: 0, failed: 0 };
+  const markDone = () => db.insert(collectorRuns).values({ house: REMINDER_KEY, ok: true, message: week });
+
   const items = await listUnrecordedVotesWithOwners(db, deps.today);
-  if (items.length === 0) return { sent: 0, failed: 0 };
+  if (items.length === 0) {
+    await markDone();
+    return { sent: 0, failed: 0 };
+  }
   const team = (await db.select({ email: allowedEmails.email }).from(allowedEmails).orderBy(allowedEmails.email)).map((t) => t.email);
 
   const groups = new Map<string, { to: string[]; items: ReminderItem[] }>();
@@ -160,5 +183,6 @@ export async function remindUnrecordedVotes(
       failed++;
     }
   }
+  if (sent > 0) await markDone();
   return { sent, failed };
 }

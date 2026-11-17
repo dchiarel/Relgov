@@ -62,11 +62,38 @@ test("na segunda: um e-mail por destinatário, cada um com a sua lista", async (
   expect(team.mail.text).toContain("https://app/votacoes/nova?projeto=");
 });
 
-test("fora da segunda, nada sai", async () => {
+test("rodar duas vezes na segunda não repete o lembrete", async () => {
   await pastItem(billBia);
   const { send } = outbox();
-  expect(await remindUnrecordedVotes(db, { sendMail: send, today: TUESDAY, appUrl: "https://app" })).toEqual({ sent: 0, failed: 0 });
-  expect(send).not.toHaveBeenCalled();
+  const deps = { sendMail: send, today: MONDAY, appUrl: "https://app" };
+  expect(await remindUnrecordedVotes(db, deps)).toEqual({ sent: 1, failed: 0 });
+  expect(await remindUnrecordedVotes(db, deps)).toEqual({ sent: 0, failed: 0 });
+  expect(await remindUnrecordedVotes(db, { ...deps, today: TUESDAY })).toEqual({ sent: 0, failed: 0 });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("se a segunda falhou, sai no dia seguinte; na semana seguinte, sai de novo", async () => {
+  await pastItem(billBia);
+  const { send } = outbox();
+  expect(await remindUnrecordedVotes(db, { sendMail: send, today: TUESDAY, appUrl: "https://app" })).toEqual({ sent: 1, failed: 0 });
+  expect(await remindUnrecordedVotes(db, { sendMail: send, today: "2026-11-30", appUrl: "https://app" })).toEqual({ sent: 1, failed: 0 });
+});
+
+test("domingo ainda é a semana anterior: não manda antes da segunda", async () => {
+  await pastItem(billBia, "2026-11-19T09:00:00-03:00");
+  const { send } = outbox();
+  await remindUnrecordedVotes(db, { sendMail: send, today: MONDAY, appUrl: "https://app" });
+  expect(await remindUnrecordedVotes(db, { sendMail: send, today: "2026-11-29", appUrl: "https://app" })).toEqual({ sent: 0, failed: 0 });
+});
+
+test("se todos os envios falham, a semana não é dada como lembrada", async () => {
+  await pastItem(billBia);
+  const failing = vi.fn(async () => {
+    throw new Error("SMTP");
+  });
+  expect(await remindUnrecordedVotes(db, { sendMail: failing, today: MONDAY, appUrl: "https://app" })).toEqual({ sent: 0, failed: 1 });
+  const { send } = outbox();
+  expect(await remindUnrecordedVotes(db, { sendMail: send, today: MONDAY, appUrl: "https://app" })).toEqual({ sent: 1, failed: 0 });
 });
 
 test("sem pendências, nada sai", async () => {

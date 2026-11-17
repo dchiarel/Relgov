@@ -67,9 +67,11 @@ export async function saveVoting(db: Db, user: User, input: VotingInput, today: 
 }
 
 /** Qualquer pessoa da equipe edita uma votação: ela registra um fato público, não uma opinião pessoal. */
-export async function updateVoting(db: Db, user: User, id: string, input: VotingInput, today: string): Promise<SaveResult> {
-  const [existing] = await db.select({ id: votings.id }).from(votings).where(eq(votings.id, id));
+export async function updateVoting(db: Db, user: User, id: string, rawInput: VotingInput, today: string): Promise<SaveResult> {
+  const [existing] = await db.select({ id: votings.id, billId: votings.billId }).from(votings).where(eq(votings.id, id));
   if (!existing) return { ok: false, errors: { _: "Votação não encontrada." } };
+  // O projeto de uma votação não muda na edição, seja qual for o valor enviado.
+  const input = { ...rawInput, billId: existing.billId };
   const valid = validateVoting(input, today);
   if (!valid.ok) return valid;
   const agendaProblem = await checkAgendaItem(db, input, id);
@@ -182,7 +184,12 @@ export type UnrecordedItem = {
  * ainda agendados, sem votação ligada e sem "não houve votação".
  * Com ownerId: os do responsável e os dos projetos sem responsável.
  */
-export async function listUnrecordedVotes(db: Db, _user: User | null, today: string, opts: { ownerId?: string } = {}): Promise<UnrecordedItem[]> {
+export async function listUnrecordedVotes(
+  db: Db,
+  _user: User | null,
+  today: string,
+  opts: { ownerId?: string; billId?: string } = {},
+): Promise<UnrecordedItem[]> {
   const conds = [
     eq(bills.tracked, true),
     eq(agendaItems.status, "scheduled"),
@@ -191,6 +198,7 @@ export async function listUnrecordedVotes(db: Db, _user: User | null, today: str
     isNull(votings.id),
   ];
   if (opts.ownerId) conds.push(or(eq(bills.ownerId, opts.ownerId), isNull(bills.ownerId))!);
+  if (opts.billId) conds.push(eq(bills.id, opts.billId));
   return db
     .select({
       id: agendaItems.id,
