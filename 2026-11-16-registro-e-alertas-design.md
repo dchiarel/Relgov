@@ -102,21 +102,27 @@ Cada projeto acompanhado tem uma posição: **favorável**, **favorável com res
 
 ### Registro de votos (manual)
 
-- Depois de uma votação, alguém da equipe cria a votação no projeto: data, casa, comissão ou plenário, e o que foi votado.
-- A tela lista os parlamentares daquele colegiado. Para poucos toques: marca-se "todos Sim" ou "todos Não" e ajustam-se as exceções. Opções por parlamentar: Sim, Não, Abstenção, Ausente.
-- Votação simbólica ou sem registro nominal pode ser lançada só com o resultado (aprovado/rejeitado).
+Revisado em 17/11/2026, com decisão do Djonathan: em cada votação, quem lança escolhe os parlamentares cujo voto quer registrar (não há lista automática de membros de comissão).
+
+- Depois de uma votação, alguém da equipe cria a votação no projeto: data, comissão ou plenário, o que foi votado (ex.: "Parecer do relator") e o resultado (aprovado, rejeitado, sem resultado).
+- **Orientação nesta votação:** Sim, Não ou Liberado. Vem preenchida pela posição do projeto (favorável ou com ressalvas: Sim; não favorável: Não; sem posição: Liberado) e pode ser trocada, porque votar Sim num parecer contrário é votar contra o projeto.
+- Votos: a pessoa busca e escolhe os parlamentares e marca Sim, Não, Abstenção ou Ausente; "Todos Sim" e "Todos Não" valem para os escolhidos.
+- Votação simbólica pode ser lançada só com o resultado, sem votos nominais.
 
 ### Alerta "votos não registrados"
 
-- Quando passa a data de um item de pauta de projeto acompanhado, o aplicativo abre uma pendência "votos não registrados" para o responsável.
-- A pendência some quando os votos são lançados ou quando alguém marca "não houve votação" (adiado, retirado, pedido de vista).
-- Enquanto aberta, aparece na tela inicial e num lembrete semanal por e-mail.
+- Quando passa a data de um item de pauta (automático ou lançado à mão) de projeto acompanhado sem votação ligada a ele, abre uma pendência para o responsável (sem responsável: para todos).
+- A pendência tem "Registrar votos" (votação já preenchida com projeto, data e colegiado) e "Não houve votação" (motivo: adiado, retirado, pedido de vista, outro).
+- Aparece no Início e num lembrete por e-mail toda segunda-feira.
 
 ### Aderência
 
-- Por parlamentar: em quantas votações votou conforme a posição da Fecomércio-RS, sobre o total em que votou.
-- Aparece na página do parlamentar e num quadro geral, com filtro por casa e partido.
-- Votações de projetos "sem posição" não entram na conta.
+- Por parlamentar: "votou com a Fecomércio em X de Y votações". Conta só votos Sim ou Não em votações com orientação Sim ou Não; abstenção, ausência e orientação Liberado ficam fora.
+- Aparece na página do parlamentar, com a lista das votações, e num quadro geral com filtro por Casa e partido, mostrando quantas votações entraram na conta.
+
+### Exportação
+
+- `votacoes.csv` e `votos.csv`, com os identificadores oficiais.
 
 ---
 

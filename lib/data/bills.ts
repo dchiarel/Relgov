@@ -5,6 +5,7 @@ import type { User } from "@/lib/auth/types";
 import { parseBillRef } from "@/lib/billref";
 import type { ImportRow } from "@/lib/import/bills";
 import { NOT_FOUND, type House, type Source } from "@/lib/sources";
+import { POSITIONS, type Position } from "@/lib/votes/position";
 
 export type SourceLookup = (house: House) => Source;
 export type BillRow = typeof bills.$inferSelect & { ownerName: string | null; ownerEmail: string | null };
@@ -69,6 +70,9 @@ const withOwner = (db: Db) =>
       ownerId: bills.ownerId,
       tracked: bills.tracked,
       notFoundAt: bills.notFoundAt,
+      position: bills.position,
+      positionUpdatedAt: bills.positionUpdatedAt,
+      positionUpdatedBy: bills.positionUpdatedBy,
       createdBy: bills.createdBy,
       createdAt: bills.createdAt,
       ownerName: users.name,
@@ -183,3 +187,10 @@ export async function listTeam(db: Db, _user: User) {
 
 export const billCount = async (db: Db) =>
   (await db.select({ n: sql<number>`count(*)::int` }).from(bills).where(eq(bills.tracked, true)))[0].n;
+
+/** Define a posição da Fecomércio-RS no projeto, guardando quem e quando. */
+export async function setBillPosition(db: Db, user: User, billId: string, position: Position): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!POSITIONS.includes(position)) return { ok: false, error: "Posição inválida." };
+  await db.update(bills).set({ position, positionUpdatedAt: new Date(), positionUpdatedBy: user.id }).where(eq(bills.id, billId));
+  return { ok: true };
+}

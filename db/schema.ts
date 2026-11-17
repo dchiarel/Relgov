@@ -67,10 +67,18 @@ export const bills = pgTable(
     tracked: boolean('tracked').notNull().default(true),
     // Quando a fonte oficial disse que o projeto não existe (número provavelmente errado na planilha).
     notFoundAt: timestamp('not_found_at', { withTimezone: true }),
+    // Posição da Fecomércio-RS: favor, favor_reservas, contra, none.
+    position: text('position').notNull().default('none'),
+    positionUpdatedAt: timestamp('position_updated_at', { withTimezone: true }),
+    positionUpdatedBy: uuid('position_updated_by').references(() => users.id, { onDelete: 'set null' }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year), check('bills_house_check', HOUSE_CHECK(t.house))],
+  (t) => [
+    unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year),
+    check('bills_house_check', HOUSE_CHECK(t.house)),
+    check('bills_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
+  ],
 )
 
 export const contacts = pgTable(
@@ -140,6 +148,10 @@ export const agendaItems = pgTable(
     signature: text('signature').notNull(),
     notifiedSignature: text('notified_signature'),
     removedOn: date('removed_on', { mode: 'string' }),
+    // "Não houve votação": encerra a pendência de votos deste item (adiado, retirado, vista, outro).
+    noVoteReason: text('no_vote_reason'),
+    noVoteBy: uuid('no_vote_by').references(() => users.id, { onDelete: 'set null' }),
+    noVoteAt: timestamp('no_vote_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -157,3 +169,45 @@ export const collectorRuns = pgTable('collector_runs', {
   ok: boolean('ok').notNull(),
   message: text('message').notNull().default(''),
 })
+
+export const votings = pgTable(
+  'votings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+    // Item de pauta que gerou a votação (opcional). Um item tem no máximo uma votação.
+    agendaItemId: uuid('agenda_item_id')
+      .unique()
+      .references(() => agendaItems.id, { onDelete: 'set null' }),
+    votedOn: date('voted_on', { mode: 'string' }).notNull(),
+    body: text('body').notNull(),
+    subject: text('subject').notNull().default(''),
+    orientation: text('orientation').notNull(),
+    result: text('result').notNull(),
+    symbolic: boolean('symbolic').notNull().default(false),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('votings_orientation_check', sql`${t.orientation} in ('sim','nao','liberado')`),
+    check('votings_result_check', sql`${t.result} in ('aprovado','rejeitado','sem_resultado')`),
+  ],
+)
+
+export const votes = pgTable(
+  'votes',
+  {
+    votingId: uuid('voting_id')
+      .notNull()
+      .references(() => votings.id, { onDelete: 'cascade' }),
+    legislatorId: uuid('legislator_id')
+      .notNull()
+      .references(() => legislators.id),
+    vote: text('vote').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.votingId, t.legislatorId] }), check('votes_vote_check', sql`${t.vote} in ('sim','nao','abstencao','ausente')`)],
+)

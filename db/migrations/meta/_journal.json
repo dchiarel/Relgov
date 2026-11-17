@@ -43,6 +43,13 @@
       "when": 1794924887731,
       "tag": "0005_login_por_senha",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794932497427,
+      "tag": "0006_votos",
+      "breakpoints": true
     }
   ]
 }
