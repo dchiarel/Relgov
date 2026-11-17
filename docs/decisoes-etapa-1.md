@@ -92,3 +92,13 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Ruling: tema claro único, sem modo escuro: uso em escritório e corredores iluminados; o taste-skill pede os dois modos para páginas de público, o que não é o caso.
 - Ruling: travessão eliminado dos textos visíveis, inclusive do assunto dos e-mails de alerta (agora "Em pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00").
 - Ruling: o limite de espera dos testes de ponta a ponta subiu para 20 s: o servidor de desenvolvimento compila cada tela na primeira visita.
+
+## Etapa 2: posição, votos e aderência (17/11/2026)
+
+- Ruling (do Djonathan): em cada votação, quem lança escolhe os parlamentares cujo voto quer registrar; não há lista automática de membros de comissão. Custo: a aderência mede só quem foi lançado; o quadro mostra quantas votações entraram na conta.
+- Ruling: cada votação tem a própria orientação (Sim, Não, Liberado), sugerida pela posição do projeto. Votar Sim num parecer contrário é votar contra o projeto.
+- Ruling: qualquer pessoa da equipe edita uma votação (é um fato público, não uma opinião pessoal); a edição guarda quem alterou. Editar não muda o vínculo com o item de pauta.
+- Ruling: o mesmo parlamentar marcado duas vezes na mesma votação fica com o último voto.
+- Ruling: votação simbólica e orientação Liberado ficam fora da aderência; abstenção e ausência também.
+- Ruling: a pendência de votos vale para itens de pauta com data anterior a hoje; projeto sem responsável aparece para todos.
+- Ruling: o lembrete semanal sai às segundas, dentro da rotina diária, um e-mail por destinatário.

@@ -135,7 +135,6 @@ export function VotingForm({ initial, legislators, billLabel, today }: { initial
           {list.length > 0 && (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] text-ink-faint">Para todos os escolhidos:</span>
                 <Button type="button" size="sm" variant="secondary" onClick={() => setAll("sim")}>
                   Todos Sim
                 </Button>

@@ -8,6 +8,7 @@ import { getAgendaItemForVoting } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
 import { billLabel, houseLabel } from "@/lib/labels";
 import { orientationFor, type Position } from "@/lib/votes/position";
+import { Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
 import { VotingForm } from "../form";
 
@@ -29,6 +30,11 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Registrar votação" back={{ href: `/projetos/${bill.id}`, label: billLabel(bill) }}>
         Escolha os parlamentares cujo voto você quer registrar. A aderência conta só os votos Sim e Não.
       </PageHeader>
+      {bill.position === "none" && (
+        <Notice tone="info" title="Este projeto está sem posição da Fecomércio">
+          A orientação vem como Liberado e a votação não entra na aderência. Defina a posição na página do projeto, ou escolha Sim ou Não abaixo só para esta votação.
+        </Notice>
+      )}
       <Panel>
         <VotingForm
           billLabel={`${billLabel(bill)} · ${houseLabel(bill.house)}`}

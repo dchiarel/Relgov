@@ -21,7 +21,7 @@ await client.query("insert into sessions (id_hash, user_id, expires_at) values (
   createHash("sha256").update(session).digest("hex"),
   rows[0].id,
 ]);
-await client.query("insert into legislators (house, official_id, name, party, state) values ('alrs', '9001', 'Deputada Teste Fulana', 'PX', 'RS')");
+await client.query("insert into legislators (house, official_id, name, party, state) values ('alrs', '9001', 'Deputada Teste Fulana', 'PX', 'RS'), ('alrs', '9002', 'Deputado Teste Beltrano', 'PY', 'RS')");
 
 // Pessoa recém-cadastrada, com senha provisória, para o teste de login.
 const nova = "nova@fecomercio-rs.org.br";
