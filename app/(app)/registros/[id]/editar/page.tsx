@@ -5,7 +5,11 @@ import { todayInSaoPaulo } from "@/lib/dates";
 import { getContact } from "@/lib/data/contacts";
 import { pickerData } from "@/lib/data/pickers";
 import { isUuid } from "@/lib/ids";
+import { Notice } from "@/components/ui/feedback";
+import { PageHeader } from "@/components/ui/layout";
 import { ContactForm } from "../../form";
+
+export const metadata = { title: "Editar registro" };
 
 export default async function EditContactPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -15,7 +19,7 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
   const contact = await getContact(db, user, id);
   if (!contact) notFound();
   if (contact.authorId !== user.id) {
-    return <p className="rounded-lg bg-white p-4 text-sm">Só o autor pode editar este registro.</p>;
+    return <Notice tone="warn">Só o autor pode editar este registro.</Notice>;
   }
   const data = await pickerData(
     db,
@@ -24,8 +28,8 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
   );
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold">Editar registro</h1>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Editar registro" back={{ href: `/projetos/${contact.bills[0]?.id ?? ""}`, label: "Voltar ao projeto" }} />
       <ContactForm
         {...data}
         today={todayInSaoPaulo()}
@@ -45,6 +49,6 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
           dueDate: contact.dueDate ?? "",
         }}
       />
-    </section>
+    </div>
   );
 }

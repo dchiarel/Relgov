@@ -1,62 +1,86 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { IconArrowRight, IconPencil } from "@tabler/icons-react";
 import type { ContactView } from "@/lib/data/contacts";
 import { STATUS_LABEL } from "@/lib/contacts/validate";
 import { billLabel, formatDate, formatDateTime } from "@/lib/labels";
+import { Badge } from "@/components/ui/feedback";
 
-export function ContactList({ contacts, userId, empty }: { contacts: ContactView[]; userId: string; empty: string }) {
-  if (contacts.length === 0) return <p className="rounded-lg bg-white p-4 text-sm text-slate-600">{empty}</p>;
+/** Histórico de contatos: linhas dentro de um painel, data à esquerda do autor. */
+export function ContactList({ contacts, userId, empty, showBills = true }: { contacts: ContactView[]; userId: string; empty: ReactNode; showBills?: boolean }) {
+  if (contacts.length === 0) return <>{empty}</>;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="divide-y divide-line">
       {contacts.map((c) => (
-        <li key={c.id} className="flex flex-col gap-2 rounded-lg bg-white p-4 shadow-sm">
-          <div className="flex items-baseline justify-between gap-2 text-xs text-slate-500">
-            <span>
-              {formatDate(c.contactDate)} · {c.authorName}
-            </span>
-            {c.status !== "done" && <span className="rounded bg-slate-200 px-2 py-0.5">{STATUS_LABEL[c.status]}</span>}
+        <li key={c.id} className="px-4 py-4 sm:px-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-[13px] text-ink-faint">
+              <time dateTime={c.contactDate} className="font-semibold text-ink-soft">
+                {formatDate(c.contactDate)}
+              </time>
+              , registrado por {c.authorName}
+            </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {c.status !== "done" && <Badge tone={c.status === "open" ? "gold" : "neutral"}>{STATUS_LABEL[c.status]}</Badge>}
+              {c.authorId === userId && (
+                <Link href={`/registros/${c.id}/editar`} aria-label="Editar registro" title="Editar" className="-my-1.5 flex size-9 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-brand">
+                  <IconPencil className="size-[17px]" stroke={1.75} />
+                </Link>
+              )}
+            </div>
           </div>
-          <p className="text-sm font-medium">
+
+          <p className="mt-1.5 text-[15px] leading-snug text-ink">
             {c.parties.map((p, i) => (
               <span key={i}>
-                {i > 0 && "; "}
+                {i > 0 && <span className="text-ink-faint"> e </span>}
                 {p.legislatorId ? (
-                  <Link href={`/parlamentares/${p.legislatorId}`} className="underline">
+                  <Link href={`/parlamentares/${p.legislatorId}`} className="font-semibold text-ink hover:text-brand hover:underline">
                     {p.name}
                   </Link>
                 ) : (
-                  p.name
+                  <span className="font-semibold">{p.name}</span>
                 )}
-                {p.role && ` (${p.role})`}
-                {p.viaAide && <span className="font-normal text-slate-600"> — via assessor{p.aideName ? `: ${p.aideName}` : ""}</span>}
+                {p.role && <span className="text-ink-soft"> ({p.role})</span>}
+                {p.viaAide && <span className="text-ink-soft">, via assessor{p.aideName ? `: ${p.aideName}` : ""}</span>}
               </span>
             ))}
           </p>
-          <p className="text-xs text-slate-600">
-            {c.bills.map((b, i) => (
-              <span key={b.id}>
-                {i > 0 && ", "}
-                <Link href={`/projetos/${b.id}`} className="underline">
+
+          {showBills && c.bills.length > 0 && (
+            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+              {c.bills.map((b) => (
+                <Link key={b.id} href={`/projetos/${b.id}`} className="font-medium text-brand hover:underline">
                   {billLabel(b)}
                 </Link>
-              </span>
-            ))}
-          </p>
-          <p className="whitespace-pre-wrap text-sm text-slate-800">{c.content}</p>
-          {c.result && <p className="text-sm text-slate-700">Resultado: {c.result}</p>}
-          {c.nextAction && (
-            <p className="text-sm text-slate-700">
-              Próxima ação: {c.nextAction}
-              {c.dueDate && ` (até ${formatDate(c.dueDate)})`}
+              ))}
             </p>
           )}
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>{c.edited ? `Editado por ${c.updatedByName ?? "—"} em ${formatDateTime(c.updatedAt)}` : ""}</span>
-            {c.authorId === userId && (
-              <Link href={`/registros/${c.id}/editar`} className="flex min-h-11 items-center text-brand underline">
-                Editar
-              </Link>
-            )}
-          </div>
+
+          <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-soft">{c.content}</p>
+
+          {(c.result || c.nextAction) && (
+            <dl className="mt-3 grid gap-1.5 rounded-control bg-sunken px-3 py-2.5 text-[13px]">
+              {c.result && (
+                <div className="flex gap-2">
+                  <dt className="w-24 shrink-0 text-ink-faint">Resultado</dt>
+                  <dd className="text-ink">{c.result}</dd>
+                </div>
+              )}
+              {c.nextAction && (
+                <div className="flex gap-2">
+                  <dt className="w-24 shrink-0 text-ink-faint">Próxima ação</dt>
+                  <dd className="flex flex-wrap items-center gap-x-1.5 text-ink">
+                    <IconArrowRight className="size-3.5 text-gold-ink" stroke={2} />
+                    {c.nextAction}
+                    {c.dueDate && <span className="text-ink-faint">até {formatDate(c.dueDate)}</span>}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+
+          {c.edited && <p className="mt-2 text-xs text-ink-faint">Editado por {c.updatedByName ?? "alguém da equipe"} em {formatDateTime(c.updatedAt)}</p>}
         </li>
       ))}
     </ul>

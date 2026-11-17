@@ -5,6 +5,8 @@ const PORT = 3100;
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 120_000,
+  // O servidor de desenvolvimento compila cada tela na primeira visita.
+  expect: { timeout: 20_000 },
   use: {
     baseURL: `http://localhost:${PORT}`,
     channel: "chrome",

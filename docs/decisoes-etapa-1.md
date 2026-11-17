@@ -82,3 +82,13 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Ruling: sem recuperação de senha por e-mail; o administrador redefine na tela de Acessos, e o administrador que esquecer a própria senha usa `migrate.mjs --admin` no servidor.
 - Ruling: trocar a senha encerra as outras sessões da pessoa e mantém a atual; redefinir pelo administrador encerra todas.
 - Ruling: o formulário de login mantém o e-mail depois de uma senha errada (achado pelo teste de ponta a ponta: o React 19 limpa o formulário a cada envio).
+
+## Design institucional (17/11/2026)
+
+- Ruling (do Djonathan): paleta azul #1b5595, dourado #c69532, branco e cinza; visual de CMS moderno, sóbrio e institucional; ícones de traço.
+- Ruling: o dourado não é usado como cor de texto sobre branco (contraste 2,7:1); vira filete da marca, marcadores e fundo de selos com texto em dourado escuro (#7a5812, 6,5:1).
+- Ruling: ícones Tabler em vez de Lucide (recomendação do taste-skill: traço uniforme, família única, stroke 1,75).
+- Ruling: fonte IBM Plex Sans, uma família só: institucional sem ser burocrática, acentuação completa.
+- Ruling: tema claro único, sem modo escuro: uso em escritório e corredores iluminados; o taste-skill pede os dois modos para páginas de público, o que não é o caso.
+- Ruling: travessão eliminado dos textos visíveis, inclusive do assunto dos e-mails de alerta (agora "Em pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00").
+- Ruling: o limite de espera dos testes de ponta a ponta subiu para 20 s: o servidor de desenvolvimento compila cada tela na primeira visita.

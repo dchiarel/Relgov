@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { IconMessages, IconPencilPlus } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listContactsForLegislator } from "@/lib/data/contacts";
@@ -7,6 +7,11 @@ import { getLegislator } from "@/lib/data/pickers";
 import { isUuid } from "@/lib/ids";
 import { houseLabel } from "@/lib/labels";
 import { ContactList } from "@/components/contact-list";
+import { ButtonLink } from "@/components/ui/button";
+import { Badge, EmptyState } from "@/components/ui/feedback";
+import { PageHeader, Panel } from "@/components/ui/layout";
+
+export const metadata = { title: "Parlamentar" };
 
 export default async function LegislatorPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -16,26 +21,39 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
   const legislator = await getLegislator(db, user, id);
   if (!legislator) notFound();
   const contacts = await listContactsForLegislator(db, user, id);
+  const party = legislator.party ? (legislator.house === "alrs" || !legislator.state ? legislator.party : `${legislator.party}-${legislator.state}`) : null;
 
   return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <p className="text-xs text-slate-500">
-          {houseLabel(legislator.house)}
-          {legislator.party && ` · ${legislator.party}`}
-          {legislator.house !== "alrs" && legislator.state && `-${legislator.state}`}
-        </p>
-        <h1 className="text-xl font-bold">{legislator.name}</h1>
-        {!legislator.active && <p className="mt-1 text-xs text-slate-500">Fora de exercício.</p>}
-      </div>
-      <Link
-        href={`/registros/novo?parlamentar=${legislator.id}`}
-        className="flex h-12 items-center justify-center rounded-lg bg-brand text-base font-semibold text-white"
-      >
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        kicker={
+          <>
+            <Badge>{houseLabel(legislator.house)}</Badge>
+            {party && <span className="font-medium text-ink-soft">{party}</span>}
+            {!legislator.active && <Badge tone="warn">Fora de exercício</Badge>}
+          </>
+        }
+        title={legislator.name}
+        actions={
+          <ButtonLink href={`/registros/novo?parlamentar=${legislator.id}`} icon={<IconPencilPlus stroke={2} />} className="max-sm:hidden">
+            Registrar contato
+          </ButtonLink>
+        }
+      />
+      <ButtonLink href={`/registros/novo?parlamentar=${legislator.id}`} size="lg" icon={<IconPencilPlus stroke={2} />} className="sm:hidden">
         Registrar contato
-      </Link>
-      <h2 className="text-base font-semibold">Histórico de contatos</h2>
-      <ContactList contacts={contacts} userId={user.id} empty="Nenhum contato registrado com este parlamentar." />
-    </section>
+      </ButtonLink>
+      <Panel title="Histórico de contatos" description={contacts.length ? `${contacts.length} registro${contacts.length > 1 ? "s" : ""}` : undefined} flush>
+        <ContactList
+          contacts={contacts}
+          userId={user.id}
+          empty={
+            <EmptyState icon={<IconMessages stroke={1.75} />} title="Nenhum contato registrado com este parlamentar">
+              Conversas com o parlamentar ou com a assessoria dele aparecem aqui.
+            </EmptyState>
+          }
+        />
+      </Panel>
+    </div>
   );
 }

@@ -1,24 +1,16 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { IconChevronDown, IconSparkles } from "@tabler/icons-react";
 import type { Role } from "@/lib/auth/types";
+import { Button } from "@/components/ui/button";
+import { Field, inputClass } from "@/components/ui/field";
+import { Notice } from "@/components/ui/feedback";
 import { createAccessAction, resetPasswordAction, revokeAccessAction, setRoleAction, type AccessState } from "./actions";
 
-const field = "h-12 rounded-lg border border-slate-300 bg-white px-3 text-base";
-
 function Feedback({ state }: { state: AccessState }) {
-  if (state?.error)
-    return (
-      <p role="alert" className="rounded-lg bg-red-100 p-3 text-sm text-red-900">
-        {state.error}
-      </p>
-    );
-  if (state?.saved)
-    return (
-      <p role="status" className="rounded-lg bg-green-100 p-3 text-sm text-green-900">
-        {state.saved}
-      </p>
-    );
+  if (state?.error) return <Notice tone="danger">{state.error}</Notice>;
+  if (state?.saved) return <Notice tone="ok">{state.saved}</Notice>;
   return null;
 }
 
@@ -30,49 +22,52 @@ function suggestPassword(): string {
   return `${pick()}-${pick()}-${pick()}-${n}`;
 }
 
-export function CreateAccessForm() {
-  const [state, action, pending] = useActionState(createAccessAction, null);
+function TempPasswordInput({ label }: { label: string }) {
   const [temp, setTemp] = useState("");
   return (
-    <form action={action} key={JSON.stringify(state?.values ?? {})} className="flex flex-col gap-3 rounded-lg bg-white p-4 shadow-sm">
-      <h2 className="text-base font-semibold">Cadastrar pessoa</h2>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Nome
-        <input name="name" required autoComplete="off" defaultValue={state?.values?.name} className={field} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        E-mail
-        <input name="email" type="email" required inputMode="email" autoComplete="off" defaultValue={state?.values?.email} className={field} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Perfil
-        <select name="role" defaultValue={state?.values?.role ?? "team"} className={field}>
+    <Field label={label} hint="Passe à pessoa pessoalmente ou por telefone. Ela troca no primeiro acesso.">
+      <div className="flex gap-2">
+        <input
+          name="tempPassword"
+          required
+          minLength={10}
+          value={temp}
+          onChange={(e) => setTemp(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className={`${inputClass} min-w-0 flex-1 font-mono text-sm`}
+        />
+        <Button type="button" variant="secondary" onClick={() => setTemp(suggestPassword())} icon={<IconSparkles stroke={1.75} />}>
+          Sugerir
+        </Button>
+      </div>
+    </Field>
+  );
+}
+
+export function CreateAccessForm() {
+  const [state, action, pending] = useActionState(createAccessAction, null);
+  return (
+    <form action={action} key={JSON.stringify(state?.values ?? {})} className="flex flex-col gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nome">
+          <input name="name" required autoComplete="off" defaultValue={state?.values?.name} className={inputClass} />
+        </Field>
+        <Field label="E-mail">
+          <input name="email" type="email" required inputMode="email" autoComplete="off" defaultValue={state?.values?.email} className={inputClass} />
+        </Field>
+      </div>
+      <Field label="Perfil">
+        <select name="role" defaultValue={state?.values?.role ?? "team"} className={`${inputClass} sm:max-w-64`}>
           <option value="team">Equipe</option>
           <option value="admin">Administrador</option>
         </select>
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Senha provisória
-        <div className="flex gap-2">
-          <input
-            name="tempPassword"
-            required
-            minLength={10}
-            value={temp}
-            onChange={(e) => setTemp(e.target.value)}
-            autoComplete="off"
-            className={`${field} min-w-0 flex-1 font-mono`}
-          />
-          <button type="button" onClick={() => setTemp(suggestPassword())} className="h-12 shrink-0 rounded-lg border border-slate-300 px-3 text-sm">
-            Sugerir
-          </button>
-        </div>
-        <span className="text-xs font-normal text-slate-500">Passe à pessoa pessoalmente ou por telefone. Ela troca no primeiro acesso.</span>
-      </label>
+      </Field>
+      <TempPasswordInput label="Senha provisória" />
       <Feedback state={state} />
-      <button type="submit" disabled={pending} className="h-12 rounded-lg bg-brand text-base font-semibold text-white disabled:opacity-60">
+      <Button type="submit" disabled={pending} className="sm:self-start">
         {pending ? "Salvando…" : "Cadastrar"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -81,63 +76,51 @@ export function PersonActions({ email, role }: { email: string; role: Role }) {
   const [roleState, roleAction] = useActionState(setRoleAction, null);
   const [resetState, resetAction, resetting] = useActionState(resetPasswordAction, null);
   const [revokeState, revokeAction] = useActionState(revokeAccessAction, null);
-  const [temp, setTemp] = useState("");
   return (
-    <details className="mt-2">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-brand">Gerenciar</summary>
-      <div className="flex flex-col gap-4 pt-2">
-        <form action={roleAction} className="flex items-end gap-2">
+    <details className="group mt-2">
+      <summary className="flex min-h-10 w-fit cursor-pointer items-center gap-1 rounded-control text-sm font-medium text-brand">
+        Gerenciar
+        <IconChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180" stroke={2} />
+      </summary>
+      <div className="mt-2 flex flex-col gap-5 rounded-control border border-line bg-canvas p-4">
+        <form action={roleAction} className="flex flex-col gap-2">
           <input type="hidden" name="email" value={email} />
-          <label className="flex flex-1 flex-col gap-1 text-sm font-medium">
-            Perfil
-            <select name="role" defaultValue={role} className={field}>
-              <option value="team">Equipe</option>
-              <option value="admin">Administrador</option>
-            </select>
-          </label>
-          <button type="submit" className="h-12 rounded-lg border border-slate-300 px-4 text-sm">
-            Salvar
-          </button>
-        </form>
-        <Feedback state={roleState} />
-
-        <form action={resetAction} className="flex flex-col gap-2">
-          <input type="hidden" name="email" value={email} />
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Nova senha provisória
+          <Field label="Perfil">
             <div className="flex gap-2">
-              <input
-                name="tempPassword"
-                required
-                minLength={10}
-                value={temp}
-                onChange={(e) => setTemp(e.target.value)}
-                autoComplete="off"
-                className={`${field} min-w-0 flex-1 font-mono`}
-              />
-              <button type="button" onClick={() => setTemp(suggestPassword())} className="h-12 shrink-0 rounded-lg border border-slate-300 px-3 text-sm">
-                Sugerir
-              </button>
+              <select name="role" defaultValue={role} className={`${inputClass} flex-1`}>
+                <option value="team">Equipe</option>
+                <option value="admin">Administrador</option>
+              </select>
+              <Button type="submit" variant="secondary">
+                Salvar
+              </Button>
             </div>
-          </label>
-          <button type="submit" disabled={resetting} className="h-12 rounded-lg border border-slate-300 text-sm font-medium disabled:opacity-60">
-            Redefinir senha
-          </button>
+          </Field>
+          <Feedback state={roleState} />
         </form>
-        <Feedback state={resetState} />
+
+        <form action={resetAction} className="flex flex-col gap-2 border-t border-line pt-4">
+          <input type="hidden" name="email" value={email} />
+          <TempPasswordInput label="Nova senha provisória" />
+          <Button type="submit" variant="secondary" disabled={resetting} className="sm:self-start">
+            Redefinir senha
+          </Button>
+          <Feedback state={resetState} />
+        </form>
 
         <form
           action={revokeAction}
           onSubmit={(e) => {
             if (!window.confirm(`Remover o acesso de ${email}?`)) e.preventDefault();
           }}
+          className="flex flex-col gap-2 border-t border-line pt-4"
         >
           <input type="hidden" name="email" value={email} />
-          <button type="submit" className="min-h-11 text-sm text-red-700 underline">
+          <Button type="submit" variant="danger" size="sm" className="self-start">
             Remover acesso
-          </button>
+          </Button>
+          <Feedback state={revokeState} />
         </form>
-        <Feedback state={revokeState} />
       </div>
     </details>
   );

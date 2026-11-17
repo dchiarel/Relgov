@@ -33,7 +33,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const ofHouse = (label: string) => `${label === "Senado" ? "do" : "da"} ${label}`;
 
 export function buildAlertEmail(input: AlertEmailInput): Mail {
-  const subject = oneLine(`${PREFIX[input.kind]}: ${input.billLabel} — ${input.body}, ${input.startsAtLocal}`);
+  const subject = oneLine(`${PREFIX[input.kind]}: ${input.billLabel}, ${input.body}, ${input.startsAtLocal}`);
   const contacts = input.lastContacts.slice(0, MAX_CONTACTS);
   const failureLines = input.failures.map((f) => `Atenção: a leitura da pauta ${ofHouse(f.houseLabel)} falhou hoje.`);
 

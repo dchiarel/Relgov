@@ -1,76 +1,91 @@
 import Link from "next/link";
+import { IconChevronRight, IconDownload, IconFileText, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listBills } from "@/lib/data/bills";
 import { billLabel, houseLabel, summaryText } from "@/lib/labels";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
+import { Badge, EmptyState } from "@/components/ui/feedback";
+import { PageHeader, Panel, RowList } from "@/components/ui/layout";
+
+export const metadata = { title: "Projetos" };
 
 export default async function BillsPage({ searchParams }: { searchParams: Promise<{ q?: string; meus?: string }> }) {
   const user = await requireUser();
   const { q = "", meus } = await searchParams;
   const mine = meus === "1";
   const bills = await listBills(getDb(), user, { q, mine });
+  const filtered = !!q || mine;
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Projetos acompanhados</h1>
-        <Link href="/projetos/novo" className="flex h-11 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white">
-          Acompanhar
-        </Link>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Projetos acompanhados"
+        actions={
+          <ButtonLink href="/projetos/novo" icon={<IconPlus stroke={2} />}>
+            Acompanhar
+          </ButtonLink>
+        }
+      />
 
-      <form className="flex flex-col gap-2" action="/projetos">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Buscar por número ou ementa"
-          aria-label="Buscar projeto"
-          className="h-12 rounded-lg border border-slate-300 bg-white px-3 text-base"
-        />
-        <div className="flex items-center justify-between">
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" name="meus" value="1" defaultChecked={mine} className="size-5" />
+      <form action="/projetos" role="search" className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-ink-faint" stroke={1.75} />
+          <input name="q" defaultValue={q} placeholder="Número ou palavra da ementa" aria-label="Buscar projeto" className={`${inputClass} pl-10`} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <label className="flex h-11 cursor-pointer items-center gap-2.5 rounded-control border border-line-strong bg-surface px-3 text-sm text-ink has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand">
+            <input type="checkbox" name="meus" value="1" defaultChecked={mine} className="size-[18px] accent-brand" />
             Só os meus
           </label>
-          <button type="submit" className="h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium">
+          <Button type="submit" variant="secondary">
             Buscar
-          </button>
+          </Button>
         </div>
       </form>
 
-      {bills.length === 0 ? (
-        <p className="rounded-lg bg-white p-4 text-sm text-slate-600">
-          {q || mine ? "Nenhum projeto encontrado com esse filtro." : "Nenhum projeto acompanhado ainda."}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {bills.map((b) => (
-            <li key={b.id}>
-              <Link href={`/projetos/${b.id}`} className="block rounded-lg bg-white p-4 shadow-sm">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-semibold">{billLabel(b)}</span>
-                  <span className="text-xs text-slate-500">{houseLabel(b.house)}</span>
-                </div>
-                <p className="mt-1 line-clamp-2 text-sm text-slate-700">
-                  {summaryText(b)}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">Responsável: {b.ownerName ?? "sem responsável"}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Panel flush description={undefined}>
+        {bills.length === 0 ? (
+          <EmptyState
+            icon={<IconFileText stroke={1.75} />}
+            title={filtered ? "Nenhum projeto encontrado" : "Nenhum projeto acompanhado ainda"}
+            action={!filtered ? <ButtonLink href="/projetos/novo" variant="secondary" icon={<IconPlus stroke={2} />}>Acompanhar projeto</ButtonLink> : undefined}
+          >
+            {filtered ? "Tente outro número, outra palavra ou tire o filtro Só os meus." : "Informe a Casa e o número; ementa e autoria vêm da fonte oficial."}
+          </EmptyState>
+        ) : (
+          <RowList>
+            {bills.map((b) => (
+              <li key={b.id}>
+                <Link href={`/projetos/${b.id}`} className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken/70 sm:px-5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular text-[15px] font-semibold text-ink group-hover:text-brand">{billLabel(b)}</span>
+                      <Badge>{houseLabel(b.house)}</Badge>
+                    </div>
+                    <p className={`mt-1 line-clamp-2 max-w-[68ch] text-sm leading-snug ${b.summary ? "text-ink-soft" : "text-warn"}`}>{summaryText(b)}</p>
+                    <p className="mt-1.5 text-[13px] text-ink-faint">{b.ownerName ? `Responsável: ${b.ownerName}` : "Sem responsável"}</p>
+                  </div>
+                  <IconChevronRight className="size-[18px] shrink-0 text-line-strong group-hover:text-brand" stroke={1.75} />
+                </Link>
+              </li>
+            ))}
+          </RowList>
+        )}
+      </Panel>
 
-      <div className="flex gap-4 text-sm">
-        <Link href="/exportar" className="flex min-h-11 items-center text-brand underline">
+      {/* No computador, estes atalhos estão na barra lateral. */}
+      <div className="flex flex-wrap gap-2 lg:hidden">
+        <ButtonLink href="/exportar" variant="ghost" size="sm" icon={<IconDownload stroke={1.75} />}>
           Exportar dados
-        </Link>
+        </ButtonLink>
         {user.role === "admin" && (
-          <Link href="/admin" className="flex min-h-11 items-center text-brand underline">
+          <ButtonLink href="/admin" variant="ghost" size="sm" icon={<IconSettings stroke={1.75} />}>
             Administração
-          </Link>
+          </ButtonLink>
         )}
       </div>
-    </section>
+    </div>
   );
 }

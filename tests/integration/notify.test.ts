@@ -66,7 +66,7 @@ test("item novo: um e-mail para o responsável, e nenhum na segunda execução",
   const { sent, send } = outbox();
   expect(await run(send)).toEqual({ sent: 1, failed: 0 });
   expect(sent[0].to).toEqual(["bia@x.org"]);
-  expect(sent[0].mail.subject).toBe("Em pauta: PL 1/2026 — Comissão de Finanças e Tributação, 19/11/2026 às 09h00");
+  expect(sent[0].mail.subject).toBe("Em pauta: PL 1/2026, Comissão de Finanças e Tributação, 19/11/2026 às 09h00");
   expect(sent[0].mail.text).toContain(`${APP}/projetos/${billId}`);
   expect(sent[0].mail.text).toContain("Câmara");
 
@@ -81,7 +81,7 @@ test("mudança de data gera 'Pauta alterada'; retirada gera 'Retirado de pauta'"
   await run(send);
   await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry({ startsAt: "2026-11-20T10:30:00-03:00" })] }) }), TODAY);
   await run(send);
-  expect(sent[1].mail.subject).toBe("Pauta alterada: PL 1/2026 — Comissão de Finanças e Tributação, 20/11/2026 às 10h30");
+  expect(sent[1].mail.subject).toBe("Pauta alterada: PL 1/2026, Comissão de Finanças e Tributação, 20/11/2026 às 10h30");
   await collectAgenda(db, sources({}), TODAY);
   await run(send);
   expect(sent[2].mail.subject).toMatch(/^Retirado de pauta: PL 1\/2026/);

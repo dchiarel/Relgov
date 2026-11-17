@@ -26,13 +26,13 @@ const base: AlertEmailInput = {
 const contact = (n: number) => ({ date: `1${n}/11/2026`, who: `Dep. Número ${n}`, excerpt: `Conversa ${n}` });
 
 test("assunto de entrada em pauta", () => {
-  expect(buildAlertEmail(base).subject).toBe("Em pauta: PL 418/2026 — Comissão de Finanças, 19/11/2026 às 09h00");
+  expect(buildAlertEmail(base).subject).toBe("Em pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
 });
 test("assunto de mudança", () => {
-  expect(buildAlertEmail({ ...base, kind: "changed" }).subject).toBe("Pauta alterada: PL 418/2026 — Comissão de Finanças, 19/11/2026 às 09h00");
+  expect(buildAlertEmail({ ...base, kind: "changed" }).subject).toBe("Pauta alterada: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
 });
 test("assunto de retirada", () => {
-  expect(buildAlertEmail({ ...base, kind: "removed" }).subject).toBe("Retirado de pauta: PL 418/2026 — Comissão de Finanças, 19/11/2026 às 09h00");
+  expect(buildAlertEmail({ ...base, kind: "removed" }).subject).toBe("Retirado de pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
 });
 test("traz Casa, ementa, relator e o link do projeto", () => {
   const m = buildAlertEmail({ ...base, rapporteur: "Dep. Relatora" });

@@ -1,20 +1,102 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f6f7f9;
-  --foreground: #16202e;
+/*
+ * Acompanha: tokens visuais.
+ * Marca Fecomércio-RS: azul #1b5595 (ações, navegação, links) e dourado #c69532 (marca e
+ * destaque, nunca como cor de texto sobre branco: contraste 2,7:1). Neutros frios levemente
+ * puxados para o azul da marca. Tema claro único: uso em escritório e corredores iluminados.
+ */
+@theme {
+  /* Neutros */
+  --color-canvas: oklch(0.972 0.004 254);
+  --color-surface: oklch(0.996 0.001 254);
+  --color-sunken: oklch(0.955 0.006 254);
+  --color-line: oklch(0.912 0.008 254);
+  --color-line-strong: oklch(0.82 0.012 254);
+  --color-ink: oklch(0.245 0.025 254);
+  --color-ink-soft: oklch(0.41 0.022 254);
+  --color-ink-faint: oklch(0.505 0.018 254);
+
+  /* Azul da marca (#1b5595) */
+  --color-brand: oklch(0.448 0.12 253.9);
+  --color-brand-strong: oklch(0.388 0.104 253.6);
+  --color-brand-deep: oklch(0.32 0.085 253.5);
+  --color-brand-tint: oklch(0.905 0.04 254);
+  --color-brand-soft: oklch(0.958 0.018 254);
+
+  /* Dourado da marca (#c69532) */
+  --color-gold: oklch(0.699 0.126 81.1);
+  --color-gold-ink: oklch(0.484 0.093 80.1);
+  --color-gold-soft: oklch(0.963 0.03 86);
+
+  /* Estados */
+  --color-ok: oklch(0.47 0.105 152);
+  --color-ok-soft: oklch(0.962 0.03 152);
+  --color-warn: oklch(0.49 0.11 55);
+  --color-warn-soft: oklch(0.966 0.03 70);
+  --color-danger: oklch(0.505 0.17 27);
+  --color-danger-soft: oklch(0.963 0.022 27);
+
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+
+  /* Raio: 8px em controles (botão, campo, selo), 12px em painéis. */
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+
+  --shadow-panel: 0 1px 2px oklch(0.245 0.025 254 / 0.05), 0 1px 1px oklch(0.245 0.025 254 / 0.03);
+  --shadow-raised: 0 8px 24px oklch(0.245 0.025 254 / 0.1), 0 2px 6px oklch(0.245 0.025 254 / 0.06);
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-brand: #0b4f8a;
-  --color-brand-dark: #083b68;
-  --font-sans: var(--font-geist-sans);
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Datas, horas e números de projeto alinham em coluna. */
+  time,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  details > summary {
+    list-style: none;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
