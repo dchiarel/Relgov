@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, integer, pgTable, text, timestamp, unique, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -37,3 +37,38 @@ export const sessions = pgTable('sessions', {
     .references(() => users.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 })
+
+const HOUSE_CHECK = (col: unknown) => sql`${col} in ('alrs','camara','senado')`
+
+export const legislators = pgTable(
+  'legislators',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    house: text('house').notNull(),
+    officialId: text('official_id').notNull(),
+    name: text('name').notNull(),
+    party: text('party').notNull().default(''),
+    state: text('state').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+  },
+  (t) => [unique('legislators_house_official_id').on(t.house, t.officialId), check('legislators_house_check', HOUSE_CHECK(t.house))],
+)
+
+export const bills = pgTable(
+  'bills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    house: text('house').notNull(),
+    type: text('type').notNull(),
+    number: integer('number').notNull(),
+    year: integer('year').notNull(),
+    officialId: text('official_id'),
+    summary: text('summary').notNull().default(''),
+    author: text('author').notNull().default(''),
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    tracked: boolean('tracked').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year), check('bills_house_check', HOUSE_CHECK(t.house))],
+)

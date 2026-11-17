@@ -1,0 +1,59 @@
+{
+ "lista": [
+  {
+   "codigoPro": 2557,
+   "idDeputado": 2144,
+   "nomeDeputado": "Adão Pretto Filho",
+   "emailDeputado": "adao.prettofilho@al.rs.gov.br",
+   "telefoneDeputado": null,
+   "siglaPartido": "PT",
+   "nomePartido": "Partido dos Trabalhadores",
+   "codStatus": 1,
+   "fotoGrandeDeputado": "https://ww2.al.rs.gov.br/filerepository/fotografias/2023/3/24/360297_G.jpg"
+  },
+  {
+   "codigoPro": 13,
+   "idDeputado": 13,
+   "nomeDeputado": "Adolfo Brito",
+   "emailDeputado": "ajbrito@al.rs.gov.br",
+   "telefoneDeputado": "(51) 32102110",
+   "siglaPartido": "PP",
+   "nomePartido": "Progressistas ",
+   "codStatus": 1,
+   "fotoGrandeDeputado": "https://ww2.al.rs.gov.br/filerepository/fotografias/2023/3/24/360299_G.jpg"
+  },
+  {
+   "codigoPro": 2558,
+   "idDeputado": 2145,
+   "nomeDeputado": "Adriana Lara ",
+   "emailDeputado": "adriana.lara@al.rs.gov.br",
+   "telefoneDeputado": "(51) 32101725",
+   "siglaPartido": "PL",
+   "nomePartido": "Partido Liberal",
+   "codStatus": 1,
+   "fotoGrandeDeputado": "https://ww2.al.rs.gov.br/filerepository/fotografias/2023/3/24/360293_G.jpg"
+  },
+  {
+   "codigoPro": 134,
+   "idDeputado": 134,
+   "nomeDeputado": "Aloísio Classmann",
+   "emailDeputado": "aloisio.classmann@al.rs.gov.br",
+   "telefoneDeputado": "(51) 32102610",
+   "siglaPartido": "PSD",
+   "nomePartido": "Partido Social Democrático",
+   "codStatus": 1,
+   "fotoGrandeDeputado": "https://ww2.al.rs.gov.br/filerepository/fotografias/2015/3/10/178994_G.jpg"
+  },
+  {
+   "codigoPro": 2518,
+   "idDeputado": 2139,
+   "nomeDeputado": "Beto Fantinel ",
+   "emailDeputado": "beto.fantinel@al.rs.gov.br",
+   "telefoneDeputado": "(51) 32102304",
+   "siglaPartido": "MDB",
+   "nomePartido": "Movimento Democrático Brasileiro",
+   "codStatus": 1,
+   "fotoGrandeDeputado": "https://ww2.al.rs.gov.br/filerepository/fotografias/2021/1/12/292433_G.jpg"
+  }
+ ]
+}

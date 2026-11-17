@@ -1,0 +1,178 @@
+import { expect, test } from "vitest";
+import { fakeFetch } from "@/tests/helpers/fake-fetch";
+import { sourceFor } from "@/lib/sources";
+import { USER_AGENT } from "@/lib/sources/http";
+
+const NOT_FOUND = "Projeto não encontrado na fonte oficial.";
+
+// ---------- Câmara ----------
+
+test("Câmara: fetchBill traz identificador oficial, ementa e autores proponentes", async () => {
+  const f = fakeFetch([
+    { match: "/autores", fixture: "camara-autores.json" },
+    { match: "/proposicoes?", fixture: "camara-proposicao.json" },
+  ]);
+  const r = await sourceFor("camara", f).fetchBill({ type: "PEC", number: 8, year: 2025 });
+  expect(r).toEqual({
+    ok: true,
+    data: {
+      house: "camara",
+      type: "PEC",
+      number: 8,
+      year: 2025,
+      officialId: "2485341",
+      summary: expect.stringContaining("redução da jornada de trabalho"),
+      author: "Adail Filho, Airton Faleiro",
+    },
+  });
+  expect(f.calls[0].url).toContain("siglaTipo=PEC&numero=8&ano=2025");
+  expect(new Headers(f.calls[0].init?.headers).get("user-agent")).toBe(USER_AGENT);
+});
+
+test("Câmara: projeto inexistente", async () => {
+  const f = fakeFetch([{ match: "/proposicoes?", fixture: "camara-proposicao-vazia.json" }]);
+  expect(await sourceFor("camara", f).fetchBill({ type: "PL", number: 999999, year: 2025 })).toEqual({
+    ok: false,
+    error: NOT_FOUND,
+  });
+});
+
+test("Câmara: HTTP 500 vira erro, sem exceção", async () => {
+  const f = fakeFetch([{ match: "/proposicoes?", body: "oops", status: 500 }]);
+  expect(await sourceFor("camara", f).fetchBill({ type: "PL", number: 1, year: 2025 })).toEqual({
+    ok: false,
+    error: "HTTP 500",
+  });
+});
+
+test("Câmara: falha ao buscar autores não derruba o projeto", async () => {
+  const f = fakeFetch([
+    { match: "/autores", body: "", status: 503 },
+    { match: "/proposicoes?", fixture: "camara-proposicao.json" },
+  ]);
+  const r = await sourceFor("camara", f).fetchBill({ type: "PEC", number: 8, year: 2025 });
+  expect(r.ok && r.data.author).toBe("");
+});
+
+test("Câmara: fetchLegislators segue a paginação e traz todos os estados", async () => {
+  const page2 = JSON.stringify({
+    dados: [{ id: 999, nome: "Zé Teste", siglaPartido: "XX", siglaUf: "RS" }],
+    links: [{ rel: "self", href: "x" }],
+  });
+  const f = fakeFetch([
+    { match: "pagina=2", body: page2 },
+    { match: "/deputados?", fixture: "camara-deputados.json" },
+  ]);
+  const r = await sourceFor("camara", f).fetchLegislators();
+  if (!r.ok) throw new Error(r.error);
+  expect(r.data).toHaveLength(5);
+  expect(r.data[0]).toEqual({ house: "camara", officialId: "204379", name: "Acácio Favacho", party: "MDB", state: "AP" });
+  expect(r.data[4].name).toBe("Zé Teste");
+});
+
+test("Câmara: rede fora do ar vira erro, sem exceção", async () => {
+  const f = (async () => {
+    throw new TypeError("fetch failed");
+  }) as unknown as typeof fetch;
+  const r = await sourceFor("camara", f).fetchLegislators();
+  expect(r).toEqual({ ok: false, error: "fetch failed" });
+});
+
+// ---------- Senado ----------
+
+test("Senado: fetchBill", async () => {
+  const f = fakeFetch([{ match: "/processo?", fixture: "senado-processo.json" }]);
+  const r = await sourceFor("senado", f).fetchBill({ type: "PL", number: 660, year: 2023 });
+  expect(r).toEqual({
+    ok: true,
+    data: {
+      house: "senado",
+      type: "PL",
+      number: 660,
+      year: 2023,
+      officialId: "8372443",
+      summary: expect.stringContaining("Escola sem Partido"),
+      author: "Senador Magno Malta (PL/ES)",
+    },
+  });
+  expect(f.calls[0].url).toContain("sigla=PL&numero=660&ano=2023");
+});
+
+test("Senado: projeto inexistente (lista vazia)", async () => {
+  const f = fakeFetch([{ match: "/processo?", body: "[]" }]);
+  expect(await sourceFor("senado", f).fetchBill({ type: "PL", number: 1, year: 1900 })).toEqual({
+    ok: false,
+    error: NOT_FOUND,
+  });
+});
+
+test("Senado: fetchLegislators", async () => {
+  const f = fakeFetch([{ match: "/senador/lista/atual", fixture: "senado-senadores.json" }]);
+  const r = await sourceFor("senado", f).fetchLegislators();
+  if (!r.ok) throw new Error(r.error);
+  expect(r.data).toHaveLength(3);
+  expect(r.data[0]).toMatchObject({ house: "senado", officialId: "5672", name: "Alan Rick" });
+  expect(r.data[0].party).not.toBe("");
+  expect(r.data[0].state).toHaveLength(2);
+});
+
+test("Senado: resposta que não é JSON vira erro", async () => {
+  const f = fakeFetch([{ match: "/senador/lista/atual", body: "<html>manutenção</html>" }]);
+  const r = await sourceFor("senado", f).fetchLegislators();
+  expect(r).toEqual({ ok: false, error: "Resposta inesperada da fonte oficial." });
+});
+
+// ---------- ALRS ----------
+
+test("ALRS: fetchBill lê o bloco de dados da página de pesquisa", async () => {
+  const f = fakeFetch([{ match: "/legislativo/pesquisa", fixture: "alrs-pesquisa.html" }]);
+  const r = await sourceFor("alrs", f).fetchBill({ type: "PL", number: 150, year: 2023 });
+  expect(r).toEqual({
+    ok: true,
+    data: {
+      house: "alrs",
+      type: "PL",
+      number: 150,
+      year: 2023,
+      officialId: "2b241ec0-597f-11ee-9cfe-0242c0a8a005",
+      summary: expect.stringContaining("Revisão dos Gastos Públicos"),
+      author: "Deputado(a) Rodrigo Lorenzoni",
+    },
+  });
+  expect(f.calls[0].url).toContain("siglaTipoProposicao=PL&nroProposicao=150&anoProposicao=2023");
+});
+
+test("ALRS: página sem o bloco de dados vira erro", async () => {
+  const f = fakeFetch([{ match: "/legislativo/pesquisa", body: "<html><body>nada</body></html>" }]);
+  expect(await sourceFor("alrs", f).fetchBill({ type: "PL", number: 150, year: 2023 })).toEqual({
+    ok: false,
+    error: "Resposta inesperada da fonte oficial.",
+  });
+});
+
+test("ALRS: pesquisa sem resultado", async () => {
+  const body =
+    '<script type="application/json" data-drupal-selector="drupal-settings-json">{"alergs_opine_proposicoes":{"proposicoes":[]}}</script>';
+  const f = fakeFetch([{ match: "/legislativo/pesquisa", body }]);
+  expect(await sourceFor("alrs", f).fetchBill({ type: "PL", number: 1, year: 1900 })).toEqual({
+    ok: false,
+    error: NOT_FOUND,
+  });
+});
+
+test("ALRS: recusa do servidor (403) vira erro e não é repetida", async () => {
+  const f = fakeFetch([{ match: "/legislativo/pesquisa", body: "", status: 403 }]);
+  expect(await sourceFor("alrs", f).fetchBill({ type: "PL", number: 150, year: 2023 })).toEqual({
+    ok: false,
+    error: "HTTP 403",
+  });
+  expect(f.calls).toHaveLength(1);
+});
+
+test("ALRS: fetchLegislators", async () => {
+  const f = fakeFetch([{ match: "/listarDestaqueDeputados", fixture: "alrs-deputados.json" }]);
+  const r = await sourceFor("alrs", f).fetchLegislators();
+  if (!r.ok) throw new Error(r.error);
+  expect(r.data).toHaveLength(5);
+  expect(r.data[0]).toEqual({ house: "alrs", officialId: "2144", name: "Adão Pretto Filho", party: "PT", state: "RS" });
+});
