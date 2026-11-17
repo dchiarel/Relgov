@@ -6,6 +6,7 @@ export function billLabel(b: { type: string; number: number; year: number }): st
 }
 
 export function houseLabel(house: string): string {
+  if (house === "manual") return "Manual";
   return HOUSE_LABEL[house as House] ?? house;
 }
 

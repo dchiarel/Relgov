@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { IconCheckbox, IconFileText, IconMessages, IconPencilPlus, IconPlus, IconPrinter } from "@tabler/icons-react";
+import { IconCheckbox, IconFileText, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter } from "@tabler/icons-react";
+import { isManual, originLabel } from "@/lib/manual";
 import { getNoteState } from "@/lib/data/notes";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
@@ -9,7 +10,8 @@ import { listVotingsForBill } from "@/lib/data/votes";
 import { POSITIONS, POSITION_LABEL, type Position } from "@/lib/votes/position";
 import { VotingList } from "@/components/voting-list";
 import { isUuid } from "@/lib/ids";
-import { billLabel, formatDateTime, houseLabel, summaryText } from "@/lib/labels";
+import Link from "next/link";
+import { billLabel, formatDateTime, summaryText } from "@/lib/labels";
 import { ContactList } from "@/components/contact-list";
 import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
@@ -19,11 +21,11 @@ import { setOwnerAction, setPositionAction, untrackAction } from "../actions";
 
 export const metadata = { title: "Projeto" };
 
-export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string }> }) {
+export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string; manual?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { salvo, votacao } = await searchParams;
+  const { salvo, votacao, manual: novoManual } = await searchParams;
   const db = getDb();
   const bill = await getBill(db, user, id);
   if (!bill) notFound();
@@ -33,17 +35,20 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const note = await getNoteState(db, user, id);
   const position = bill.position as Position;
   const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
+  const manual = isManual(bill);
 
   return (
     <div className="flex flex-col gap-6">
       {salvo === "1" && <Notice tone="ok">Registro salvo.</Notice>}
+      {salvo === "dados" && <Notice tone="ok">Dados do projeto salvos.</Notice>}
+      {novoManual === "1" && <Notice tone="ok">Projeto incluído como {billLabel(bill)}.</Notice>}
       {votacao === "1" && <Notice tone="ok">Votação salva.</Notice>}
 
       <PageHeader
         back={{ href: "/projetos", label: "Projetos" }}
         kicker={
           <>
-            <Badge>{houseLabel(bill.house)}</Badge>
+            <Badge tone={manual ? "gold" : "neutral"}>{originLabel(bill)}</Badge>
             <Badge tone={position === "contra" ? "warn" : position === "none" ? "neutral" : "brand"}>{POSITION_LABEL[position]}</Badge>
             {!bill.tracked && <Badge tone="warn">Não acompanhado</Badge>}
           </>
@@ -55,8 +60,21 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           </ButtonLink>
         }
       >
-        <p className={bill.summary ? "" : "text-warn"}>{summaryText(bill)}</p>
+        <p className={bill.summary ? (manual ? "font-medium text-ink" : "") : "text-warn"}>{summaryText(bill)}</p>
+        {manual && bill.place && (
+          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-ink-soft">
+            <IconMapPin className="size-4 shrink-0 text-ink-faint" stroke={1.75} aria-hidden />
+            {bill.place}
+          </p>
+        )}
+        {manual && bill.description && <p className="mt-2 whitespace-pre-line">{bill.description}</p>}
         {bill.author && <p className="mt-1.5 text-[13px] text-ink-faint">Autoria: {bill.author}</p>}
+        {manual && (
+          <Link href={`/projetos/${bill.id}/editar`} className="mt-1 flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-brand hover:underline">
+            <IconPencil className="size-4" stroke={1.75} aria-hidden />
+            Editar dados do projeto
+          </Link>
+        )}
       </PageHeader>
 
       <ButtonLink href={`/registros/novo?projeto=${bill.id}`} size="lg" icon={<IconPencilPlus stroke={2} />} className="sm:hidden">
@@ -181,7 +199,9 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           votings={votingList}
           empty={
             <EmptyState icon={<IconCheckbox stroke={1.75} />} title="Nenhuma votação registrada">
-              Depois de uma votação, registre como votaram os parlamentares que interessam. Isso alimenta a aderência.
+              {manual
+                ? "Se o projeto for votado numa câmara ou conselho, registre aqui a data, o colegiado e o resultado."
+                : "Depois de uma votação, registre como votaram os parlamentares que interessam. Isso alimenta a aderência."}
             </EmptyState>
           }
         />

@@ -7,6 +7,7 @@ import type { User } from "@/lib/auth/types";
 import { STATUS_LABEL, type ContactStatus } from "@/lib/contacts/validate";
 import { toCsv, type CsvColumn } from "@/lib/export/csv";
 import { billLabel, houseLabel } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 
 const yesNo = (b: boolean) => (b ? "sim" : "não");
 const cols = (keys: string[]): CsvColumn[] => keys.map((k) => ({ key: k, header: k }));
@@ -26,7 +27,7 @@ export const EXPORTS = {
   projetos: {
     filename: "projetos.csv",
     label: "Projetos",
-    columns: cols(["casa", "projeto", "tipo", "numero", "ano", "id_oficial", "ementa", "autoria", "responsavel", "acompanhado"]),
+    columns: cols(["casa", "projeto", "tipo", "numero", "ano", "id_oficial", "ementa", "autoria", "responsavel", "acompanhado", "categoria_manual", "descricao", "local"]),
     rows: async (db) =>
       (
         await db
@@ -45,6 +46,9 @@ export const EXPORTS = {
         autoria: b.author,
         responsavel: owner,
         acompanhado: yesNo(b.tracked),
+        categoria_manual: b.house === "manual" ? originLabel(b) : "",
+        descricao: b.description,
+        local: b.place,
       })),
   },
   parlamentares: {

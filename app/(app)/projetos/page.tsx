@@ -3,7 +3,8 @@ import { IconChevronRight, IconDownload, IconFileText, IconPlus, IconScale, Icon
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listBills } from "@/lib/data/bills";
-import { billLabel, houseLabel, summaryText } from "@/lib/labels";
+import { billLabel, summaryText } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { Badge, EmptyState } from "@/components/ui/feedback";
@@ -32,7 +33,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       <form action="/projetos" role="search" className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-ink-faint" stroke={1.75} />
-          <input name="q" defaultValue={q} placeholder="Número ou palavra da ementa" aria-label="Buscar projeto" className={`${inputClass} pl-10`} />
+          <input name="q" defaultValue={q} placeholder="Número, palavra da ementa ou local" aria-label="Buscar projeto" className={`${inputClass} pl-10`} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <label className="flex h-11 cursor-pointer items-center gap-2.5 rounded-control border border-line-strong bg-surface px-3 text-sm text-ink has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand">
@@ -62,7 +63,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="tabular text-[15px] font-semibold text-ink group-hover:text-brand">{billLabel(b)}</span>
-                      <Badge>{houseLabel(b.house)}</Badge>
+                      <Badge tone={b.house === "manual" ? "gold" : "neutral"}>{originLabel(b)}</Badge>
                     </div>
                     <p className={`mt-1 line-clamp-2 max-w-[68ch] text-sm leading-snug ${b.summary ? "text-ink-soft" : "text-warn"}`}>{summaryText(b)}</p>
                     <p className="mt-1.5 text-[13px] text-ink-faint">{b.ownerName ? `Responsável: ${b.ownerName}` : "Sem responsável"}</p>

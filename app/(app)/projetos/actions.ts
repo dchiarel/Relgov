@@ -8,6 +8,9 @@ import { addTrackedBill, importBills, setBillOwner, setBillPosition, untrackBill
 import type { Position } from "@/lib/votes/position";
 import { parseBillsCsv } from "@/lib/import/bills";
 import { HOUSES, sourceFor, type House } from "@/lib/sources";
+import { createManualBill, updateManualBill } from "@/lib/data/manual";
+import { todayInSaoPaulo } from "@/lib/dates";
+import { isUuid } from "@/lib/ids";
 
 export type FormState = { error?: string } | null;
 
@@ -70,4 +73,34 @@ export async function setPositionAction(formData: FormData) {
   const billId = String(formData.get("billId") ?? "");
   await setBillPosition(getDb(), user, billId, String(formData.get("position") ?? "") as Position);
   revalidatePath(`/projetos/${billId}`);
+}
+
+export type ManualState = { errors?: Record<string, string> } | null;
+
+const manualInput = (f: FormData) => ({
+  kind: String(f.get("kind") ?? ""),
+  sphere: String(f.get("sphere") ?? ""),
+  title: String(f.get("title") ?? ""),
+  description: String(f.get("description") ?? ""),
+  place: String(f.get("place") ?? ""),
+  ownerId: String(f.get("ownerId") ?? "") || null,
+});
+
+export async function createManualAction(_prev: ManualState, formData: FormData): Promise<ManualState> {
+  const user = await requireUser();
+  const r = await createManualBill(getDb(), user, manualInput(formData), todayInSaoPaulo());
+  if (!r.ok) return { errors: r.errors };
+  revalidatePath("/projetos");
+  redirect(`/projetos/${r.billId}?manual=1`);
+}
+
+export async function updateManualAction(_prev: ManualState, formData: FormData): Promise<ManualState> {
+  const user = await requireUser();
+  const billId = String(formData.get("billId") ?? "");
+  if (!isUuid(billId)) return { errors: { _: "Projeto não encontrado." } };
+  const r = await updateManualBill(getDb(), user, billId, manualInput(formData));
+  if (!r.ok) return { errors: r.errors };
+  revalidatePath(`/projetos/${billId}`, "layout");
+  revalidatePath("/projetos");
+  redirect(`/projetos/${billId}?salvo=dados`);
 }

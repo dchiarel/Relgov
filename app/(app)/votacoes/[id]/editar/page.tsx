@@ -6,7 +6,8 @@ import { getBill } from "@/lib/data/bills";
 import { legislatorsOfHouse } from "@/lib/data/pickers";
 import { getVoting } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
-import { billLabel, houseLabel } from "@/lib/labels";
+import { billLabel } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 import { PageHeader, Panel } from "@/components/ui/layout";
 import { VotingForm } from "../../form";
 
@@ -27,7 +28,7 @@ export default async function EditVotingPage({ params }: { params: Promise<{ id:
       <PageHeader title="Editar votação" back={{ href: `/projetos/${bill.id}`, label: billLabel(bill) }} />
       <Panel>
         <VotingForm
-          billLabel={`${billLabel(bill)} · ${houseLabel(bill.house)}`}
+          billLabel={`${billLabel(bill)} · ${originLabel(bill)}`}
           legislators={await legislatorsOfHouse(db, user, bill.house)}
           today={todayInSaoPaulo()}
           initial={{

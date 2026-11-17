@@ -6,7 +6,8 @@ import { requireUser } from "@/lib/auth/guard";
 import { getBill } from "@/lib/data/bills";
 import { getNoteState, searchArguments, type NoteView } from "@/lib/data/notes";
 import { isUuid } from "@/lib/ids";
-import { billLabel, formatDateTime, houseLabel } from "@/lib/labels";
+import { billLabel, formatDateTime } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 import { POSITION_LABEL } from "@/lib/votes/position";
 import { NoteIcon } from "@/components/note-icon";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -86,7 +87,7 @@ export default async function NotePage({
   const back = { href: `/projetos/${id}`, label: billLabel(bill) };
   const kicker = (
     <>
-      <Badge>{houseLabel(bill.house)}</Badge>
+      <Badge>{originLabel(bill)}</Badge>
       {draft ? <Badge tone="gold">Rascunho</Badge> : approved ? <Badge tone="ok">Aprovada</Badge> : null}
     </>
   );

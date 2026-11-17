@@ -4,7 +4,8 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getVersion } from "@/lib/data/notes";
 import { isUuid } from "@/lib/ids";
-import { billLabel, houseLabel } from "@/lib/labels";
+import { billLabel } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 import { POSITION_LABEL, type Position } from "@/lib/votes/position";
 import { BrandMark } from "@/components/brand";
 import { NoteIcon } from "@/components/note-icon";
@@ -81,7 +82,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
             <p className="text-[13px] font-medium text-brand">Nota técnica{isDraft ? " · rascunho" : isOld ? " · versão substituída" : ""}</p>
             <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.01em] text-ink">{note.shortName || billLabel(bill)}</h1>
             <p className="mt-1.5 text-[14px] text-ink-soft">
-              <span className="tabular font-medium text-ink">{billLabel(bill)}</span> · {houseLabel(bill.house)}
+              <span className="tabular font-medium text-ink">{billLabel(bill)}</span> · {originLabel(bill)}
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
@@ -97,7 +98,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
 
         {bill.summary && (
           <section className="keep mt-6">
-            <h2 className="text-[13px] font-semibold text-gold-ink">Ementa</h2>
+            <h2 className="text-[13px] font-semibold text-gold-ink">{bill.house === "manual" ? "Projeto" : "Ementa"}</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{bill.summary}</p>
           </section>
         )}

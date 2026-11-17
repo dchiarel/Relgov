@@ -102,7 +102,7 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
 
 test("projetos: com identificador oficial e responsável; valor com ; vai entre aspas", async () => {
   const csv = await exportCsv(db, ana, "projetos");
-  expect(csv.split("\r\n")[0]).toBe("﻿casa;projeto;tipo;numero;ano;id_oficial;ementa;autoria;responsavel;acompanhado");
+  expect(csv.split("\r\n")[0]).toBe("﻿casa;projeto;tipo;numero;ano;id_oficial;ementa;autoria;responsavel;acompanhado;categoria_manual;descricao;local");
   expect(csv).toContain('ALRS;PL 418/2026;PL;418;2026;of-418;"Ementa; com ponto e vírgula";;ana@x.org;sim');
   expect(csv).toContain("Câmara;PEC 8/2025;PEC;8;2025;2485341;Jornada;;;sim");
 });

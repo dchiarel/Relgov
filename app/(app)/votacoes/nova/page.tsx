@@ -6,7 +6,8 @@ import { getBill } from "@/lib/data/bills";
 import { legislatorsOfHouse } from "@/lib/data/pickers";
 import { getAgendaItemForVoting, listUnrecordedVotes } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
-import { billLabel, formatDateTime, houseLabel } from "@/lib/labels";
+import { billLabel, formatDateTime } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 import { orientationFor, type Position } from "@/lib/votes/position";
 import { Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
@@ -44,7 +45,7 @@ export default async function NewVotingPage({ searchParams }: { searchParams: Pr
       )}
       <Panel>
         <VotingForm
-          billLabel={`${billLabel(bill)} · ${houseLabel(bill.house)}`}
+          billLabel={`${billLabel(bill)} · ${originLabel(bill)}`}
           legislators={await legislatorsOfHouse(db, user, bill.house)}
           today={today}
           agendaOptions={fromUrl ? [] : agendaOptions}
