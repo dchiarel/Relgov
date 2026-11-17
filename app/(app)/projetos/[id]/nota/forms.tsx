@@ -13,7 +13,8 @@ type Ids = { billId: string; versionId: string };
 
 export function HeaderForm({ ids, shortName, summary, position }: { ids: Ids; shortName: string; summary: string; position: Position }) {
   const [state, action, pending] = useActionState(saveHeaderAction, null);
-  // Controlado: o React 19 limpa o formulário depois da ação, e um select não controlado voltaria à opção antiga.
+  // O React 19 limpa o formulário depois da ação; o select volta à opção marcada como padrão. Remontar
+  // o select a cada gravação (chave n) faz o padrão ser a posição escolhida.
   const [pos, setPos] = useState<Position>(position);
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -23,7 +24,7 @@ export function HeaderForm({ ids, shortName, summary, position }: { ids: Ids; sh
         <input name="shortName" defaultValue={shortName} maxLength={80} className={inputClass} />
       </Field>
       <Field label="Posição da Fecomércio">
-        <select name="position" value={pos} onChange={(e) => setPos(e.target.value as Position)} className={`${inputClass} sm:max-w-72`}>
+        <select key={state?.n ?? 0} name="position" defaultValue={pos} onChange={(e) => setPos(e.target.value as Position)} className={`${inputClass} sm:max-w-72`}>
           {POSITIONS.map((p) => (
             <option key={p} value={p}>
               {POSITION_LABEL[p]}

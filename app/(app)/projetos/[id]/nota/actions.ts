@@ -47,7 +47,7 @@ export async function saveHeaderAction(_prev: NoteFormState, formData: FormData)
   });
   if (!r.ok) return { errors: { _: r.error } };
   revalidatePath(notePath(billId));
-  return { saved: true };
+  return { saved: true, n: Date.now() };
 }
 
 export async function addArgumentAction(_prev: NoteFormState, formData: FormData): Promise<NoteFormState> {
