@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth/guard";
-import { addTrackedBill, importBills, setBillOwner, untrackBill } from "@/lib/data/bills";
+import { addTrackedBill, importBills, setBillOwner, setBillPosition, untrackBill } from "@/lib/data/bills";
+import type { Position } from "@/lib/votes/position";
 import { parseBillsCsv } from "@/lib/import/bills";
 import { HOUSES, sourceFor, type House } from "@/lib/sources";
 
@@ -62,4 +63,11 @@ export async function importAction(_prev: ImportState, formData: FormData): Prom
   const done = await importBills(getDb(), user, parsed.rows);
   revalidatePath("/projetos");
   return { done };
+}
+
+export async function setPositionAction(formData: FormData) {
+  const user = await requireUser();
+  const billId = String(formData.get("billId") ?? "");
+  await setBillPosition(getDb(), user, billId, String(formData.get("position") ?? "") as Position);
+  revalidatePath(`/projetos/${billId}`);
 }

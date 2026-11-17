@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { IconMessages, IconPencilPlus } from "@tabler/icons-react";
+import { IconCheckbox, IconMessages, IconPencilPlus } from "@tabler/icons-react";
+import { legislatorAdherence } from "@/lib/data/votes";
+import { AdherenceList, AdherenceMeter } from "@/components/adherence-panel";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listContactsForLegislator } from "@/lib/data/contacts";
@@ -21,6 +23,7 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
   const legislator = await getLegislator(db, user, id);
   if (!legislator) notFound();
   const contacts = await listContactsForLegislator(db, user, id);
+  const record = await legislatorAdherence(db, user, id);
   const party = legislator.party ? (legislator.house === "alrs" || !legislator.state ? legislator.party : `${legislator.party}-${legislator.state}`) : null;
 
   return (
@@ -43,6 +46,25 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
       <ButtonLink href={`/registros/novo?parlamentar=${legislator.id}`} size="lg" icon={<IconPencilPlus stroke={2} />} className="sm:hidden">
         Registrar contato
       </ButtonLink>
+      <Panel
+        title="Aderência"
+        description={
+          record.summary.counted
+            ? `Votou com a Fecomércio em ${record.summary.aligned} de ${record.summary.counted} ${record.summary.counted === 1 ? "votação" : "votações"}`
+            : "Sem votos que entrem na conta"
+        }
+        actions={<AdherenceMeter {...record.summary} />}
+        flush
+      >
+        {record.votes.length ? (
+          <AdherenceList votes={record.votes} />
+        ) : (
+          <EmptyState icon={<IconCheckbox stroke={1.75} />} title="Nenhum voto registrado">
+            Os votos deste parlamentar aparecem aqui quando forem lançados nas votações dos projetos.
+          </EmptyState>
+        )}
+      </Panel>
+
       <Panel title="Histórico de contatos" description={contacts.length ? `${contacts.length} registro${contacts.length > 1 ? "s" : ""}` : undefined} flush>
         <ContactList
           contacts={contacts}

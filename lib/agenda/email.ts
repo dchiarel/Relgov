@@ -88,3 +88,20 @@ export function buildFailureEmail(failures: { houseLabel: string; error: string 
     html: `<p>${escapeHtml(lead)}</p><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`,
   };
 }
+
+export type ReminderItem = { billLabel: string; houseLabel: string; body: string; whenLocal: string; url: string };
+
+/** Lembrete semanal de votações sem registro. */
+export function buildVotesReminderEmail(items: ReminderItem[]): Mail {
+  const n = items.length;
+  const subject = `Votos não registrados: ${n} ${n === 1 ? "projeto" : "projetos"}`;
+  const lead = "Estes projetos estiveram em pauta e ainda não têm a votação registrada. Registre os votos ou marque que não houve votação.";
+  const line = (i: ReminderItem) => `${i.billLabel} (${i.houseLabel}), ${oneLine(i.body)}, ${i.whenLocal}`;
+  return {
+    subject,
+    text: [lead, "", ...items.map((i) => `- ${line(i)}\n  ${i.url}`)].join("\n"),
+    html: `<p>${escapeHtml(lead)}</p><ul>${items
+      .map((i) => `<li><a href="${escapeHtml(i.url)}">${escapeHtml(i.billLabel)}</a> (${escapeHtml(i.houseLabel)}), ${escapeHtml(oneLine(i.body))}, ${escapeHtml(i.whenLocal)}</li>`)
+      .join("")}</ul>`,
+  };
+}

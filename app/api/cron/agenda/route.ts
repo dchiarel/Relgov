@@ -3,7 +3,7 @@ import { isCronAuthorized } from "@/lib/cron-auth";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { collectAgenda } from "@/lib/data/agenda";
 import { refreshPendingBills } from "@/lib/data/bills";
-import { notifyAgenda } from "@/lib/data/notify";
+import { notifyAgenda, remindUnrecordedVotes } from "@/lib/data/notify";
 import { sendMail } from "@/lib/mail";
 import { sourceFor } from "@/lib/sources";
 
@@ -32,7 +32,9 @@ export async function GET(request: Request) {
     appUrl: process.env.APP_URL ?? "http://localhost:3000",
     failures: collected.failures,
   });
+  // Segunda-feira: lembrete das votações sem registro.
+  const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
   const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
 
-  return Response.json({ today, collected, notified, bills });
+  return Response.json({ today, collected, notified, votesReminder, bills });
 }

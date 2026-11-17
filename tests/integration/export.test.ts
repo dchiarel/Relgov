@@ -51,8 +51,8 @@ const parse = (csv: string) =>
     .split("\r\n")
     .map((l) => l.split(";"));
 
-test("há quatro arquivos de exportação", () => {
-  expect(Object.keys(EXPORTS).sort()).toEqual(["parlamentares", "pauta", "projetos", "registros"]);
+test("há seis arquivos de exportação", () => {
+  expect(Object.keys(EXPORTS).sort()).toEqual(["parlamentares", "pauta", "projetos", "registros", "votacoes", "votos"]);
 });
 
 test("registros: uma linha por registro × interlocutor × projeto, com os identificadores oficiais", async () => {

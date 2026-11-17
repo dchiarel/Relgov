@@ -1,4 +1,4 @@
-import { asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, or } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { bills, contactBills, contactParties, contacts, legislators } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
@@ -49,4 +49,14 @@ export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: strin
 export async function getLegislator(db: Db, _user: User, id: string) {
   const [row] = await db.select().from(legislators).where(eq(legislators.id, id));
   return row ?? null;
+}
+
+/** Parlamentares em exercício de uma Casa, para escolher quem votou. */
+export async function legislatorsOfHouse(db: Db, _user: User, house: string): Promise<PickerItem[]> {
+  const rows = await db
+    .select()
+    .from(legislators)
+    .where(and(eq(legislators.house, house), eq(legislators.active, true)))
+    .orderBy(asc(legislators.name));
+  return rows.map((l) => ({ id: l.id, label: l.name, sub: l.house === "alrs" ? l.party : [l.party, l.state].filter(Boolean).join("-") }));
 }

@@ -8,6 +8,7 @@ import {
   IconFileText,
   IconHome,
   IconPencilPlus,
+  IconScale,
   IconSettings,
   type Icon,
 } from "@tabler/icons-react";
@@ -21,7 +22,10 @@ const MAIN: Item[] = [
   { href: "/projetos", label: "Projetos", icon: IconFileText },
 ];
 
-const EXTRA: Item[] = [{ href: "/exportar", label: "Exportar dados", icon: IconDownload }];
+const EXTRA: Item[] = [
+  { href: "/aderencia", label: "Aderência", icon: IconScale },
+  { href: "/exportar", label: "Exportar dados", icon: IconDownload },
+];
 const ADMIN: Item = { href: "/admin", label: "Administração", icon: IconSettings };
 
 function isActive(pathname: string, href: string) {

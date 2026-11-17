@@ -1,7 +1,8 @@
 import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { agendaItems, allowedEmails, bills, users } from "@/db/schema";
-import { buildAlertEmail, buildFailureEmail, type AlertKind } from "@/lib/agenda/email";
+import { buildAlertEmail, buildFailureEmail, buildVotesReminderEmail, type AlertKind, type ReminderItem } from "@/lib/agenda/email";
+import { listUnrecordedVotesWithOwners } from "@/lib/data/votes";
 import { recipientsFor } from "@/lib/agenda/recipients";
 import { listContactsForBill } from "@/lib/data/contacts";
 import { billLabel, formatDate, formatDateTime, houseLabel } from "@/lib/labels";
@@ -114,6 +115,49 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
         console.error("Falha ao avisar os administradores:", err);
         failed++;
       }
+    }
+  }
+  return { sent, failed };
+}
+
+/**
+ * Lembrete semanal (segunda-feira) das votações sem registro. Chamada só pelo cron.
+ * Um e-mail por destinatário: o responsável recebe os seus; projetos sem responsável vão para a equipe toda.
+ */
+export async function remindUnrecordedVotes(
+  db: Db,
+  deps: { sendMail: (to: string[], mail: Mail) => Promise<void>; today: string; appUrl: string },
+): Promise<{ sent: number; failed: number }> {
+  if (new Date(`${deps.today}T12:00:00-03:00`).getUTCDay() !== 1) return { sent: 0, failed: 0 };
+  const items = await listUnrecordedVotesWithOwners(db, deps.today);
+  if (items.length === 0) return { sent: 0, failed: 0 };
+  const team = (await db.select({ email: allowedEmails.email }).from(allowedEmails).orderBy(allowedEmails.email)).map((t) => t.email);
+
+  const groups = new Map<string, { to: string[]; items: ReminderItem[] }>();
+  for (const i of items) {
+    const to = recipientsFor({ ownerEmail: i.ownerEmail }, team);
+    if (to.length === 0) continue;
+    const key = to.join(",");
+    const g = groups.get(key) ?? { to, items: [] };
+    g.items.push({
+      billLabel: billLabel({ type: i.billType, number: i.billNumber, year: i.billYear }),
+      houseLabel: houseLabel(i.house),
+      body: i.body,
+      whenLocal: formatDateTime(i.startsAt),
+      url: `${deps.appUrl}/votacoes/nova?projeto=${i.billId}&pauta=${i.id}`,
+    });
+    groups.set(key, g);
+  }
+
+  let sent = 0;
+  let failed = 0;
+  for (const g of groups.values()) {
+    try {
+      await deps.sendMail(g.to, buildVotesReminderEmail(g.items));
+      sent++;
+    } catch (err) {
+      console.error("Falha ao enviar o lembrete de votos:", err);
+      failed++;
     }
   }
   return { sent, failed };

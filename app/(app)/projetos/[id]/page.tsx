@@ -1,40 +1,48 @@
 import { notFound } from "next/navigation";
-import { IconMessages, IconPencilPlus } from "@tabler/icons-react";
+import { IconCheckbox, IconMessages, IconPencilPlus, IconPlus } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getBill, listTeam } from "@/lib/data/bills";
 import { listContactsForBill } from "@/lib/data/contacts";
+import { listVotingsForBill } from "@/lib/data/votes";
+import { POSITIONS, POSITION_LABEL, type Position } from "@/lib/votes/position";
+import { VotingList } from "@/components/voting-list";
 import { isUuid } from "@/lib/ids";
-import { billLabel, houseLabel, summaryText } from "@/lib/labels";
+import { billLabel, formatDateTime, houseLabel, summaryText } from "@/lib/labels";
 import { ContactList } from "@/components/contact-list";
 import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { Badge, EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
-import { setOwnerAction, untrackAction } from "../actions";
+import { setOwnerAction, setPositionAction, untrackAction } from "../actions";
 
 export const metadata = { title: "Projeto" };
 
-export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string }> }) {
+export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { salvo } = await searchParams;
+  const { salvo, votacao } = await searchParams;
   const db = getDb();
   const bill = await getBill(db, user, id);
   if (!bill) notFound();
   const team = await listTeam(db, user);
   const contacts = await listContactsForBill(db, user, id);
+  const votingList = await listVotingsForBill(db, user, id);
+  const position = bill.position as Position;
+  const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
 
   return (
     <div className="flex flex-col gap-6">
       {salvo === "1" && <Notice tone="ok">Registro salvo.</Notice>}
+      {votacao === "1" && <Notice tone="ok">Votação salva.</Notice>}
 
       <PageHeader
         back={{ href: "/projetos", label: "Projetos" }}
         kicker={
           <>
             <Badge>{houseLabel(bill.house)}</Badge>
+            <Badge tone={position === "contra" ? "warn" : position === "none" ? "neutral" : "brand"}>{POSITION_LABEL[position]}</Badge>
             {!bill.tracked && <Badge tone="warn">Não acompanhado</Badge>}
           </>
         }
@@ -53,21 +61,48 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         Registrar contato
       </ButtonLink>
 
-      <Panel title="Responsável" description="Recebe os alertas de pauta deste projeto. Sem responsável, a equipe toda recebe.">
-        <form action={setOwnerAction} className="flex gap-2">
-          <input type="hidden" name="billId" value={bill.id} />
-          <select name="ownerId" defaultValue={bill.ownerId ?? ""} aria-label="Responsável" className={`${inputClass} flex-1`}>
-            <option value="">Sem responsável</option>
-            {team.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="h-11 shrink-0 rounded-control border border-line-strong bg-surface px-4 text-[15px] font-medium text-ink hover:bg-sunken">
-            Salvar
-          </button>
-        </form>
+      <Panel title="Posição e responsável">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <form action={setPositionAction} className="flex flex-col gap-1.5">
+            <input type="hidden" name="billId" value={bill.id} />
+            <label htmlFor="posicao" className="text-sm font-medium text-ink">Posição da Fecomércio</label>
+            <div className="flex gap-2">
+              <select id="posicao" name="position" defaultValue={position} className={`${inputClass} flex-1`}>
+                {POSITIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {POSITION_LABEL[p]}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="h-11 shrink-0 rounded-control border border-line-strong bg-surface px-4 text-[15px] font-medium text-ink hover:bg-sunken">
+                Salvar
+              </button>
+            </div>
+            <p className="text-[13px] text-ink-faint">
+              {bill.positionUpdatedAt
+                ? `Definida por ${positionBy ?? "alguém da equipe"} em ${formatDateTime(bill.positionUpdatedAt)}.`
+                : "Orienta a aderência nas votações."}
+            </p>
+          </form>
+          <form action={setOwnerAction} className="flex flex-col gap-1.5">
+            <input type="hidden" name="billId" value={bill.id} />
+            <label htmlFor="responsavel" className="text-sm font-medium text-ink">Responsável</label>
+            <div className="flex gap-2">
+              <select id="responsavel" name="ownerId" defaultValue={bill.ownerId ?? ""} className={`${inputClass} flex-1`}>
+                <option value="">Sem responsável</option>
+                {team.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="h-11 shrink-0 rounded-control border border-line-strong bg-surface px-4 text-[15px] font-medium text-ink hover:bg-sunken">
+                Salvar
+              </button>
+            </div>
+            <p className="text-[13px] text-ink-faint">Recebe os alertas de pauta. Sem responsável, a equipe toda recebe.</p>
+          </form>
+        </div>
       </Panel>
 
       <Panel id="historico" title="Histórico de contatos" description={contacts.length ? `${contacts.length} registro${contacts.length > 1 ? "s" : ""}` : undefined} flush>
@@ -78,6 +113,27 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           empty={
             <EmptyState icon={<IconMessages stroke={1.75} />} title="Nenhum contato registrado sobre este projeto">
               Cada conversa com parlamentar ou assessor sobre este projeto aparece aqui, da mais recente para a mais antiga.
+            </EmptyState>
+          }
+        />
+      </Panel>
+
+      <Panel
+        id="votacoes"
+        title="Votações"
+        description={votingList.length ? `${votingList.length} ${votingList.length > 1 ? "votações" : "votação"}` : undefined}
+        flush
+        actions={
+          <ButtonLink href={`/votacoes/nova?projeto=${bill.id}`} variant="ghost" size="sm" icon={<IconPlus stroke={2} />}>
+            Registrar votação
+          </ButtonLink>
+        }
+      >
+        <VotingList
+          votings={votingList}
+          empty={
+            <EmptyState icon={<IconCheckbox stroke={1.75} />} title="Nenhuma votação registrada">
+              Depois de uma votação, registre como votaram os parlamentares que interessam. Isso alimenta a aderência.
             </EmptyState>
           }
         />

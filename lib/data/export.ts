@@ -1,6 +1,8 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { agendaItems, bills, contactBills, contactParties, contacts, legislators, users } from "@/db/schema";
+import { agendaItems, bills, contactBills, contactParties, contacts, legislators, users, votes, votings } from "@/db/schema";
+import { adherence } from "@/lib/votes/adherence";
+import { ORIENTATION_LABEL, RESULT_LABEL, VOTE_LABEL, type Orientation, type Result, type Vote } from "@/lib/votes/position";
 import type { User } from "@/lib/auth/types";
 import { STATUS_LABEL, type ContactStatus } from "@/lib/contacts/validate";
 import { toCsv, type CsvColumn } from "@/lib/export/csv";
@@ -132,6 +134,60 @@ export const EXPORTS = {
         origem: i.source === "manual" ? "manual" : "automática",
         situacao: i.status === "removed" ? "retirado" : "agendado",
       })),
+  },
+  votacoes: {
+    filename: "votacoes.csv",
+    label: "Votações",
+    columns: cols(["data", "projeto", "casa", "projeto_id_oficial", "colegiado", "o_que_foi_votado", "orientacao", "resultado", "simbolica", "votacao_id"]),
+    rows: async (db) =>
+      (
+        await db
+          .select({ v: votings, b: bills })
+          .from(votings)
+          .innerJoin(bills, eq(bills.id, votings.billId))
+          .orderBy(desc(votings.votedOn), asc(votings.id))
+      ).map(({ v, b }) => ({
+        data: v.votedOn,
+        projeto: billLabel(b),
+        casa: houseLabel(b.house),
+        projeto_id_oficial: b.officialId,
+        colegiado: v.body,
+        o_que_foi_votado: v.subject,
+        orientacao: ORIENTATION_LABEL[v.orientation as Orientation],
+        resultado: RESULT_LABEL[v.result as Result],
+        simbolica: yesNo(v.symbolic),
+        votacao_id: v.id,
+      })),
+  },
+  votos: {
+    filename: "votos.csv",
+    label: "Votos",
+    columns: cols(["data", "projeto", "casa", "parlamentar", "parlamentar_id_oficial", "partido", "voto", "orientacao", "com_a_fecomercio", "votacao_id"]),
+    rows: async (db) =>
+      (
+        await db
+          .select({ v: votings, b: bills, l: legislators, vote: votes.vote })
+          .from(votes)
+          .innerJoin(votings, eq(votings.id, votes.votingId))
+          .innerJoin(bills, eq(bills.id, votings.billId))
+          .innerJoin(legislators, eq(legislators.id, votes.legislatorId))
+          .orderBy(desc(votings.votedOn), asc(votings.id), asc(legislators.name))
+      ).map(({ v, b, l, vote }) => {
+        const counted = adherence([{ orientation: v.orientation as Orientation, vote: vote as Vote, symbolic: v.symbolic }]);
+        return {
+          data: v.votedOn,
+          projeto: billLabel(b),
+          casa: houseLabel(b.house),
+          parlamentar: l.name,
+          parlamentar_id_oficial: l.officialId,
+          partido: l.party,
+          voto: VOTE_LABEL[vote as Vote],
+          orientacao: ORIENTATION_LABEL[v.orientation as Orientation],
+          // "fora da conta" quando abstenção, ausência ou orientação Liberado.
+          com_a_fecomercio: counted.counted ? yesNo(counted.aligned === 1) : "fora da conta",
+          votacao_id: v.id,
+        };
+      }),
   },
 } satisfies Record<string, Exporter>;
 

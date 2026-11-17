@@ -10,6 +10,8 @@ const DESCRIPTION: Record<string, string> = {
   parlamentares: "Parlamentares das três Casas, com partido e situação.",
   registros: "Uma linha por contato, interlocutor e projeto.",
   pauta: "Itens de pauta coletados e lançados à mão.",
+  votacoes: "Cada votação registrada, com orientação e resultado.",
+  votos: "Um voto por linha, dizendo se acompanhou a orientação da Fecomércio.",
 };
 
 export default async function ExportPage() {

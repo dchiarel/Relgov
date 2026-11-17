@@ -8,6 +8,8 @@ import { listUpcomingAgenda } from "@/lib/data/agenda";
 import { sortPending } from "@/lib/contacts/pending";
 import { billLabel, formatDate } from "@/lib/labels";
 import { AgendaList } from "@/components/agenda-list";
+import { UnrecordedVotes } from "@/components/unrecorded-votes";
+import { listUnrecordedVotes } from "@/lib/data/votes";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { Panel, RowList } from "@/components/ui/layout";
@@ -28,6 +30,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const open = await listOpenContacts(db, user);
   const pending = sortPending(open, today);
   const myAgenda = await listUpcomingAgenda(db, user, today, { ownerId: user.id });
+  const unrecorded = await listUnrecordedVotes(db, user, today, { ownerId: user.id });
   const byId = new Map(open.map((c) => [c.id, c]));
   const firstName = user.name.split(" ")[0];
 
@@ -67,6 +70,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           }
         />
       </Panel>
+
+      {unrecorded.length > 0 && (
+        <Panel title="Votos não registrados" description="Projetos que estiveram em pauta. Registre a votação ou diga que ela não houve." flush>
+          <UnrecordedVotes items={unrecorded} />
+        </Panel>
+      )}
 
       <Panel title="Minhas pendências" description={pending.length ? `${pending.length} em aberto` : undefined} flush>
         {pending.length === 0 ? (
