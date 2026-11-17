@@ -1,0 +1,16 @@
+[Unit]
+Description=Acompanha (Next.js)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=acompanha
+WorkingDirectory=/opt/acompanha
+EnvironmentFile=/etc/acompanha.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npx next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

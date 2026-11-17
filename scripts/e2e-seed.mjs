@@ -1,0 +1,26 @@
+// Prepara um banco novo para o teste de ponta a ponta: migra, cria um usuário com sessão
+// e um parlamentar. Grava o valor do cookie de sessão em .data/e2e-session.txt.
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+
+const dir = "./.data/e2e";
+rmSync(dir, { recursive: true, force: true });
+mkdirSync(dir, { recursive: true });
+const client = new PGlite(dir);
+await migrate(drizzle(client), { migrationsFolder: "./db/migrations" });
+
+const email = "e2e@fecomercio-rs.org.br";
+await client.query("insert into allowed_emails (email, role) values ($1, 'admin')", [email]);
+const { rows } = await client.query("insert into users (email, name, role) values ($1, 'Equipe E2E', 'admin') returning id", [email]);
+const session = randomBytes(32).toString("base64url");
+await client.query("insert into sessions (id_hash, user_id, expires_at) values ($1, $2, now() + interval '1 day')", [
+  createHash("sha256").update(session).digest("hex"),
+  rows[0].id,
+]);
+await client.query("insert into legislators (house, official_id, name, party, state) values ('alrs', '9001', 'Deputada Teste Fulana', 'PX', 'RS')");
+await client.close();
+writeFileSync("./.data/e2e-session.txt", session);
+console.log("Banco de teste pronto.");
