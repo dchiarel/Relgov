@@ -7,6 +7,8 @@ import {
   getContact,
   listContactsForBill,
   listContactsForLegislator,
+  listOpenContacts,
+  setContactStatus,
   saveContact,
   updateContact,
 } from "@/lib/data/contacts";
@@ -162,4 +164,22 @@ test("outra pessoa não edita o registro alheio", async () => {
 test("editar registro inexistente", async () => {
   const up = await updateContact(db, ana, "00000000-0000-4000-8000-000000000000", input(), TODAY);
   expect(up).toEqual({ ok: false, errors: { _: "Registro não encontrado." } });
+});
+
+test("pendências: só os registros abertos do próprio autor", async () => {
+  await saveContact(db, ana, input({ status: "open", nextAction: "Ligar para o relator", dueDate: "2026-11-20" }), TODAY);
+  await saveContact(db, ana, input({ nextAction: "Já feito" }), TODAY);
+  await saveContact(db, bia, input({ status: "open", nextAction: "Da Bia" }), TODAY);
+  const mine = await listOpenContacts(db, ana);
+  expect(mine.map((c) => c.nextAction)).toEqual(["Ligar para o relator"]);
+  expect(mine[0].bills.map((b) => b.number)).toEqual([418]);
+});
+
+test("concluir pendência: só o autor consegue", async () => {
+  const r = await saveContact(db, ana, input({ status: "open", nextAction: "Ligar" }), TODAY);
+  if (!r.ok) throw new Error("falhou");
+  expect(await setContactStatus(db, bia, r.id, "done")).toBe(false);
+  expect((await getContact(db, ana, r.id))!.status).toBe("open");
+  expect(await setContactStatus(db, ana, r.id, "done")).toBe(true);
+  expect(await listOpenContacts(db, ana)).toEqual([]);
 });

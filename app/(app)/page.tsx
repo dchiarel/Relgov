@@ -1,11 +1,75 @@
+import Link from "next/link";
+import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
+import { todayInSaoPaulo } from "@/lib/dates";
+import { listOpenContacts } from "@/lib/data/contacts";
+import { sortPending } from "@/lib/contacts/pending";
+import { billLabel, formatDate } from "@/lib/labels";
+import { completeContactAction } from "./registros/actions";
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   const user = await requireUser();
+  const { erro } = await searchParams;
+  const open = await listOpenContacts(getDb(), user);
+  const pending = sortPending(open, todayInSaoPaulo());
+  const byId = new Map(open.map((c) => [c.id, c]));
+
   return (
-    <section className="flex flex-col gap-2">
-      <h1 className="text-xl font-bold">Olá, {user.name}</h1>
-      <p className="text-sm text-slate-600">Suas pendências e os projetos em pauta vão aparecer aqui.</p>
-    </section>
+    <div className="flex flex-col gap-6">
+      {erro === "acesso" && (
+        <p role="alert" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          Essa área é só para administradores.
+        </p>
+      )}
+
+      <Link
+        href="/registros/novo"
+        className="flex h-14 items-center justify-center rounded-lg bg-brand text-base font-semibold text-white"
+      >
+        Registrar contato
+      </Link>
+
+      <section className="flex flex-col gap-2">
+        <h1 className="text-lg font-bold">Minhas pendências</h1>
+        {pending.length === 0 ? (
+          <p className="rounded-lg bg-white p-4 text-sm text-slate-600">Nenhuma pendência aberta.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {pending.map((p) => {
+              const c = byId.get(p.id)!;
+              return (
+                <li key={p.id} className="flex items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{p.nextAction}</p>
+                    <p className={`text-xs ${p.overdue ? "font-semibold text-red-700" : "text-slate-500"}`}>
+                      {p.dueDate ? `${p.overdue ? "Venceu em" : "Até"} ${formatDate(p.dueDate)}` : "Sem prazo"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {c.bills.map((b, i) => (
+                        <span key={b.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/projetos/${b.id}`} className="underline">
+                            {billLabel(b)}
+                          </Link>
+                        </span>
+                      ))}
+                      {c.parties.length > 0 && ` · ${c.parties.map((x) => x.name).join("; ")}`}
+                    </p>
+                  </div>
+                  <form action={completeContactAction}>
+                    <input type="hidden" name="contactId" value={p.id} />
+                    <button type="submit" className="h-11 rounded-lg border border-slate-300 px-3 text-sm font-medium">
+                      Concluir
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <div id="em-pauta" />
+    </div>
   );
 }

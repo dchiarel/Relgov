@@ -206,3 +206,16 @@ export async function listContactsForLegislator(db: Db, _user: User, legislatorI
     rows.map((r) => r.id),
   );
 }
+
+/** Registros abertos do próprio usuário com próxima ação: a matéria-prima das pendências. */
+export async function listOpenContacts(db: Db, user: User): Promise<ContactView[]> {
+  const rows = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.authorId, user.id), eq(contacts.status, "open"), sql`${contacts.nextAction} is not null`))
+    .limit(200);
+  return loadViews(
+    db,
+    rows.map((r) => r.id),
+  );
+}
