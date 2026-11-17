@@ -30,6 +30,16 @@ await client.query("insert into users (email, name, role, password_hash, must_ch
   nova,
   hashPassword("provisoria-e2e-123"),
 ]);
+// Segunda pessoa, com permissão de aprovar notas técnicas, também com sessão aberta.
+const aprova = "aprova@fecomercio-rs.org.br";
+await client.query("insert into allowed_emails (email, role, can_approve) values ($1, 'team', true)", [aprova]);
+const ap = await client.query("insert into users (email, name, role) values ($1, 'Aprovadora E2E', 'team') returning id", [aprova]);
+const sessionAprova = randomBytes(32).toString("base64url");
+await client.query("insert into sessions (id_hash, user_id, expires_at) values ($1, $2, now() + interval '1 day')", [
+  createHash("sha256").update(sessionAprova).digest("hex"),
+  ap.rows[0].id,
+]);
 await client.close();
 writeFileSync("./.data/e2e-session.txt", session);
+writeFileSync("./.data/e2e-session-aprova.txt", sessionAprova);
 console.log("Banco de teste pronto.");

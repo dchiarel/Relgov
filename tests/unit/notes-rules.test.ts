@@ -37,3 +37,8 @@ test("aprovar exige nome curto, resumo, posição e ao menos um argumento", () =
     ],
   });
 });
+
+test("todo símbolo da galeria tem nome em português", async () => {
+  const { NOTE_ICONS, NOTE_ICON_LABEL } = await import("@/lib/notes/icons");
+  expect(NOTE_ICONS.filter((k) => !NOTE_ICON_LABEL[k])).toEqual([]);
+});

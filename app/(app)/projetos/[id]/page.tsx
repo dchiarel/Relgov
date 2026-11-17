@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { IconCheckbox, IconMessages, IconPencilPlus, IconPlus } from "@tabler/icons-react";
+import { IconCheckbox, IconFileText, IconMessages, IconPencilPlus, IconPlus, IconPrinter } from "@tabler/icons-react";
+import { getNoteState } from "@/lib/data/notes";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getBill, listTeam } from "@/lib/data/bills";
@@ -29,6 +30,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const team = await listTeam(db, user);
   const contacts = await listContactsForBill(db, user, id);
   const votingList = await listVotingsForBill(db, user, id);
+  const note = await getNoteState(db, user, id);
   const position = bill.position as Position;
   const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
 
@@ -102,6 +104,52 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             </div>
             <p className="text-[13px] text-ink-faint">Recebe os alertas de pauta. Sem responsável, a equipe toda recebe.</p>
           </form>
+        </div>
+      </Panel>
+
+      <Panel
+        id="nota"
+        title="Nota técnica"
+        actions={
+          note.approved && (
+            <ButtonLink href={`/imprimir/notas/${note.approved.id}`} target="_blank" variant="ghost" size="sm" icon={<IconPrinter stroke={1.75} />}>
+              Imprimir
+            </ButtonLink>
+          )
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            {note.approved ? (
+              <>
+                <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
+                  {note.approved.shortName}
+                  <Badge tone="ok">Aprovada</Badge>
+                  {note.draft && <Badge tone="gold">Nova versão em rascunho</Badge>}
+                </p>
+                <p className="mt-0.5 text-[13px] text-ink-faint">
+                  Versão {note.approved.version}, {note.approved.arguments.length}{" "}
+                  {note.approved.arguments.length === 1 ? "argumento" : "argumentos"}
+                  {note.approved.approvedAt ? `, aprovada em ${formatDateTime(note.approved.approvedAt)}` : ""}.
+                </p>
+              </>
+            ) : note.draft ? (
+              <>
+                <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
+                  {note.draft.shortName || "Sem nome curto"}
+                  <Badge tone="gold">Rascunho</Badge>
+                </p>
+                <p className="mt-0.5 text-[13px] text-ink-faint">
+                  {note.draft.arguments.length} {note.draft.arguments.length === 1 ? "argumento" : "argumentos"}. Ainda não aprovada.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-ink-soft">Ainda não há nota. Ela reúne posição, resumo e argumentos, e vira o documento para impressão.</p>
+            )}
+          </div>
+          <ButtonLink href={`/projetos/${bill.id}/nota`} variant="secondary" icon={<IconFileText stroke={1.75} />}>
+            {note.approved || note.draft ? "Abrir nota" : "Começar nota"}
+          </ButtonLink>
         </div>
       </Panel>
 
