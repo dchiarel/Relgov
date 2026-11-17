@@ -4,21 +4,35 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getBill, listTeam } from "@/lib/data/bills";
 import { billLabel, houseLabel } from "@/lib/labels";
+import { listContactsForBill } from "@/lib/data/contacts";
+import { isUuid } from "@/lib/ids";
+import { ContactList } from "@/components/contact-list";
 import { setOwnerAction, untrackAction } from "../actions";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export default async function BillPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BillPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ salvo?: string }>;
+}) {
   const user = await requireUser();
   const { id } = await params;
-  if (!UUID.test(id)) notFound();
+  if (!isUuid(id)) notFound();
+  const { salvo } = await searchParams;
   const db = getDb();
   const bill = await getBill(db, user, id);
   if (!bill) notFound();
   const team = await listTeam(db, user);
+  const contacts = await listContactsForBill(db, user, id);
 
   return (
     <section className="flex flex-col gap-4">
+      {salvo === "1" && (
+        <p role="status" className="rounded-lg bg-green-100 p-3 text-sm text-green-900">
+          Registro salvo.
+        </p>
+      )}
       <div>
         <p className="text-xs text-slate-500">{houseLabel(bill.house)}</p>
         <h1 className="text-xl font-bold">{billLabel(bill)}</h1>
@@ -54,7 +68,7 @@ export default async function BillPage({ params }: { params: Promise<{ id: strin
 
       <div id="historico" className="flex flex-col gap-2">
         <h2 className="text-base font-semibold">Histórico de contatos</h2>
-        <p className="rounded-lg bg-white p-4 text-sm text-slate-600">Nenhum contato registrado sobre este projeto.</p>
+        <ContactList contacts={contacts} userId={user.id} empty="Nenhum contato registrado sobre este projeto." />
       </div>
 
       {bill.tracked && (

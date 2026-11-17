@@ -1,4 +1,4 @@
-import { boolean, integer, pgTable, text, timestamp, unique, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -71,4 +71,53 @@ export const bills = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year), check('bills_house_check', HOUSE_CHECK(t.house))],
+)
+
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id),
+    contactDate: date('contact_date', { mode: 'string' }).notNull(),
+    content: text('content').notNull(),
+    status: text('status').notNull().default('done'),
+    result: text('result'),
+    nextAction: text('next_action'),
+    dueDate: date('due_date', { mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+  },
+  (t) => [check('contacts_status_check', sql`${t.status} in ('open','done','cancelled')`)],
+)
+
+export const contactBills = pgTable(
+  'contact_bills',
+  {
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id, { onDelete: 'cascade' }),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+  },
+  (t) => [primaryKey({ columns: [t.contactId, t.billId] })],
+)
+
+export const contactParties = pgTable(
+  'contact_parties',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id, { onDelete: 'cascade' }),
+    legislatorId: uuid('legislator_id').references(() => legislators.id),
+    viaAide: boolean('via_aide').notNull().default(false),
+    aideName: text('aide_name'),
+    otherName: text('other_name'),
+    otherRole: text('other_role'),
+  },
+  (t) => [check('contact_parties_who_check', sql`${t.legislatorId} is not null or ${t.otherName} is not null`)],
 )
