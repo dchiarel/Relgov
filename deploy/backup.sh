@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # Cópia diária do banco, guardada por 14 dias.
+# Os arquivos só podem ser lidos pelo usuário relgov (umask 077), e a senha do banco vai por
+# variável de ambiente (PGPASSWORD), não na linha de comando do pg_dump.
 set -euo pipefail
+umask 077
 set -a
 . /etc/relgov.env
 set +a
+# postgres://usuario:senha@host:porta/banco → senha em PGPASSWORD, endereço sem a senha.
+if [[ "$DATABASE_URL" =~ ^(postgres(ql)?://)([^:@/]+):([^@/]+)@(.+)$ ]]; then
+  export PGPASSWORD="${BASH_REMATCH[4]}"
+  URL="${BASH_REMATCH[1]}${BASH_REMATCH[3]}@${BASH_REMATCH[5]}"
+else
+  URL="$DATABASE_URL"
+fi
 DIR=/var/backups/relgov
 mkdir -p "$DIR"
+chmod 700 "$DIR"
 FILE="$DIR/$(date +%F).sql.gz"
-pg_dump "$DATABASE_URL" | gzip > "$FILE"
+pg_dump "$URL" | gzip > "$FILE"
 if [ "$(gzip -dc "$FILE" | head -c 100 | wc -c)" -lt 100 ]; then
   echo "$(date -Is) ERRO: cópia vazia em $FILE" >&2
   exit 1

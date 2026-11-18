@@ -34,7 +34,9 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/
 apt update && apt install -y caddy
 ```
 
-O PostgreSQL do Ubuntu já escuta só em `localhost`. Crie o banco (troque a senha):
+O PostgreSQL do Ubuntu já escuta só em `localhost`. Crie o banco (troque a senha). Gere a senha
+com `openssl rand -hex 24`: só letras e números, para não precisar de escape na `DATABASE_URL`
+nem no script de cópia (`deploy/backup.sh`).
 
 ```bash
 sudo -u postgres psql -c "create user relgov with password 'UMA-SENHA-FORTE';"

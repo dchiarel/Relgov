@@ -8,9 +8,33 @@ User=relgov
 WorkingDirectory=/opt/relgov
 EnvironmentFile=/etc/relgov.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/npx next start -H 127.0.0.1 -p 3000
+# node direto (sem npx): não precisa de cache em /home nem de rede para iniciar.
+ExecStart=/usr/bin/node /opt/relgov/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
 Restart=always
 RestartSec=5
+
+# Endurecimento: o processo só escreve no cache do Next.js; o resto do sistema é só leitura.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/relgov/.next
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+# Não usar MemoryDenyWriteExecute: o JavaScript do Node precisa gerar código em memória.
 
 [Install]
 WantedBy=multi-user.target
