@@ -49,7 +49,7 @@ export function AgendaList({ items, empty }: { items: AgendaRow[]; empty: ReactN
                         {billLabel({ type: item.billType, number: item.billNumber, year: item.billYear })}
                       </Link>
                       <Badge>{houseLabel(item.house)}</Badge>
-                      {removed && <Badge tone="danger">Retirado de pauta</Badge>}
+                      {removed && <Badge tone="danger">Saiu da pauta</Badge>}
                       {!removed && item.source === "manual" && <Badge tone="gold" icon={<IconHandStop stroke={1.75} />}>Lançado à mão</Badge>}
                     </div>
                     <p className={`mt-1 text-sm text-ink ${removed ? "text-ink-faint line-through" : ""}`}>{item.body}</p>

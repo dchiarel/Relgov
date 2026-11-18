@@ -176,3 +176,44 @@ test("ALRS: fetchLegislators", async () => {
   expect(r.data).toHaveLength(5);
   expect(r.data[0]).toEqual({ house: "alrs", officialId: "2144", name: "Adão Pretto Filho", party: "PT", state: "RS" });
 });
+
+// ---------- A busca pode devolver outro projeto: só vale o que bate com tipo, número e ano ----------
+
+test("Câmara: ignora resultado que não é o projeto pedido", async () => {
+  const body = JSON.stringify({
+    dados: [
+      { id: 1, siglaTipo: "PLP", numero: 8, ano: 2025, ementa: "Outro" },
+      { id: 2, siglaTipo: "PEC", numero: 8, ano: "2025", ementa: "Certo" },
+    ],
+  });
+  const f = fakeFetch([
+    { match: "/autores", body: JSON.stringify({ dados: [] }) },
+    { match: "/proposicoes?", body },
+  ]);
+  const r = await sourceFor("camara", f).fetchBill({ type: "PEC", number: 8, year: 2025 });
+  expect(r.ok && [r.data.officialId, r.data.summary]).toEqual(["2", "Certo"]);
+  const only = fakeFetch([{ match: "/proposicoes?", body: JSON.stringify({ dados: [{ id: 1, siglaTipo: "PLP", numero: 8, ano: 2025 }] }) }]);
+  expect(await sourceFor("camara", only).fetchBill({ type: "PEC", number: 8, year: 2025 })).toEqual({ ok: false, error: NOT_FOUND });
+});
+
+test("Senado: confere a identificação do processo", async () => {
+  const body = JSON.stringify([
+    { id: 1, identificacao: "PLS 660/2023", ementa: "Outro" },
+    { id: 2, identificacao: "PL 660/2023", ementa: "Certo", autoria: "Sen. X" },
+  ]);
+  const r = await sourceFor("senado", fakeFetch([{ match: "/processo?", body }])).fetchBill({ type: "PL", number: 660, year: 2023 });
+  expect(r.ok && [r.data.officialId, r.data.summary]).toEqual(["2", "Certo"]);
+  const only = fakeFetch([{ match: "/processo?", body: JSON.stringify([{ id: 1, identificacao: "PLS 660/2023" }]) }]);
+  expect(await sourceFor("senado", only).fetchBill({ type: "PL", number: 660, year: 2023 })).toEqual({ ok: false, error: NOT_FOUND });
+});
+
+test("ALRS: confere tipo, número e ano da proposição", async () => {
+  const page = (props: object[]) =>
+    `<script type="application/json" data-drupal-selector="drupal-settings-json">${JSON.stringify({ alergs_opine_proposicoes: { proposicoes: props } })}</script>`;
+  const outro = { siglaTipoProposicao: "PLC", nroProposicao: "150", anoProposicao: "2023", proposicaoId: "a", ementa: "Outro" };
+  const certo = { siglaTipoProposicao: "PL", nroProposicao: "150", anoProposicao: "2023", proposicaoId: "b", ementa: "Certo" };
+  const r = await sourceFor("alrs", fakeFetch([{ match: "/legislativo/pesquisa", body: page([outro, certo]) }])).fetchBill({ type: "PL", number: 150, year: 2023 });
+  expect(r.ok && [r.data.officialId, r.data.summary]).toEqual(["b", "Certo"]);
+  const only = fakeFetch([{ match: "/legislativo/pesquisa", body: page([outro]) }]);
+  expect(await sourceFor("alrs", only).fetchBill({ type: "PL", number: 150, year: 2023 })).toEqual({ ok: false, error: NOT_FOUND });
+});

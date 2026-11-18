@@ -32,7 +32,9 @@ test("assunto de mudança", () => {
   expect(buildAlertEmail({ ...base, kind: "changed" }).subject).toBe("Pauta alterada: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
 });
 test("assunto de retirada", () => {
-  expect(buildAlertEmail({ ...base, kind: "removed" }).subject).toBe("Retirado de pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
+  expect(buildAlertEmail({ ...base, kind: "removed" }).subject).toBe("Saiu da pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
+  expect(buildAlertEmail({ ...base, kind: "removed" }).text).toContain("retirado ou adiado");
+  expect(buildAlertEmail({ ...base, kind: "returned" }).subject).toBe("De volta à pauta: PL 418/2026, Comissão de Finanças, 19/11/2026 às 09h00");
 });
 test("traz Casa, ementa, relator e o link do projeto", () => {
   const m = buildAlertEmail({ ...base, rapporteur: "Dep. Relatora" });

@@ -1,12 +1,14 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://dadosabertos.camara.leg.br/api/v2";
-const MAX_PAGES = 20;
+// 100 itens por página: 50 páginas são 5.000 eventos, muito acima de uma quinzena da Câmara.
+const MAX_PAGES = 50;
+const TOO_MANY = "A Câmara devolveu mais páginas de eventos do que o limite de leitura; a pauta da semana não foi lida por inteiro.";
 
 type Page<T> = { dados: T[]; links?: { rel: string; href: string }[] };
-type Proposicao = { id: number; ementa?: string };
+type Proposicao = { id: number; ementa?: string; siglaTipo?: string; numero?: number | string; ano?: number | string };
 type Autor = { nome: string; proponente?: number };
 type Deputado = { id: number; nome: string; siglaPartido?: string; siglaUf?: string };
 type Orgao = { sigla?: string; nome?: string };
@@ -16,7 +18,10 @@ type Prop = { siglaTipo?: string; numero?: number | string; ano?: number | strin
 type ItemPauta = { proposicao_?: Prop; proposicaoRelacionada_?: Prop; relator?: { nome?: string } | null };
 
 export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
-  /** Segue os links `next` até o fim (ou até MAX_PAGES). */
+  /**
+   * Segue os links `next` até o fim. Se passar de MAX_PAGES, é falha: uma lista cortada faria
+   * itens ainda agendados parecerem fora de pauta.
+   */
   async function allPages<T>(firstUrl: string): Promise<SourceResult<T[]>> {
     const out: T[] = [];
     let url: string | undefined = firstUrl;
@@ -27,6 +32,7 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
       out.push(...r.data.dados);
       url = r.data.links?.find((l) => l.rel === "next")?.href;
     }
+    if (url) return { ok: false, error: TOO_MANY };
     return { ok: true, data: out };
   }
 
@@ -38,7 +44,7 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
       );
       if (!found.ok) return found;
       if (!Array.isArray(found.data?.dados)) return { ok: false, error: UNEXPECTED };
-      const p = found.data.dados[0];
+      const p = found.data.dados.find((d) => sameRef(ref, d.siglaTipo, d.numero, d.ano));
       if (!p) return { ok: false, error: NOT_FOUND };
 
       // Os autores vêm de outra chamada; se ela falhar, o projeto entra sem autor.

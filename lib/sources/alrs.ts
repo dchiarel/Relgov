@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson, getText } from "./http";
-import { NOT_FOUND, UNEXPECTED, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://ww4.al.rs.gov.br";
 // Serviço público que as próprias páginas do portal consultam.
@@ -22,7 +22,14 @@ export function extractAlrsData(html: string): Record<string, unknown> | null {
   }
 }
 
-type Proposicao = { proposicaoId?: string; ementa?: string; nomeProponente?: string };
+type Proposicao = {
+  proposicaoId?: string;
+  ementa?: string;
+  nomeProponente?: string;
+  siglaTipoProposicao?: string;
+  nroProposicao?: string;
+  anoProposicao?: string;
+};
 type Deputado = { idDeputado?: number; nomeDeputado?: string; siglaPartido?: string };
 type OrdemDia = {
   dthOrdemDia?: string;
@@ -47,7 +54,7 @@ export function alrsSource(fetchImpl: typeof fetch = fetch): Source {
       if (!page.ok) return page;
       const data = extractAlrsData(page.data);
       if (!data || !Array.isArray(data.proposicoes)) return { ok: false, error: UNEXPECTED };
-      const p = (data.proposicoes as Proposicao[])[0];
+      const p = (data.proposicoes as Proposicao[]).find((d) => sameRef(ref, d.siglaTipoProposicao, d.nroProposicao, d.anoProposicao));
       if (!p) return { ok: false, error: NOT_FOUND };
       return {
         ok: true,

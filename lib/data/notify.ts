@@ -73,7 +73,7 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
       await mark(REMOVED);
       continue;
     }
-    const kind: AlertKind = removed ? "removed" : item.notified === null || item.notified === REMOVED ? "added" : "changed";
+    const kind: AlertKind = removed ? "removed" : item.notified === null ? "added" : item.notified === REMOVED ? "returned" : "changed";
 
     const contacts = await listContactsForBill(db, null, item.billId, 3);
     const mail = buildAlertEmail({

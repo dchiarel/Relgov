@@ -1,6 +1,6 @@
 import type { Mail } from "@/lib/mail";
 
-export type AlertKind = "added" | "changed" | "removed";
+export type AlertKind = "added" | "changed" | "removed" | "returned";
 
 export type AlertEmailInput = {
   kind: AlertKind;
@@ -17,11 +17,14 @@ export type AlertEmailInput = {
   appUrl: string;
 };
 
-const PREFIX: Record<AlertKind, string> = { added: "Em pauta", changed: "Pauta alterada", removed: "Retirado de pauta" };
+// "Saiu da pauta", não "retirado": a fonte não distingue retirada de adiamento para depois da
+// janela de leitura (14 dias). Se o item reaparecer, o aviso é "De volta à pauta".
+const PREFIX: Record<AlertKind, string> = { added: "Em pauta", changed: "Pauta alterada", removed: "Saiu da pauta", returned: "De volta à pauta" };
 const LEAD: Record<AlertKind, string> = {
   added: "Um projeto acompanhado entrou em pauta.",
   changed: "A pauta de um projeto acompanhado mudou.",
-  removed: "Um projeto acompanhado foi retirado de pauta.",
+  removed: "Um projeto acompanhado saiu da pauta abaixo. Pode ter sido retirado ou adiado para uma data ainda não publicada; se voltar, você recebe novo aviso.",
+  returned: "Um projeto acompanhado que tinha saído da pauta voltou.",
 };
 const MAX_CONTACTS = 3;
 

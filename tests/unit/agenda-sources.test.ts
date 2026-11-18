@@ -167,3 +167,11 @@ test("ALRS: página sem o bloco de dados é falha, não pauta vazia", async () =
   const f = fakeFetch([{ match: "/legislativo", body: "<html>manutenção</html>" }]);
   expect(await sourceFor("alrs", f).fetchAgenda(FROM, TO)).toEqual({ ok: false, error: "Resposta inesperada da fonte oficial." });
 });
+
+test("Câmara: lista de eventos que não termina no limite de páginas é falha, não pauta parcial", async () => {
+  // Pauta parcial faria itens ainda agendados parecerem fora de pauta.
+  const endless = JSON.stringify({ dados: [], links: [{ rel: "next", href: "https://dadosabertos.camara.leg.br/api/v2/eventos?pagina=n" }] });
+  const f = fakeFetch([{ match: "/eventos?", body: endless }]);
+  const r = await sourceFor("camara", f).fetchAgenda(FROM, TO);
+  expect(r).toEqual({ ok: false, error: "A Câmara devolveu mais páginas de eventos do que o limite de leitura; a pauta da semana não foi lida por inteiro." });
+});

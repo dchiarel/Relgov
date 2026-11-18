@@ -1,11 +1,11 @@
 import { parseBillRef, type BillRefParts } from "@/lib/billref";
 import { asArray, brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://legis.senado.leg.br/dadosabertos";
 
 type OneOrMany<T> = T | T[] | null | undefined;
-type Processo = { id: number; ementa?: string; autoria?: string };
+type Processo = { id: number; ementa?: string; autoria?: string; identificacao?: string };
 type Senador = {
   IdentificacaoParlamentar?: {
     CodigoParlamentar?: string;
@@ -48,7 +48,10 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
       );
       if (!r.ok) return r;
       if (!Array.isArray(r.data)) return { ok: false, error: UNEXPECTED };
-      const p = r.data[0];
+      const p = r.data.find((d) => {
+        const id = parseBillRef(d.identificacao ?? "");
+        return !!id && sameRef(ref, id.type, id.number, id.year);
+      });
       if (!p) return { ok: false, error: NOT_FOUND };
       return {
         ok: true,

@@ -84,7 +84,7 @@ test("mudança de data gera 'Pauta alterada'; retirada gera 'Retirado de pauta'"
   expect(sent[1].mail.subject).toBe("Pauta alterada: PL 1/2026, Comissão de Finanças e Tributação, 20/11/2026 às 10h30");
   await collectAgenda(db, sources({}), TODAY);
   await run(send);
-  expect(sent[2].mail.subject).toMatch(/^Retirado de pauta: PL 1\/2026/);
+  expect(sent[2].mail.subject).toMatch(/^Saiu da pauta: PL 1\/2026/);
   await run(send);
   expect(send).toHaveBeenCalledTimes(3);
 });
@@ -106,7 +106,7 @@ test("item retirado que volta à pauta avisa de novo como 'Em pauta'", async () 
   await run(send);
   await collectAgenda(db, s, TODAY);
   await run(send);
-  expect(sent.map((m) => m.mail.subject.split(":")[0])).toEqual(["Em pauta", "Retirado de pauta", "Em pauta"]);
+  expect(sent.map((m) => m.mail.subject.split(":")[0])).toEqual(["Em pauta", "Saiu da pauta", "De volta à pauta"]);
 });
 
 test("se o envio falhar, o item fica pendente e é reenviado na próxima execução", async () => {
