@@ -44,8 +44,11 @@ export function Panel({
   children,
   flush,
   id,
+  icon,
 }: {
   title?: ReactNode;
+  /** Ícone ao lado do título, para achar a seção de relance. */
+  icon?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -57,9 +60,16 @@ export function Panel({
     <section id={id} className="scroll-mt-20 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       {(title || actions) && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            {title && <h2 className="text-[15px] font-semibold text-ink">{title}</h2>}
-            {description && <p className="mt-0.5 text-[13px] text-ink-faint">{description}</p>}
+          <div className="flex min-w-0 items-center gap-3">
+            {icon && (
+              <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand [&>svg]:size-5">
+                {icon}
+              </span>
+            )}
+            <div className="min-w-0">
+              {title && <h2 className="text-[17px] leading-tight font-semibold tracking-[-0.005em] text-brand-deep">{title}</h2>}
+              {description && <p className="mt-0.5 text-[13px] text-ink-faint">{description}</p>}
+            </div>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
         </div>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconCalendarEvent, IconCheck, IconChecklist, IconPencilPlus } from "@tabler/icons-react";
+import { IconCalendarEvent, IconCheck, IconCheckbox, IconChecklist, IconPencilPlus } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { todayInSaoPaulo } from "@/lib/dates";
@@ -53,6 +53,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <Panel
         title="Meus projetos em pauta"
+        icon={<IconCalendarEvent stroke={1.75} />}
         description="Próximos 14 dias"
         flush
         actions={
@@ -72,12 +73,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </Panel>
 
       {unrecorded.length > 0 && (
-        <Panel title="Votos não registrados" description="Projetos que estiveram em pauta. Registre a votação ou diga que ela não houve." flush>
+        <Panel title="Votos não registrados" icon={<IconCheckbox stroke={1.75} />} description="Projetos que estiveram em pauta. Registre a votação ou diga que ela não houve." flush>
           <UnrecordedVotes items={unrecorded} />
         </Panel>
       )}
 
-      <Panel title="Minhas pendências" description={pending.length ? `${pending.length} em aberto` : undefined} flush>
+      <Panel title="Minhas pendências" icon={<IconChecklist stroke={1.75} />} description={pending.length ? `${pending.length} em aberto` : undefined} flush>
         {pending.length === 0 ? (
           <EmptyState icon={<IconChecklist stroke={1.75} />} title="Nenhuma pendência aberta">
             Ao registrar um contato, preencha “Próxima ação” em Mais detalhes para acompanhar o que falta fazer.
