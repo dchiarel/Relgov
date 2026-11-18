@@ -6,7 +6,7 @@ import { listBills } from "@/lib/data/bills";
 import { billLabel, formatDate, houseLabel } from "@/lib/labels";
 import { originLabel } from "@/lib/manual";
 
-export type SearchHit = { id: string; label: string; sub?: string; origin?: string; href: string };
+export type SearchHit = { id: string; label: string; sub?: string; origin?: string; href: string; avatar?: boolean };
 export type SearchResult = { bills: SearchHit[]; legislators: SearchHit[]; contacts: SearchHit[] };
 
 const EMPTY: SearchResult = { bills: [], legislators: [], contacts: [] };
@@ -45,6 +45,7 @@ export async function globalSearch(db: Db, user: User, rawQ: string): Promise<Se
       label: l.name,
       sub: [l.party, houseLabel(l.house)].filter(Boolean).join(" · "),
       href: `/parlamentares/${l.id}`,
+      avatar: true,
     })),
     contacts: contactRows.map((c) => {
       const mine = links.filter((x) => x.contactId === c.id).map((x) => x.bill);

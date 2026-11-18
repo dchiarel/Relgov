@@ -1,6 +1,6 @@
 import { parseBillRef, type BillRefParts } from "@/lib/billref";
 import { asArray, brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://legis.senado.leg.br/dadosabertos";
 
@@ -12,8 +12,11 @@ type Senador = {
     NomeParlamentar?: string;
     SiglaPartidoParlamentar?: string;
     UfParlamentar?: string;
+    UrlFotoParlamentar?: string;
+    EmailParlamentar?: string;
   };
 };
+type ComissaoSen = { IdentificacaoComissao?: { SiglaComissao?: string; NomeComissao?: string }; DescricaoParticipacao?: string; DataFim?: string };
 type Senadores = { ListaParlamentarEmExercicio?: { Parlamentares?: { Parlamentar?: OneOrMany<Senador> } } };
 type ItemReuniao = { nome?: string };
 type Parte = { itens?: OneOrMany<ItemReuniao> };
@@ -74,9 +77,31 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
           name: id.NomeParlamentar,
           party: id.SiglaPartidoParlamentar ?? "",
           state: id.UfParlamentar ?? "",
+          photoUrl: https(id.UrlFotoParlamentar),
+          email: id.EmailParlamentar ?? "",
         });
       }
       return { ok: true, data: out };
+    },
+
+    async fetchCommittees(officialId: string): Promise<SourceResult<Committee[]>> {
+      const r = await getJson<{ MembroComissaoParlamentar?: { Parlamentar?: { MembroComissoes?: { Comissao?: OneOrMany<ComissaoSen> } } } }>(
+        fetchImpl,
+        `${BASE}/senador/${encodeURIComponent(officialId)}/comissoes.json`,
+      );
+      if (!r.ok) return r;
+      const list = asArray(r.data?.MembroComissaoParlamentar?.Parlamentar?.MembroComissoes?.Comissao);
+      // Só as atuais (sem data de fim).
+      return {
+        ok: true,
+        data: list
+          .filter((c) => !c.DataFim && c.IdentificacaoComissao?.SiglaComissao)
+          .map((c) => ({
+            acronym: c.IdentificacaoComissao!.SiglaComissao!,
+            name: (c.IdentificacaoComissao!.NomeComissao ?? "").trim(),
+            role: (c.DescricaoParticipacao ?? "").trim(),
+          })),
+      };
     },
 
     async fetchAgenda(fromISO: string, toISO: string): Promise<SourceResult<AgendaEntry[]>> {

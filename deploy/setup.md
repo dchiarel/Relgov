@@ -78,7 +78,7 @@ crontab -u relgov deploy/crontab
 - Rode cada rotina uma vez e confira a tela "Em pauta" e o e-mail:
 
   ```bash
-  sudo -u relgov /opt/relgov/deploy/cron.sh legislators 300
+  sudo -u relgov /opt/relgov/deploy/cron.sh legislators 900
   sudo -u relgov /opt/relgov/deploy/cron.sh agenda 900
   ```
 

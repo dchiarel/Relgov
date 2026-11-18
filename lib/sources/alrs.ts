@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson, getText } from "./http";
-import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://ww4.al.rs.gov.br";
 // Serviço público que as próprias páginas do portal consultam.
@@ -30,7 +30,7 @@ type Proposicao = {
   nroProposicao?: string;
   anoProposicao?: string;
 };
-type Deputado = { idDeputado?: number; nomeDeputado?: string; siglaPartido?: string };
+type Deputado = { idDeputado?: number; nomeDeputado?: string; siglaPartido?: string; fotoGrandeDeputado?: string; emailDeputado?: string | null };
 type OrdemDia = {
   dthOrdemDia?: string;
   dthOrdemDiaSessao?: string;
@@ -75,7 +75,15 @@ export function alrsSource(fetchImpl: typeof fetch = fetch): Source {
       const out: SourceLegislator[] = [];
       for (const d of r.data.lista) {
         if (d.idDeputado == null || !d.nomeDeputado) continue;
-        out.push({ house: "alrs", officialId: String(d.idDeputado), name: d.nomeDeputado, party: d.siglaPartido ?? "", state: "RS" });
+        out.push({
+          house: "alrs",
+          officialId: String(d.idDeputado),
+          name: d.nomeDeputado.trim(),
+          party: d.siglaPartido ?? "",
+          state: "RS",
+          photoUrl: https(d.fotoGrandeDeputado),
+          email: d.emailDeputado ?? "",
+        });
       }
       return { ok: true, data: out };
     },

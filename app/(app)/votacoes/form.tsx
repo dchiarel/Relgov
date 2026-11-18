@@ -9,6 +9,7 @@ import { Field, inputClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/feedback";
 import { ORIENTATIONS, ORIENTATION_LABEL, RESULTS, RESULT_LABEL, VOTES, VOTE_LABEL, type Orientation, type Result, type Vote } from "@/lib/votes/position";
 import { saveVotingAction } from "./actions";
+import { LegislatorAvatar } from "@/components/legislator-avatar";
 
 export type VotingFormInitial = {
   votingId?: string;
@@ -179,7 +180,8 @@ export function VotingForm({
                 {list.map((v, i) => (
                   <li key={v.legislatorId} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
                     <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                      <span className="min-w-0">
+                      <LegislatorAvatar id={v.legislatorId} name={byId.get(v.legislatorId)?.label ?? "Parlamentar"} size={36} />
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-ink">{byId.get(v.legislatorId)?.label ?? "Parlamentar"}</span>
                         <span className="block text-[13px] text-ink-faint">{byId.get(v.legislatorId)?.sub}</span>
                       </span>

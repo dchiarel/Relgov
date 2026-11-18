@@ -71,6 +71,13 @@
       "when": 1794941585179,
       "tag": "0009_projetos_manuais",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794977580311,
+      "tag": "0010_fotos_parlamentares",
+      "breakpoints": true
     }
   ]
 }

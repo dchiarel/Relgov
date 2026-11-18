@@ -3,8 +3,10 @@
 import { useId, useMemo, useState } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { inputClass } from "@/components/ui/field";
+import { LegislatorAvatar } from "@/components/legislator-avatar";
 
-export type PickerItem = { id: string; label: string; sub?: string };
+/** `avatar`: parlamentar, mostra a foto oficial ao lado do nome. */
+export type PickerItem = { id: string; label: string; sub?: string; avatar?: boolean };
 
 export const fold = (s: string) =>
   s
@@ -89,10 +91,13 @@ export function SearchPicker({
                   setQuery("");
                   setOpen(false);
                 }}
-                className="flex min-h-12 w-full flex-col items-start justify-center px-3 py-2 text-left transition-colors hover:bg-brand-soft active:bg-brand-tint"
+                className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-brand-soft active:bg-brand-tint"
               >
-                <span className="text-sm font-medium text-ink">{it.label}</span>
-                {it.sub && <span className="line-clamp-1 text-[13px] text-ink-faint">{it.sub}</span>}
+                {it.avatar && <LegislatorAvatar id={it.id} name={it.label} size={36} />}
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-sm font-medium text-ink">{it.label}</span>
+                  {it.sub && <span className="line-clamp-1 text-[13px] text-ink-faint">{it.sub}</span>}
+                </span>
               </button>
             </li>
           ))}

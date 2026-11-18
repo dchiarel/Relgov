@@ -11,6 +11,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import type { SearchHit, SearchResult } from "@/lib/data/search";
+import { LegislatorAvatar } from "@/components/legislator-avatar";
 
 const GROUPS: {
   key: keyof SearchResult;
@@ -222,9 +223,13 @@ export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {
                           onClick={() => go(hit)}
                           className="flex w-full items-start gap-3 px-4 py-2.5 text-left aria-selected:bg-brand-soft"
                         >
-                          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-control bg-sunken text-ink-soft">
-                            <Icon className="size-[18px]" stroke={1.75} />
-                          </span>
+                          {hit.avatar ? (
+                            <LegislatorAvatar id={hit.id} name={hit.label} size={32} className="mt-0.5" />
+                          ) : (
+                            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-control bg-sunken text-ink-soft">
+                              <Icon className="size-[18px]" stroke={1.75} />
+                            </span>
+                          )}
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-x-2 text-[15px] font-semibold text-ink">
                               <span className="tabular">{hit.label}</span>

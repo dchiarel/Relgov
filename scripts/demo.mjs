@@ -15,5 +15,7 @@ if (process.argv[2] === "seed") {
   run("node", ["scripts/migrate.mjs"]);
   run("npx", ["tsx", "--tsconfig", "tsconfig.json", "scripts/demo-seed.mts"]);
 } else {
-  run("npx", ["next", "dev", "-p", "3001"]);
+  // Node direto, sem shell: ao fechar o servidor não sobra processo órfão segurando a porta.
+  const r = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", "3001"], { stdio: "inherit", env });
+  process.exit(r.status ?? 0);
 }

@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://dadosabertos.camara.leg.br/api/v2";
 // 100 itens por página: 50 páginas são 5.000 eventos, muito acima de uma quinzena da Câmara.
@@ -10,7 +10,8 @@ const TOO_MANY = "A Câmara devolveu mais páginas do que o limite de leitura; a
 type Page<T> = { dados: T[]; links?: { rel: string; href: string }[] };
 type Proposicao = { id: number; ementa?: string; siglaTipo?: string; numero?: number | string; ano?: number | string };
 type Autor = { nome: string; proponente?: number };
-type Deputado = { id: number; nome: string; siglaPartido?: string; siglaUf?: string };
+type Deputado = { id: number; nome: string; siglaPartido?: string; siglaUf?: string; urlFoto?: string; email?: string | null };
+type Orgao2 = { siglaOrgao?: string; nomeOrgao?: string; titulo?: string; dataFim?: string | null };
 type Orgao = { sigla?: string; nome?: string };
 type Evento = { id: number; dataHoraInicio: string; situacao?: string; descricaoTipo?: string; orgaos?: Orgao[] };
 // A API devolve número e ano ora como número, ora como texto.
@@ -73,7 +74,21 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
           name: d.nome,
           party: d.siglaPartido ?? "",
           state: d.siglaUf ?? "",
+          photoUrl: https(d.urlFoto),
+          email: d.email ?? "",
         })),
+      };
+    },
+
+    async fetchCommittees(officialId: string): Promise<SourceResult<Committee[]>> {
+      const r = await allPages<Orgao2>(`${BASE}/deputados/${encodeURIComponent(officialId)}/orgaos?itens=100&ordem=DESC&ordenarPor=dataInicio`);
+      if (!r.ok) return r;
+      // Só as atuais e só colegiados de fato: o Plenário não é comissão.
+      return {
+        ok: true,
+        data: r.data
+          .filter((o) => !o.dataFim && o.siglaOrgao && o.siglaOrgao !== "PLEN")
+          .map((o) => ({ acronym: o.siglaOrgao!, name: (o.nomeOrgao ?? "").trim(), role: (o.titulo ?? "").trim() })),
       };
     },
 

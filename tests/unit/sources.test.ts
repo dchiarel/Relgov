@@ -66,7 +66,7 @@ test("Câmara: fetchLegislators segue a paginação e traz todos os estados", as
   const r = await sourceFor("camara", f).fetchLegislators();
   if (!r.ok) throw new Error(r.error);
   expect(r.data).toHaveLength(5);
-  expect(r.data[0]).toEqual({ house: "camara", officialId: "204379", name: "Acácio Favacho", party: "MDB", state: "AP" });
+  expect(r.data[0]).toMatchObject({ house: "camara", officialId: "204379", name: "Acácio Favacho", party: "MDB", state: "AP" });
   expect(r.data[4].name).toBe("Zé Teste");
 });
 
@@ -174,7 +174,7 @@ test("ALRS: fetchLegislators", async () => {
   const r = await sourceFor("alrs", f).fetchLegislators();
   if (!r.ok) throw new Error(r.error);
   expect(r.data).toHaveLength(5);
-  expect(r.data[0]).toEqual({ house: "alrs", officialId: "2144", name: "Adão Pretto Filho", party: "PT", state: "RS" });
+  expect(r.data[0]).toMatchObject({ house: "alrs", officialId: "2144", name: "Adão Pretto Filho", party: "PT", state: "RS" });
 });
 
 // ---------- A busca pode devolver outro projeto: só vale o que bate com tipo, número e ano ----------
@@ -216,4 +216,57 @@ test("ALRS: confere tipo, número e ano da proposição", async () => {
   expect(r.ok && [r.data.officialId, r.data.summary]).toEqual(["b", "Certo"]);
   const only = fakeFetch([{ match: "/legislativo/pesquisa", body: page([outro]) }]);
   expect(await sourceFor("alrs", only).fetchBill({ type: "PL", number: 150, year: 2023 })).toEqual({ ok: false, error: NOT_FOUND });
+});
+
+// ---------- Foto, e-mail e comissões ----------
+
+test("as três Casas trazem foto oficial e e-mail do gabinete", async () => {
+  const cam = fakeFetch([{ match: "/deputados?", body: JSON.stringify({ dados: [{ id: 1, nome: "Dep. A", siglaPartido: "P", siglaUf: "RS", urlFoto: "https://camara/1.jpg", email: "dep.a@camara.leg.br" }], links: [] }) }]);
+  const c = await sourceFor("camara", cam).fetchLegislators();
+  expect(c.ok && c.data[0]).toMatchObject({ photoUrl: "https://camara/1.jpg", email: "dep.a@camara.leg.br" });
+
+  const senBody = { ListaParlamentarEmExercicio: { Parlamentares: { Parlamentar: [{ IdentificacaoParlamentar: { CodigoParlamentar: "5", NomeParlamentar: "Sen. B", SiglaPartidoParlamentar: "Q", UfParlamentar: "RS", UrlFotoParlamentar: "http://senado/5.jpg", EmailParlamentar: "sen.b@senado.leg.br" } }] } } };
+  const s = await sourceFor("senado", fakeFetch([{ match: "/senador/lista/atual", body: JSON.stringify(senBody) }])).fetchLegislators();
+  expect(s.ok && s.data[0]).toMatchObject({ photoUrl: "https://senado/5.jpg", email: "sen.b@senado.leg.br" });
+
+  const alBody = { lista: [{ idDeputado: 7, nomeDeputado: "Dep. C ", siglaPartido: "R", fotoGrandeDeputado: "https://al/7_G.jpg", emailDeputado: "c@al.rs.gov.br" }] };
+  const a = await sourceFor("alrs", fakeFetch([{ match: "/listarDestaqueDeputados", body: JSON.stringify(alBody) }])).fetchLegislators();
+  expect(a.ok && a.data[0]).toMatchObject({ name: "Dep. C", photoUrl: "https://al/7_G.jpg", email: "c@al.rs.gov.br" });
+});
+
+test("comissões: Câmara e Senado só as atuais; ALRS não informa", async () => {
+  const cam = fakeFetch([
+    {
+      match: "/deputados/1/orgaos",
+      body: JSON.stringify({
+        dados: [
+          { siglaOrgao: "CCJC", nomeOrgao: "Comissão de Constituição e Justiça e de Cidadania", titulo: "Titular", dataFim: null },
+          { siglaOrgao: "CFT", nomeOrgao: "Comissão de Finanças e Tributação", titulo: "Suplente", dataFim: "2025-01-31T00:00" },
+          { siglaOrgao: "PLEN", nomeOrgao: "Plenário", titulo: "Titular", dataFim: null },
+        ],
+        links: [],
+      }),
+    },
+  ]);
+  expect(await sourceFor("camara", cam).fetchCommittees!("1")).toEqual({
+    ok: true,
+    data: [{ acronym: "CCJC", name: "Comissão de Constituição e Justiça e de Cidadania", role: "Titular" }],
+  });
+  const senBody = {
+    MembroComissaoParlamentar: {
+      Parlamentar: {
+        MembroComissoes: {
+          Comissao: [
+            { IdentificacaoComissao: { SiglaComissao: "CAE", NomeComissao: "Comissão de Assuntos Econômicos" }, DescricaoParticipacao: "Titular" },
+            { IdentificacaoComissao: { SiglaComissao: "CAS", NomeComissao: "Comissão de Assuntos Sociais" }, DescricaoParticipacao: "Suplente", DataFim: "2024-02-01" },
+          ],
+        },
+      },
+    },
+  };
+  expect(await sourceFor("senado", fakeFetch([{ match: "/senador/5/comissoes", body: JSON.stringify(senBody) }])).fetchCommittees!("5")).toEqual({
+    ok: true,
+    data: [{ acronym: "CAE", name: "Comissão de Assuntos Econômicos", role: "Titular" }],
+  });
+  expect(sourceFor("alrs", fakeFetch([])).fetchCommittees).toBeUndefined();
 });

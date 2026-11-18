@@ -5,7 +5,7 @@ import type { User } from "@/lib/auth/types";
 import { billLabel, houseLabel } from "@/lib/labels";
 import { originLabel } from "@/lib/manual";
 
-export type PickerItem = { id: string; label: string; sub?: string };
+export type PickerItem = { id: string; label: string; sub?: string; avatar?: boolean };
 
 /** Dados das buscas da tela de registro: tudo vai para o celular de uma vez, e a busca é instantânea. */
 export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: string[] = []) {
@@ -40,6 +40,7 @@ export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: strin
         id: l.id,
         label: l.name,
         sub: [l.party && (l.house === "alrs" ? l.party : `${l.party}-${l.state}`), houseLabel(l.house)].filter(Boolean).join(" · "),
+        avatar: true,
       }),
     ),
     suggestedBillIds: [...new Set([...recentBills.map((r) => r.id), ...owned])],
@@ -59,5 +60,5 @@ export async function legislatorsOfHouse(db: Db, _user: User, house: string): Pr
     .from(legislators)
     .where(and(eq(legislators.house, house), eq(legislators.active, true)))
     .orderBy(asc(legislators.name));
-  return rows.map((l) => ({ id: l.id, label: l.name, sub: l.house === "alrs" ? l.party : [l.party, l.state].filter(Boolean).join("-") }));
+  return rows.map((l) => ({ id: l.id, label: l.name, sub: l.house === "alrs" ? l.party : [l.party, l.state].filter(Boolean).join("-"), avatar: true }));
 }

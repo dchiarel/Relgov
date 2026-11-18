@@ -1,4 +1,4 @@
-import { boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, customType, date, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -52,6 +52,12 @@ export const legislators = pgTable(
     party: text('party').notNull().default(''),
     state: text('state').notNull().default(''),
     active: boolean('active').notNull().default(true),
+    // Foto oficial (endereço na fonte; a imagem fica em legislator_photos) e e-mail do gabinete.
+    photoUrl: text('photo_url'),
+    email: text('email').notNull().default(''),
+    // Comissões atuais, lidas da fonte e guardadas por alguns dias (Câmara e Senado).
+    committees: jsonb('committees').$type<{ acronym: string; name: string; role: string }[]>(),
+    committeesAt: timestamp('committees_at', { withTimezone: true }),
   },
   (t) => [unique('legislators_house_official_id').on(t.house, t.officialId), check('legislators_house_check', HOUSE_CHECK(t.house))],
 )
@@ -92,6 +98,19 @@ export const bills = pgTable(
     check('bills_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
   ],
 )
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
+
+/** Foto oficial guardada no próprio sistema: as telas não dependem do site da Casa. */
+export const legislatorPhotos = pgTable('legislator_photos', {
+  legislatorId: uuid('legislator_id')
+    .primaryKey()
+    .references(() => legislators.id, { onDelete: 'cascade' }),
+  contentType: text('content_type').notNull(),
+  data: bytea('data').notNull(),
+  sourceUrl: text('source_url').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 export const contacts = pgTable(
   'contacts',

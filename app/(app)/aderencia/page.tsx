@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/feedback";
 import { PageHeader, Panel, RowList } from "@/components/ui/layout";
+import { LegislatorAvatar } from "@/components/legislator-avatar";
 
 export const metadata = { title: "Aderência" };
 
@@ -63,7 +64,8 @@ export default async function AdherencePage({ searchParams }: { searchParams: Pr
           <RowList>
             {rows.map((r) => (
               <li key={r.legislatorId}>
-                <Link href={`/parlamentares/${r.legislatorId}`} className="group flex items-center gap-4 px-4 py-3 transition-colors hover:bg-sunken/70 sm:px-5">
+                <Link href={`/parlamentares/${r.legislatorId}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-sunken/70 sm:gap-4 sm:px-5">
+                  <LegislatorAvatar id={r.legislatorId} name={r.name} size={40} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold text-ink group-hover:text-brand">{r.name}</span>
                     <span className="block text-[13px] text-ink-faint">
