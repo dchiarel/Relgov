@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
+import { DemoBanner } from "@/components/demo-banner";
 
 // IBM Plex Sans: institucional sem ser burocrática, boa leitura em telas pequenas e acentuação
 // completa do português. Uma só família, em quatro pesos.
@@ -21,7 +22,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" className={`${plex.variable} h-full`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <DemoBanner />
+        {children}
+      </body>
     </html>
   );
 }

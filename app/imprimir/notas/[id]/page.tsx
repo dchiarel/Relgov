@@ -10,6 +10,7 @@ import { POSITION_LABEL, type Position } from "@/lib/votes/position";
 import { BrandMark } from "@/components/brand";
 import { NoteIcon } from "@/components/note-icon";
 import { PrintButton } from "./print-button";
+import { isDemo } from "@/components/demo-banner";
 
 export const metadata = { title: "Nota técnica" };
 
@@ -41,7 +42,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
   const bill = note.bill;
   const isDraft = note.status === "draft";
   const isOld = note.status === "superseded";
-  const mark = isDraft ? "RASCUNHO" : isOld ? "SUBSTITUÍDA" : null;
+  const mark = isDraft ? "RASCUNHO" : isOld ? "SUBSTITUÍDA" : isDemo() ? "EXEMPLO" : null;
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" }).format(note.approvedAt ?? note.updatedAt);
 
   return (
@@ -127,7 +128,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
         </section>
 
         <footer className="mt-10 flex justify-between gap-4 border-t border-line pt-3 text-[11px] text-ink-faint">
-          <span>Fecomércio-RS · Relações governamentais</span>
+          <span>{isDemo() ? "Base de demonstração · conteúdo fictício" : "Fecomércio-RS · Relações governamentais"}</span>
           <span>
             {isDraft ? "Rascunho de " : isOld ? "Versão substituída, de " : "Versão de "}
             {date}

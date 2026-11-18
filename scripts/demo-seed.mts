@@ -1,0 +1,191 @@
+// Monta a BASE DE DEMONSTRAÇÃO do RelGov (nunca a base real). Uso: npm run demo:seed
+//
+// - Projetos reais, com ementa e autoria lidas das fontes oficiais (precisa de internet).
+// - Parlamentares reais, da lista oficial das três Casas.
+// - Contatos, pautas, votações, votos e notas técnicas FICTÍCIOS, escritos como exemplo. Com
+//   DEMO_MODE=1 o aplicativo mostra a faixa "Base de demonstração" em todas as telas e marca a
+//   impressão da nota como exemplo, para que nada daqui seja tomado como registro verdadeiro.
+//
+// Entrada: demo@relgov.demo / demonstracao-relgov (só nesta base).
+import { and, asc, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { agendaItems, allowedEmails, bills, collectorRuns, legislators, users } from "@/db/schema";
+import { hashPassword } from "@/lib/auth/password";
+import type { User } from "@/lib/auth/types";
+import { addTrackedBill, setBillPosition } from "@/lib/data/bills";
+import { createManualBill } from "@/lib/data/manual";
+import { saveContact } from "@/lib/data/contacts";
+import { addManualAgendaItem } from "@/lib/data/agenda";
+import { saveVoting } from "@/lib/data/votes";
+import { syncAllLegislators } from "@/lib/data/legislators";
+import { addArgument, approveDraft, startDraft, updateDraftHeader } from "@/lib/data/notes";
+import { signature } from "@/lib/agenda/diff";
+import { addDays, todayInSaoPaulo } from "@/lib/dates";
+import { sourceFor, type House } from "@/lib/sources";
+import type { Position, Vote } from "@/lib/votes/position";
+
+if (!process.env.DATABASE_URL?.includes("demo")) {
+  console.error("Por segurança, este script só roda numa base cujo endereço contenha 'demo'.");
+  process.exit(1);
+}
+
+const db = getDb();
+const today = todayInSaoPaulo();
+const sources = { alrs: sourceFor("alrs"), camara: sourceFor("camara"), senado: sourceFor("senado") };
+const at = (date: string, hour = "10:00") => `${date}T${hour}:00-03:00`;
+
+// ---------- Pessoas (fictícias) ----------
+async function person(email: string, name: string, role: "admin" | "team", canApprove: boolean, password?: string): Promise<User> {
+  await db.insert(allowedEmails).values({ email, role, canApprove }).onConflictDoNothing();
+  const [u] = await db
+    .insert(users)
+    .values({ email, name, role, passwordHash: password ? await hashPassword(password) : null, mustChangePassword: false })
+    .onConflictDoUpdate({ target: users.email, set: { name } })
+    .returning();
+  return { id: u.id, email: u.email, name: u.name, role, mustChangePassword: false, canApprove };
+}
+const demo = await person("demo@relgov.demo", "Usuário Demonstração", "admin", true, "demonstracao-relgov");
+const ana = await person("ana@relgov.demo", "Ana Exemplo", "team", false);
+const bruno = await person("bruno@relgov.demo", "Bruno Exemplo", "team", true);
+const carla = await person("carla@relgov.demo", "Carla Exemplo", "team", false);
+console.log("Pessoas fictícias criadas.");
+
+// ---------- Parlamentares reais ----------
+const report = await syncAllLegislators(db, sources);
+console.log("Parlamentares:", report.map((r) => `${r.house}: ${r.ok ? r.count : r.error}`).join(", "));
+
+// ---------- Projetos reais ----------
+const wanted: { house: House; ref: string; owner: User; position: Position }[] = [
+  { house: "camara", ref: "PEC 8/2025", owner: ana, position: "contra" },
+  { house: "camara", ref: "PL 1087/2025", owner: bruno, position: "favor_reservas" },
+  { house: "camara", ref: "PLP 108/2024", owner: ana, position: "favor_reservas" },
+  { house: "senado", ref: "PEC 148/2015", owner: bruno, position: "contra" },
+  { house: "senado", ref: "PL 2338/2023", owner: carla, position: "none" },
+  { house: "senado", ref: "PLP 68/2024", owner: ana, position: "favor" },
+  { house: "alrs", ref: "PL 150/2023", owner: carla, position: "favor" },
+  { house: "alrs", ref: "PL 100/2025", owner: carla, position: "none" },
+];
+const bill: Record<string, string> = {};
+for (const w of wanted) {
+  const r = await addTrackedBill(db, demo, (h) => sources[h], { house: w.house, refText: w.ref, ownerId: w.owner.id });
+  if (!r.ok) throw new Error(`${w.ref}: ${r.error}`);
+  bill[w.ref] = r.billId;
+  if (w.position !== "none") await setBillPosition(db, w.owner, r.billId, w.position);
+}
+const man1 = await createManualBill(
+  db,
+  carla,
+  { kind: "infraestrutura", sphere: "", title: "Duplicação da BR-116 entre Guaíba e Pelotas", place: "BR-116, região Sul do RS", description: "Exemplo: acompanhamento das etapas da obra e do impacto no escoamento da produção e no turismo da região.", ownerId: carla.id },
+  today,
+);
+const man2 = await createManualBill(
+  db,
+  bruno,
+  { kind: "executivo", sphere: "estadual", title: "Prazo de recolhimento do ICMS para o varejo", place: "Secretaria da Fazenda do RS", description: "Exemplo: pleito de ampliação do prazo de recolhimento do ICMS no período de fim de ano.", ownerId: bruno.id },
+  today,
+);
+if (man1.ok) bill.MAN1 = man1.billId;
+if (man2.ok) bill.MAN2 = man2.billId;
+console.log("Projetos:", Object.keys(bill).length);
+
+// ---------- Parlamentares para os exemplos (sempre os mesmos, pela ordem alfabética) ----------
+async function pick(house: House, n: number, offset: number) {
+  return db
+    .select()
+    .from(legislators)
+    .where(and(eq(legislators.house, house), eq(legislators.active, true)))
+    .orderBy(asc(legislators.name))
+    .limit(n)
+    .offset(offset);
+}
+const dep = await pick("camara", 8, 40);
+const sen = await pick("senado", 6, 10);
+const est = await pick("alrs", 6, 5);
+
+// ---------- Contatos (fictícios) ----------
+type C = [string[], { legislatorId?: string; viaAide?: boolean; aideName?: string; otherName?: string; otherRole?: string }[], number, string, User, Partial<{ status: "open" | "done"; result: string; nextAction: string; dueIn: number }>];
+const contacts: C[] = [
+  [["PEC 8/2025"], [{ legislatorId: dep[0]?.id }], -2, "Exemplo: reunião no gabinete para apresentar os números do setor sobre o impacto da mudança de jornada no varejo e nos serviços.", ana, { status: "open", result: "Gabinete pediu os dados por município.", nextAction: "Enviar o estudo com dados por município", dueIn: 3 }],
+  [["PEC 8/2025", "PEC 148/2015"], [{ legislatorId: dep[1]?.id, viaAide: true, aideName: "assessoria legislativa" }], -6, "Exemplo: conversa com a assessoria sobre a tramitação conjunta das propostas de redução de jornada.", ana, {}],
+  [["PL 1087/2025"], [{ legislatorId: dep[2]?.id }], -9, "Exemplo: entrega da nota técnica e pedido de atenção às regras de compensação para pequenos negócios.", bruno, { result: "Compromisso de analisar a emenda sugerida." }],
+  [["PLP 108/2024"], [{ legislatorId: dep[3]?.id }, { otherName: "Consultoria técnica", otherRole: "Assessoria da comissão" }], -14, "Exemplo: alinhamento sobre o funcionamento do Comitê Gestor do IBS e a transição para o comércio.", ana, {}],
+  [["PL 2338/2023"], [{ legislatorId: sen[0]?.id, viaAide: true }], -4, "Exemplo: troca de informações sobre os efeitos das regras de inteligência artificial para o varejo digital.", carla, { status: "open", nextAction: "Agendar reunião com o relator", dueIn: -1 }],
+  [["PLP 68/2024"], [{ legislatorId: sen[1]?.id }], -20, "Exemplo: apresentação do posicionamento da Federação sobre os regimes específicos.", ana, {}],
+  [["PL 150/2023"], [{ legislatorId: est[0]?.id }], -1, "Exemplo: conversa no plenário sobre o calendário de votação do projeto.", carla, { status: "open", nextAction: "Confirmar a data da votação com a liderança", dueIn: 5 }],
+  [["PL 100/2025"], [{ legislatorId: est[1]?.id }, { legislatorId: est[2]?.id }], -11, "Exemplo: reunião com a frente parlamentar para ouvir as entidades do setor.", carla, {}],
+];
+if (bill.MAN1) contacts.push([["MAN1"], [{ otherName: "Superintendência regional", otherRole: "Órgão federal de infraestrutura" }], -7, "Exemplo: atualização sobre o cronograma das obras no trecho sul.", carla, { status: "open", nextAction: "Pedir o cronograma atualizado por escrito", dueIn: 10 }]);
+if (bill.MAN2) contacts.push([["MAN2"], [{ otherName: "Receita Estadual", otherRole: "Divisão de arrecadação" }], -3, "Exemplo: reunião técnica sobre o pleito de prazo para o fim do ano.", bruno, {}]);
+let nContacts = 0;
+for (const [refs, parties, day, content, author, extra] of contacts) {
+  const ps = parties.filter((p) => p.legislatorId || p.otherName);
+  if (!ps.length) continue;
+  const r = await saveContact(
+    db,
+    author,
+    {
+      billIds: refs.map((r) => bill[r]).filter(Boolean),
+      parties: ps.map((p) => (p.otherName ? { otherName: p.otherName, otherRole: p.otherRole ?? "" } : { legislatorId: p.legislatorId!, viaAide: !!p.viaAide, aideName: p.aideName })),
+      date: addDays(today, day),
+      content,
+      status: extra.status ?? "done",
+      result: extra.result,
+      nextAction: extra.nextAction,
+      dueDate: extra.dueIn === undefined ? undefined : addDays(today, extra.dueIn),
+    },
+    today,
+  );
+  if (r.ok) nContacts++;
+}
+console.log("Contatos:", nContacts);
+
+// ---------- Pauta (fictícia) ----------
+const future: [string, string, number, string][] = [
+  ["PEC 8/2025", "Comissão de Constituição e Justiça e de Cidadania", 2, "09:30"],
+  ["PL 1087/2025", "Plenário", 4, "14:00"],
+  ["PL 150/2023", "Comissão de Finanças, Planejamento, Fiscalização e Controle", 3, "10:00"],
+  ["PL 2338/2023", "Comissão de Ciência, Tecnologia, Inovação e Informática", 6, "11:00"],
+];
+for (const [ref, body, d, h] of future) await addManualAgendaItem(db, demo, { billId: bill[ref], body, startsAt: at(addDays(today, d), h) }, today);
+// Itens que já passaram (os dois primeiros recebem votação; o último fica como "votos não registrados")
+async function pastItem(ref: string, house: string, body: string, d: number) {
+  const id = crypto.randomUUID();
+  const when = new Date(at(addDays(today, d), "10:00"));
+  await db.insert(agendaItems).values({ id, house, billId: bill[ref], body, startsAt: when, source: "manual", sourceKey: `manual:${id}`, signature: signature({ startsAt: when.toISOString(), body }), notifiedSignature: signature({ startsAt: when.toISOString(), body }), createdBy: demo.id });
+  return id;
+}
+const p1 = await pastItem("PL 1087/2025", "camara", "Comissão de Finanças e Tributação", -8);
+const p2 = await pastItem("PL 100/2025", "alrs", "Comissão de Economia", -5);
+await pastItem("PLP 108/2024", "camara", "Comissão de Desenvolvimento Econômico", -3);
+for (const h of ["alrs", "camara", "senado"]) await db.insert(collectorRuns).values({ house: h, ok: true, message: "base de demonstração" });
+
+// ---------- Votações (fictícias) ----------
+const v = (ids: (string | undefined)[], pattern: Vote[]) => ids.filter(Boolean).map((id, i) => ({ legislatorId: id!, vote: pattern[i % pattern.length] }));
+await saveVoting(db, bruno, { billId: bill["PL 1087/2025"], agendaItemId: p1, votedOn: addDays(today, -8), body: "Comissão de Finanças e Tributação", subject: "Parecer do relator (exemplo)", orientation: "sim", result: "aprovado", symbolic: false, votes: v(dep.map((d) => d.id), ["sim", "sim", "nao", "sim", "abstencao", "sim", "nao", "ausente"]) }, today);
+await saveVoting(db, carla, { billId: bill["PL 100/2025"], agendaItemId: p2, votedOn: addDays(today, -5), body: "Comissão de Economia", subject: "Parecer favorável (exemplo)", orientation: "sim", result: "aprovado", symbolic: false, votes: v(est.map((d) => d.id), ["sim", "nao", "sim", "sim", "sim", "nao"]) }, today);
+await saveVoting(db, ana, { billId: bill["PLP 68/2024"], votedOn: addDays(today, -30), body: "Plenário do Senado", subject: "Texto-base (exemplo)", orientation: "sim", result: "aprovado", symbolic: false, votes: v(sen.map((d) => d.id), ["sim", "sim", "nao", "sim", "ausente", "sim"]) }, today);
+console.log("Votações: 3");
+
+// ---------- Nota técnica (fictícia) ----------
+const note = await startDraft(db, ana, bill["PEC 8/2025"]);
+await updateDraftHeader(db, ana, note, {
+  shortName: "Escala 6x1",
+  summary: "Exemplo: a proposta reduz a jornada máxima de trabalho e altera a escala semanal, com efeitos diretos sobre o comércio de bens, serviços e turismo, setores que funcionam todos os dias da semana.",
+  position: "contra",
+});
+const args: [string, string, string][] = [
+  ["IconCalendarTime", "Inviabilidade operacional", "Exemplo: estabelecimentos que abrem sete dias por semana precisariam reorganizar equipes e turnos, com custo maior justamente para os pequenos negócios."],
+  ["IconCoin", "Impacto sobre os preços", "Exemplo: o aumento do custo da mão de obra tende a ser repassado ao consumidor, pressionando a inflação de serviços."],
+  ["IconUsers", "Efeito sobre o emprego formal", "Exemplo: sem ganho de produtividade, a mudança pode estimular a informalidade e reduzir contratações."],
+  ["IconScale", "Negociação coletiva", "Exemplo: a jornada já pode ser ajustada por acordo coletivo, respeitando as diferenças entre setores e regiões."],
+];
+for (const [icon, title, body] of args) await addArgument(db, ana, note, { icon, title, body });
+await approveDraft(db, demo, note);
+const draft = await startDraft(db, bruno, bill["PL 1087/2025"]);
+await updateDraftHeader(db, bruno, draft, { shortName: "Isenção do IR até R$ 5 mil", summary: "Exemplo: amplia a faixa de isenção do imposto de renda e cria compensações.", position: "favor_reservas" });
+await addArgument(db, bruno, draft, { icon: "IconWallet", title: "Renda disponível", body: "Exemplo: mais renda disponível estimula o consumo nas faixas atendidas pelo varejo." });
+await addArgument(db, bruno, draft, { icon: "IconAlertTriangle", title: "Compensação", body: "Exemplo: as compensações não podem recair sobre a distribuição de lucros das pequenas empresas." });
+console.log("Notas técnicas: 1 aprovada e 1 rascunho.");
+
+console.log("\nBase de demonstração pronta. Entrada: demo@relgov.demo / demonstracao-relgov");
+process.exit(0);
