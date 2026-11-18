@@ -5,6 +5,7 @@ import { logout } from "@/app/auth/actions";
 import { Wordmark } from "@/components/brand";
 import { BottomNav, SideNav } from "@/components/nav";
 import { ButtonLink } from "@/components/ui/button";
+import { QuickSearch } from "@/components/quick-search";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -18,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
         </div>
         <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2 pb-4">
+          <QuickSearch variant="bar" />
           <ButtonLink href="/registros/novo" icon={<IconPencilPlus stroke={2} />} className="mx-1">
             Registrar contato
           </ButtonLink>
@@ -53,6 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Wordmark compact />
           </Link>
           <div className="flex items-center">
+            <QuickSearch variant="icon" />
             <Link
               href="/trocar-senha"
               className="flex h-11 max-w-36 items-center gap-1.5 rounded-control px-2 text-sm text-ink-soft hover:text-ink"

@@ -100,3 +100,24 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Busca rápida: entrada suave da janela (sem movimento para quem pediu menos movimento). */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.quick-search[open] {
+    animation: quick-search-in 160ms var(--ease-out-quart);
+  }
+  dialog.quick-search[open]::backdrop {
+    animation: quick-search-fade 160ms ease-out;
+  }
+}
+@keyframes quick-search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+@keyframes quick-search-fade {
+  from {
+    opacity: 0;
+  }
+}
