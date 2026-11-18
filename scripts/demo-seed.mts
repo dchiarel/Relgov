@@ -56,13 +56,13 @@ console.log("Parlamentares:", report.map((r) => `${r.house}: ${r.ok ? r.count : 
 
 // ---------- Projetos reais ----------
 const wanted: { house: House; ref: string; owner: User; position: Position }[] = [
-  { house: "camara", ref: "PEC 8/2025", owner: ana, position: "contra" },
+  { house: "camara", ref: "PEC 8/2025", owner: demo, position: "contra" },
   { house: "camara", ref: "PL 1087/2025", owner: bruno, position: "favor_reservas" },
-  { house: "camara", ref: "PLP 108/2024", owner: ana, position: "favor_reservas" },
+  { house: "camara", ref: "PLP 108/2024", owner: demo, position: "favor_reservas" },
   { house: "senado", ref: "PEC 148/2015", owner: bruno, position: "contra" },
   { house: "senado", ref: "PL 2338/2023", owner: carla, position: "none" },
   { house: "senado", ref: "PLP 68/2024", owner: ana, position: "favor" },
-  { house: "alrs", ref: "PL 150/2023", owner: carla, position: "favor" },
+  { house: "alrs", ref: "PL 150/2023", owner: demo, position: "favor" },
   { house: "alrs", ref: "PL 100/2025", owner: carla, position: "none" },
 ];
 const bill: Record<string, string> = {};
@@ -105,13 +105,13 @@ const est = await pick("alrs", 6, 5);
 // ---------- Contatos (fictícios) ----------
 type C = [string[], { legislatorId?: string; viaAide?: boolean; aideName?: string; otherName?: string; otherRole?: string }[], number, string, User, Partial<{ status: "open" | "done"; result: string; nextAction: string; dueIn: number }>];
 const contacts: C[] = [
-  [["PEC 8/2025"], [{ legislatorId: dep[0]?.id }], -2, "Exemplo: reunião no gabinete para apresentar os números do setor sobre o impacto da mudança de jornada no varejo e nos serviços.", ana, { status: "open", result: "Gabinete pediu os dados por município.", nextAction: "Enviar o estudo com dados por município", dueIn: 3 }],
+  [["PEC 8/2025"], [{ legislatorId: dep[0]?.id }], -2, "Exemplo: reunião no gabinete para apresentar os números do setor sobre o impacto da mudança de jornada no varejo e nos serviços.", demo, { status: "open", result: "Gabinete pediu os dados por município.", nextAction: "Enviar o estudo com dados por município", dueIn: 3 }],
   [["PEC 8/2025", "PEC 148/2015"], [{ legislatorId: dep[1]?.id, viaAide: true, aideName: "assessoria legislativa" }], -6, "Exemplo: conversa com a assessoria sobre a tramitação conjunta das propostas de redução de jornada.", ana, {}],
   [["PL 1087/2025"], [{ legislatorId: dep[2]?.id }], -9, "Exemplo: entrega da nota técnica e pedido de atenção às regras de compensação para pequenos negócios.", bruno, { result: "Compromisso de analisar a emenda sugerida." }],
   [["PLP 108/2024"], [{ legislatorId: dep[3]?.id }, { otherName: "Consultoria técnica", otherRole: "Assessoria da comissão" }], -14, "Exemplo: alinhamento sobre o funcionamento do Comitê Gestor do IBS e a transição para o comércio.", ana, {}],
   [["PL 2338/2023"], [{ legislatorId: sen[0]?.id, viaAide: true }], -4, "Exemplo: troca de informações sobre os efeitos das regras de inteligência artificial para o varejo digital.", carla, { status: "open", nextAction: "Agendar reunião com o relator", dueIn: -1 }],
   [["PLP 68/2024"], [{ legislatorId: sen[1]?.id }], -20, "Exemplo: apresentação do posicionamento da Federação sobre os regimes específicos.", ana, {}],
-  [["PL 150/2023"], [{ legislatorId: est[0]?.id }], -1, "Exemplo: conversa no plenário sobre o calendário de votação do projeto.", carla, { status: "open", nextAction: "Confirmar a data da votação com a liderança", dueIn: 5 }],
+  [["PL 150/2023"], [{ legislatorId: est[0]?.id }], -1, "Exemplo: conversa no plenário sobre o calendário de votação do projeto.", demo, { status: "open", nextAction: "Confirmar a data da votação com a liderança", dueIn: 5 }],
   [["PL 100/2025"], [{ legislatorId: est[1]?.id }, { legislatorId: est[2]?.id }], -11, "Exemplo: reunião com a frente parlamentar para ouvir as entidades do setor.", carla, {}],
 ];
 if (bill.MAN1) contacts.push([["MAN1"], [{ otherName: "Superintendência regional", otherRole: "Órgão federal de infraestrutura" }], -7, "Exemplo: atualização sobre o cronograma das obras no trecho sul.", carla, { status: "open", nextAction: "Pedir o cronograma atualizado por escrito", dueIn: 10 }]);

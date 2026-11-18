@@ -29,8 +29,11 @@ test("inclui um projeto manual do Poder Executivo, edita e acha pela busca", asy
   await expect(page.getByText("Prorrogação do prazo de recolhimento do ICMS")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
 
-  await page.goto("/projetos?q=Secretaria+da+Fazenda");
-  await page.getByRole("link", { name: new RegExp(label) }).click();
+  // Busca rápida do topo acha o projeto pelo local
+  await page.locator("header").getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("combobox", { name: "Buscar em todo o sistema" }).fill("Secretaria da Fazenda");
+  await page.getByRole("option", { name: new RegExp(label) }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
 
   // Votação de projeto manual: só o resultado, sem parlamentares
   await page.getByRole("link", { name: "Registrar votação" }).click();
