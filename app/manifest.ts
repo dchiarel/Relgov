@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Acompanha",
-    short_name: "Acompanha",
+    name: "RelGov Fecomércio-RS",
+    short_name: "RelGov",
     description: "Acompanhamento legislativo: registros de contato e alertas de pauta.",
     lang: "pt-BR",
     start_url: "/",

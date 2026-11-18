@@ -1,6 +1,6 @@
 // Spike descartável: leitura de pauta da Câmara dos Deputados (dados abertos).
 // Uso: node spike/camara.mjs [dias]
-const UA = 'acompanha-fecomercio-rs/0.1'
+const UA = 'relgov-fecomercio-rs/0.1'
 const BASE = 'https://dadosabertos.camara.leg.br/api/v2'
 const dias = Number(process.argv[2] ?? 7)
 const iso = (d) => d.toISOString().slice(0, 10)

@@ -75,7 +75,7 @@ await close();
 if (created.length) {
   writeFileSync(
     output,
-    ["Senhas provisórias do Acompanha. Entregue cada uma à pessoa e apague este arquivo.", "", ...created.map((c) => `${c.name} <${c.email}>: ${c.temp}`), ""].join("\n"),
+    ["Senhas provisórias do RelGov Fecomércio-RS. Entregue cada uma à pessoa e apague este arquivo.", "", ...created.map((c) => `${c.name} <${c.email}>: ${c.temp}`), ""].join("\n"),
   );
 }
 const fmt = (r) => `${r.name} (${r.role === "admin" ? "administrador" : "equipe"}${r.canApprove ? ", aprova notas" : ""})`;

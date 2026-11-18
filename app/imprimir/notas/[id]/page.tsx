@@ -127,7 +127,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
         </section>
 
         <footer className="mt-10 flex justify-between gap-4 border-t border-line pt-3 text-[11px] text-ink-faint">
-          <span>Fecomércio-RS · Acompanhamento legislativo</span>
+          <span>Fecomércio-RS · Relações governamentais</span>
           <span>
             {isDraft ? "Rascunho de " : isOld ? "Versão substituída, de " : "Versão de "}
             {date}

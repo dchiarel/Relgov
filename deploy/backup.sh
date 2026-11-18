@@ -2,9 +2,9 @@
 # Cópia diária do banco, guardada por 14 dias.
 set -euo pipefail
 set -a
-. /etc/acompanha.env
+. /etc/relgov.env
 set +a
-DIR=/var/backups/acompanha
+DIR=/var/backups/relgov
 mkdir -p "$DIR"
 FILE="$DIR/$(date +%F).sql.gz"
 pg_dump "$DATABASE_URL" | gzip > "$FILE"

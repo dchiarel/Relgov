@@ -1,6 +1,6 @@
 // Spike descartável: leitura de pauta do Senado Federal (dados abertos).
 // Uso: node spike/senado.mjs [dias]
-const UA = 'acompanha-fecomercio-rs/0.1'
+const UA = 'relgov-fecomercio-rs/0.1'
 const BASE = 'https://legis.senado.leg.br/dadosabertos'
 const dias = Number(process.argv[2] ?? 7)
 const ymd = (d) => d.toISOString().slice(0, 10).replaceAll('-', '')

@@ -1,6 +1,6 @@
 // Gera amostras reais e enxutas de pauta para os testes (tests/fixtures).
 import { writeFileSync } from 'node:fs'
-const UA = 'acompanha-fecomercio-rs/0.1', F = 'tests/fixtures/'
+const UA = 'relgov-fecomercio-rs/0.1', F = 'tests/fixtures/'
 const j = async (u, init = {}) => (await fetch(u, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...(init.headers ?? {}) } })).json()
 const arr = (x) => (x == null ? [] : Array.isArray(x) ? x : [x])
 const w = (n, o) => writeFileSync(F + n, typeof o === 'string' ? o : JSON.stringify(o, null, 1))

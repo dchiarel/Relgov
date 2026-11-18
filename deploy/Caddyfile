@@ -1,5 +1,5 @@
 # Troque pelo domínio do aplicativo. O Caddy obtém e renova o certificado HTTPS sozinho.
-acompanha.seu-dominio.org.br {
+relgov.seu-dominio.org.br {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3000
 }

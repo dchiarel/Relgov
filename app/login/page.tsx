@@ -5,7 +5,7 @@ export const metadata = { title: "Entrar" };
 
 export default function LoginPage() {
   return (
-    <AuthFrame title="Entrar" intro="Acompanhamento legislativo da Fecomércio-RS.">
+    <AuthFrame title="Entrar" intro="Relações governamentais da Fecomércio-RS.">
       <LoginForm />
     </AuthFrame>
   );

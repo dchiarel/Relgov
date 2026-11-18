@@ -1,7 +1,7 @@
 // Spike descartável: leitura de pauta da ALRS (portal ww4.al.rs.gov.br).
 // Cliente identificado, uma página por vez, com pausa. Diante de recusa, para.
 // Uso: node spike/alrs.mjs [caminho]
-const UA = 'acompanha-fecomercio-rs/0.1'
+const UA = 'relgov-fecomercio-rs/0.1'
 const BASE = 'https://ww4.al.rs.gov.br'
 const path = process.argv[2] ?? '/legislativo'
 const RX = /<script type="application\/json" data-drupal-selector="drupal-settings-json">(.*?)<\/script>/s

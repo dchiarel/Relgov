@@ -1,13 +1,13 @@
-# Rotinas do Acompanha. Instalar com:  crontab -u acompanha /opt/acompanha/deploy/crontab
+# Rotinas do RelGov. Instalar com:  crontab -u relgov /opt/relgov/deploy/crontab
 # Os horários são de Brasília.
 CRON_TZ=America/Sao_Paulo
 SHELL=/bin/bash
 
 # Pauta das três Casas e avisos por e-mail: todo dia às 6h.
-0 6 * * * set -a; . /etc/acompanha.env; set +a; curl -fsS -m 900 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/agenda >> /var/log/acompanha/cron.log 2>&1
+0 6 * * * set -a; . /etc/relgov.env; set +a; curl -fsS -m 900 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/agenda >> /var/log/relgov/cron.log 2>&1
 
 # Lista de parlamentares: toda segunda-feira às 5h.
-0 5 * * 1 set -a; . /etc/acompanha.env; set +a; curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/legislators >> /var/log/acompanha/cron.log 2>&1
+0 5 * * 1 set -a; . /etc/relgov.env; set +a; curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/legislators >> /var/log/relgov/cron.log 2>&1
 
 # Cópia diária do banco, guardada por 14 dias: todo dia às 3h30.
-30 3 * * * /opt/acompanha/deploy/backup.sh >> /var/log/acompanha/backup.log 2>&1
+30 3 * * * /opt/relgov/deploy/backup.sh >> /var/log/relgov/backup.log 2>&1

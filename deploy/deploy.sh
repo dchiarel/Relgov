@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Atualiza o aplicativo na VPS. Rodar como o usuário acompanha.
+# Atualiza o aplicativo na VPS. Rodar como o usuário relgov.
 set -euo pipefail
-cd /opt/acompanha
+cd /opt/relgov
 git pull --ff-only
 npm ci
 npm run build
 set -a
-. /etc/acompanha.env
+. /etc/relgov.env
 set +a
 node scripts/migrate.mjs
-sudo systemctl restart acompanha
+sudo systemctl restart relgov
 echo "Publicado: $(git log -1 --format='%h %s')"

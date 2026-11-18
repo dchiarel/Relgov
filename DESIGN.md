@@ -1,6 +1,6 @@
 # Design
 
-Sistema visual do Acompanha. Os tokens vivem em `app/globals.css` (`@theme`); os componentes
+Sistema visual do RelGov Fecomércio-RS. Os tokens vivem em `app/globals.css` (`@theme`); os componentes
 base em `components/ui/`. Contexto e princípios em [PRODUCT.md](PRODUCT.md).
 
 ## Leitura

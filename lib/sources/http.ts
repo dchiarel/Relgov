@@ -1,7 +1,7 @@
 import { UNEXPECTED, type SourceResult } from "./types";
 
 /** O aplicativo se identifica. Nunca se disfarça de navegador nem repete um pedido recusado. */
-export const USER_AGENT = "acompanha-fecomercio-rs/0.1";
+export const USER_AGENT = "relgov-fecomercio-rs/0.1";
 const TIMEOUT_MS = 60_000;
 
 export async function getText(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<SourceResult<string>> {

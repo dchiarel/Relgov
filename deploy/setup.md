@@ -12,9 +12,9 @@ apt update && apt upgrade -y
 apt install -y unattended-upgrades ufw git curl
 dpkg-reconfigure -plow unattended-upgrades   # liga as atualizações automáticas de segurança
 
-adduser --disabled-password --gecos "" acompanha
-mkdir -p /home/acompanha/.ssh && cp ~/.ssh/authorized_keys /home/acompanha/.ssh/ && chown -R acompanha: /home/acompanha/.ssh
-echo 'acompanha ALL=(root) NOPASSWD: /usr/bin/systemctl restart acompanha' > /etc/sudoers.d/acompanha
+adduser --disabled-password --gecos "" relgov
+mkdir -p /home/relgov/.ssh && cp ~/.ssh/authorized_keys /home/relgov/.ssh/ && chown -R relgov: /home/relgov/.ssh
+echo 'relgov ALL=(root) NOPASSWD: /usr/bin/systemctl restart relgov' > /etc/sudoers.d/relgov
 
 ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
 ```
@@ -37,46 +37,46 @@ apt update && apt install -y caddy
 O PostgreSQL do Ubuntu já escuta só em `localhost`. Crie o banco (troque a senha):
 
 ```bash
-sudo -u postgres psql -c "create user acompanha with password 'UMA-SENHA-FORTE';"
-sudo -u postgres psql -c "create database acompanha owner acompanha;"
+sudo -u postgres psql -c "create user relgov with password 'UMA-SENHA-FORTE';"
+sudo -u postgres psql -c "create database relgov owner relgov;"
 ```
 
 ## 3. Variáveis
 
-Crie `/etc/acompanha.env` a partir do `.env.example`, com `DATABASE_URL` apontando para o
-banco acima, `APP_URL=https://acompanha.seu-dominio.org.br`, um `CRON_SECRET` novo
+Crie `/etc/relgov.env` a partir do `.env.example`, com `DATABASE_URL` apontando para o
+banco acima, `APP_URL=https://relgov.seu-dominio.org.br`, um `CRON_SECRET` novo
 (`openssl rand -base64 32`) e os dados SMTP. Depois:
 
 ```bash
-chown root:acompanha /etc/acompanha.env && chmod 640 /etc/acompanha.env
-mkdir -p /var/log/acompanha /var/backups/acompanha && chown acompanha: /var/log/acompanha /var/backups/acompanha
+chown root:relgov /etc/relgov.env && chmod 640 /etc/relgov.env
+mkdir -p /var/log/relgov /var/backups/relgov && chown relgov: /var/log/relgov /var/backups/relgov
 ```
 
 ## 4. Aplicativo
 
 ```bash
-mkdir -p /opt/acompanha && chown acompanha: /opt/acompanha
-sudo -u acompanha git clone <endereço-do-repositório> /opt/acompanha
-cd /opt/acompanha
-sudo -u acompanha npm ci
-sudo -u acompanha npm run build
-sudo -u acompanha bash -c 'set -a; . /etc/acompanha.env; set +a; node scripts/migrate.mjs --admin seu-email@fecomercio-rs.org.br --name "Seu Nome"'   # anote a senha provisória mostrada
+mkdir -p /opt/relgov && chown relgov: /opt/relgov
+sudo -u relgov git clone <endereço-do-repositório> /opt/relgov
+cd /opt/relgov
+sudo -u relgov npm ci
+sudo -u relgov npm run build
+sudo -u relgov bash -c 'set -a; . /etc/relgov.env; set +a; node scripts/migrate.mjs --admin seu-email@fecomercio-rs.org.br --name "Seu Nome"'   # anote a senha provisória mostrada
 
-cp deploy/acompanha.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now acompanha
+cp deploy/relgov.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now relgov
 cp deploy/Caddyfile /etc/caddy/Caddyfile   # edite o domínio antes
 systemctl reload caddy
-crontab -u acompanha deploy/crontab
+crontab -u relgov deploy/crontab
 ```
 
 ## 5. Conferir
 
-- `https://acompanha.seu-dominio.org.br` abre com cadeado e mostra o login.
+- `https://relgov.seu-dominio.org.br` abre com cadeado e mostra o login.
 - De outra máquina, `nc -zv IP-DA-VPS 5432` não conecta: o banco não está exposto.
-- `systemctl status acompanha` mostra o serviço ativo.
+- `systemctl status relgov` mostra o serviço ativo.
 - Rode cada rotina uma vez e confira a tela "Em pauta" e o e-mail:
 
   ```bash
-  set -a; . /etc/acompanha.env; set +a
+  set -a; . /etc/relgov.env; set +a
   curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/legislators
   curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/agenda
   ```
@@ -85,7 +85,7 @@ crontab -u acompanha deploy/crontab
 
   ```bash
   sudo -u postgres createdb teste_restauracao
-  gzip -dc /var/backups/acompanha/$(date +%F).sql.gz | sudo -u postgres psql -q teste_restauracao
+  gzip -dc /var/backups/relgov/$(date +%F).sql.gz | sudo -u postgres psql -q teste_restauracao
   sudo -u postgres psql teste_restauracao -c "select count(*) from users;"
   sudo -u postgres dropdb teste_restauracao
   ```
@@ -94,4 +94,4 @@ crontab -u acompanha deploy/crontab
 
 ## Atualizações
 
-Como usuário `acompanha`: `/opt/acompanha/deploy/deploy.sh`.
+Como usuário `relgov`: `/opt/relgov/deploy/deploy.sh`.

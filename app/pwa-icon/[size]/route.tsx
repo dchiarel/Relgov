@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ size: s
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: BLUE, color: "#ffffff" }}>
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, fontWeight: 600 }}>A</div>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, fontWeight: 600 }}>R</div>
         <div style={{ height: Math.round(size * 0.09), background: GOLD }} />
       </div>
     ),

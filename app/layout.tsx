@@ -7,8 +7,8 @@ import "./globals.css";
 const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
-  title: { default: "Acompanha", template: "%s · Acompanha" },
-  description: "Acompanhamento legislativo da Fecomércio-RS: registros de contato e alertas de pauta.",
+  title: { default: "RelGov Fecomércio-RS", template: "%s · RelGov" },
+  description: "RelGov Fecomércio-RS: relações governamentais, com registros de contato, alertas de pauta, votos e notas técnicas.",
   robots: { index: false, follow: false },
 };
 

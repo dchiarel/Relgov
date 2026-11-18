@@ -186,7 +186,7 @@ Pedido do Djonathan em 17/11/2026: três tipos de projeto que hoje são registra
 - **Alerta por e-mail** e telas no aplicativo. Sem WhatsApp nem notificação no celular por ora.
 - **Rotina de pauta no servidor**, reaproveitando a lógica do coletor do boletim diário.
 - **Três perfis:** Equipe (registra e vê tudo), Aprovador (aprova notas) e Administrador (gerencia acessos e responsáveis). Aprovar notas é uma permissão dada a qualquer pessoa, além do perfil. Equipe inicial (17/11/2026): Djonathan Chiarel (administrador), Adriano Beuren, Lucas Schifino, Jéssica Oliveira, Lisiane Ribeiro, Eduardo Pereira e Marcia Lang; aprovam notas Djonathan, Adriano e Lucas.
-- **Notas do CMS atual:** o CMS não exporta as notas; elas serão redigitadas à mão no Acompanha, sem migração automática (decisão do Djonathan em 17/11/2026).
+- **Notas do CMS atual:** o CMS não exporta as notas; elas serão redigitadas à mão no RelGov, sem migração automática (decisão do Djonathan em 17/11/2026).
 - **Posições:** as quatro listadas na etapa 2.
 
 ## Riscos e o que verificar primeiro

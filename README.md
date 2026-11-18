@@ -1,4 +1,4 @@
-# Acompanha
+# RelGov Fecomércio-RS
 
 Acompanhamento legislativo da Fecomércio-RS: registro de contatos com parlamentares pelo
 celular e alertas por e-mail quando um projeto acompanhado entra em pauta na ALRS, na
