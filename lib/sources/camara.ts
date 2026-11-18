@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://dadosabertos.camara.leg.br/api/v2";
 // 100 itens por página: 50 páginas são 5.000 eventos, muito acima de uma quinzena da Câmara.
@@ -77,6 +77,29 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
           photoUrl: https(d.urlFoto),
           email: d.email ?? "",
         })),
+      };
+    },
+
+    async fetchHistory(_ref: BillRefParts, officialId: string): Promise<SourceResult<BillHistory>> {
+      type Tram = { dataHora?: string; sequencia?: number; siglaOrgao?: string; descricaoTramitacao?: string; descricaoSituacao?: string | null; despacho?: string };
+      const r = await getJson<Page<Tram>>(fetchImpl, `${BASE}/proposicoes/${encodeURIComponent(officialId)}/tramitacoes`);
+      if (!r.ok) return r;
+      if (!Array.isArray(r.data?.dados)) return { ok: false, error: UNEXPECTED };
+      const list = r.data.dados.filter((t) => t.dataHora);
+      const withStatus = [...list].sort((a, b) => (a.dataHora! < b.dataHora! ? -1 : 1)).filter((t) => t.descricaoSituacao);
+      return {
+        ok: true,
+        data: {
+          status: (withStatus.at(-1)?.descricaoSituacao ?? "").trim(),
+          events: newestFirst(
+            list.map((t) => ({
+              at: brasiliaIso(t.dataHora!),
+              body: (t.siglaOrgao ?? "").trim(),
+              title: (t.descricaoTramitacao ?? "").trim(),
+              text: (t.despacho ?? "").trim(),
+            })),
+          ),
+        },
       };
     },
 

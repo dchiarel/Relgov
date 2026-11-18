@@ -78,6 +78,13 @@
       "when": 1794977580311,
       "tag": "0010_fotos_parlamentares",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794978448819,
+      "tag": "0011_tramitacao",
+      "breakpoints": true
     }
   ]
 }

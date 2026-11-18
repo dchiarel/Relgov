@@ -9,6 +9,18 @@ export type SourceResult<T> = { ok: true; data: T } | { ok: false; error: string
 export type SourceBill = BillRef & { officialId: string; summary: string; author: string };
 export type SourceLegislator = { house: House; officialId: string; name: string; party: string; state: string; photoUrl?: string; email?: string };
 export type Committee = { acronym: string; name: string; role: string };
+/** Um andamento oficial da tramitação. `at` em ISO com fuso de Brasília. */
+export type HistoryEvent = { at: string; body: string; title: string; text: string };
+export type BillHistory = { status: string; events: HistoryEvent[] };
+
+/** "INCLUÍDA NA PAUTA" ou "ordem do Dia" → "Incluída na pauta" / "Ordem do dia". */
+export function sentenceCase(text: string): string {
+  const t = text.trim().toLocaleLowerCase("pt-BR");
+  return t ? t[0]!.toLocaleUpperCase("pt-BR") + t.slice(1) : "";
+}
+
+/** Andamentos do mais recente para o mais antigo. */
+export const newestFirst = (events: HistoryEvent[]) => [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 /** Um projeto numa pauta. `startsAt` é ISO com fuso; `sourceKey` é estável por item. */
 export type AgendaEntry = {
@@ -26,6 +38,8 @@ export interface Source {
   fetchAgenda(fromISO: string, toISO: string): Promise<SourceResult<AgendaEntry[]>>;
   /** Comissões atuais do parlamentar. Ausente onde a Casa não publica (ALRS). */
   fetchCommittees?(officialId: string): Promise<SourceResult<Committee[]>>;
+  /** Tramitação oficial do projeto e situação atual. */
+  fetchHistory?(ref: BillRefParts, officialId: string): Promise<SourceResult<BillHistory>>;
 }
 
 /** Fotos e páginas antigas das Casas ainda vêm com http; o mesmo endereço responde em https. */

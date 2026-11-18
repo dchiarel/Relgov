@@ -9,6 +9,7 @@ import type { Position } from "@/lib/votes/position";
 import { parseBillsCsv } from "@/lib/import/bills";
 import { HOUSES, sourceFor, type House } from "@/lib/sources";
 import { createManualBill, updateManualBill } from "@/lib/data/manual";
+import { refreshHistory } from "@/lib/data/timeline";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { isUuid } from "@/lib/ids";
 
@@ -112,4 +113,13 @@ export async function updateManualAction(_prev: ManualState, formData: FormData)
   revalidatePath(`/projetos/${billId}`, "layout");
   revalidatePath("/projetos");
   redirect(`/projetos/${billId}?salvo=dados`);
+}
+
+/** Botão "Atualizar tramitação" na página do projeto. */
+export async function refreshHistoryAction(formData: FormData) {
+  const user = await requireUser();
+  const billId = String(formData.get("billId") ?? "");
+  const r = await refreshHistory(getDb(), user, billId, (h) => sourceFor(h));
+  revalidatePath(`/projetos/${billId}`);
+  if (!r.ok && isUuid(billId)) redirect(`/projetos/${billId}?tramitacao=erro#linha-do-tempo`);
 }

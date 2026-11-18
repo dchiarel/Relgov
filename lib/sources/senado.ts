@@ -1,6 +1,6 @@
 import { parseBillRef, type BillRefParts } from "@/lib/billref";
 import { asArray, brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, sentenceCase, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://legis.senado.leg.br/dadosabertos";
 
@@ -82,6 +82,22 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
         });
       }
       return { ok: true, data: out };
+    },
+
+    async fetchHistory(_ref: BillRefParts, officialId: string): Promise<SourceResult<BillHistory>> {
+      type Informe = { data?: string; colegiado?: { sigla?: string }; descricao?: string };
+      type Processo2 = { situacaoAtual?: string; autuacoes?: { informesLegislativos?: Informe[] }[] };
+      const r = await getJson<Processo2>(fetchImpl, `${BASE}/processo/${encodeURIComponent(officialId)}?v=1`);
+      if (!r.ok) return r;
+      if (!r.data || typeof r.data !== "object") return { ok: false, error: UNEXPECTED };
+      const informes = asArray(r.data.autuacoes).flatMap((a) => asArray(a.informesLegislativos)).filter((i) => i.data && i.descricao);
+      return {
+        ok: true,
+        data: {
+          status: sentenceCase(r.data.situacaoAtual ?? ""),
+          events: newestFirst(informes.map((i) => ({ at: brasiliaIso(i.data!.replace(" ", "T")), body: (i.colegiado?.sigla ?? "").trim(), title: i.descricao!.trim(), text: "" }))),
+        },
+      };
     },
 
     async fetchCommittees(officialId: string): Promise<SourceResult<Committee[]>> {

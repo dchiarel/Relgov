@@ -19,6 +19,7 @@ import { addManualAgendaItem } from "@/lib/data/agenda";
 import { saveVoting } from "@/lib/data/votes";
 import { syncAllLegislators, syncPhotos } from "@/lib/data/legislators";
 import { addArgument, approveDraft, startDraft, updateDraftHeader } from "@/lib/data/notes";
+import { refreshStaleHistories } from "@/lib/data/timeline";
 import { signature } from "@/lib/agenda/diff";
 import { addDays, todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor, type House } from "@/lib/sources";
@@ -88,6 +89,7 @@ const man2 = await createManualBill(
 if (man1.ok) bill.MAN1 = man1.billId;
 if (man2.ok) bill.MAN2 = man2.billId;
 console.log("Projetos:", Object.keys(bill).length);
+console.log("Tramitação:", await refreshStaleHistories(db, (h) => sources[h], new Date(), 50));
 
 // ---------- Parlamentares para os exemplos (sempre os mesmos, pela ordem alfabética) ----------
 async function pick(house: House, n: number, offset: number) {

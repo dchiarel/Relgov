@@ -82,6 +82,9 @@ const withOwner = (db: Db) =>
       manualSphere: bills.manualSphere,
       description: bills.description,
       place: bills.place,
+      history: bills.history,
+      statusText: bills.statusText,
+      historyAt: bills.historyAt,
       ownerName: users.name,
       ownerEmail: users.email,
     })

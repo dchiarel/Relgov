@@ -89,6 +89,10 @@ export const bills = pgTable(
     manualSphere: text('manual_sphere'),
     description: text('description').notNull().default(''),
     place: text('place').notNull().default(''),
+    // Tramitação oficial (andamentos, do mais recente ao mais antigo), situação atual e quando foi lida.
+    history: jsonb('history').$type<{ at: string; body: string; title: string; text: string }[]>(),
+    statusText: text('status_text').notNull().default(''),
+    historyAt: timestamp('history_at', { withTimezone: true }),
   },
   (t) => [
     unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year),

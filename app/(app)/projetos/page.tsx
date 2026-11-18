@@ -66,7 +66,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                       <Badge tone={b.house === "manual" ? "gold" : "neutral"}>{originLabel(b)}</Badge>
                     </div>
                     <p className={`mt-1 line-clamp-2 max-w-[68ch] text-sm leading-snug ${b.summary ? "text-ink-soft" : "text-warn"}`}>{summaryText(b)}</p>
-                    <p className="mt-1.5 text-[13px] text-ink-faint">{b.ownerName ? `Responsável: ${b.ownerName}` : "Sem responsável"}</p>
+                    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-ink-faint">
+                      {b.statusText && <span className="font-medium text-brand-deep">{b.statusText}</span>}
+                      <span>{b.ownerName ? `Responsável: ${b.ownerName}` : "Sem responsável"}</span>
+                    </p>
                   </div>
                   <IconChevronRight className="size-[18px] shrink-0 text-line-strong group-hover:text-brand" stroke={1.75} />
                 </Link>

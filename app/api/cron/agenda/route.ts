@@ -3,6 +3,7 @@ import { isCronAuthorized } from "@/lib/cron-auth";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { collectAgenda } from "@/lib/data/agenda";
 import { refreshPendingBills } from "@/lib/data/bills";
+import { refreshStaleHistories } from "@/lib/data/timeline";
 import { notifyAgenda, remindUnrecordedVotes } from "@/lib/data/notify";
 import { sendMail } from "@/lib/mail";
 import { sourceFor } from "@/lib/sources";
@@ -12,6 +13,8 @@ export const maxDuration = 900;
 
 /** Quantas ementas pendentes (projetos que entraram por planilha) preencher por execução. */
 const PENDING_BILLS_PER_RUN = 30;
+/** Quantas tramitações atualizar por execução. */
+const HISTORIES_PER_RUN = 80;
 
 /**
  * Rotina diária: lê as pautas, grava o que mudou e envia os avisos.
@@ -36,5 +39,8 @@ export async function GET(request: Request) {
   const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
   const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
 
-  return Response.json({ today, collected, notified, votesReminder, bills });
+  // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
+  const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN);
+
+  return Response.json({ today, collected, notified, votesReminder, bills, history });
 }

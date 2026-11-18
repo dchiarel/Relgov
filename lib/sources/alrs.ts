@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson, getText } from "./http";
-import { NOT_FOUND, UNEXPECTED, https, sameRef, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, sentenceCase, type AgendaEntry, type BillHistory, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://ww4.al.rs.gov.br";
 // Serviço público que as próprias páginas do portal consultam.
@@ -66,6 +66,28 @@ export function alrsSource(fetchImpl: typeof fetch = fetch): Source {
           author: (p.nomeProponente ?? "").trim(),
         },
       };
+    },
+
+    async fetchHistory(ref: BillRefParts): Promise<SourceResult<BillHistory>> {
+      const page = await getText(
+        fetchImpl,
+        `${BASE}/legislativo/pesquisa?siglaTipoProposicao=${encodeURIComponent(ref.type)}&nroProposicao=${ref.number}&anoProposicao=${ref.year}`,
+      );
+      if (!page.ok) return page;
+      const data = extractAlrsData(page.data);
+      if (!data || !Array.isArray(data.proposicoes)) return { ok: false, error: UNEXPECTED };
+      type ComSituacoes = Proposicao & { situacoesPorPeriodo?: { situacao?: string; data?: string }[] };
+      const p = (data.proposicoes as ComSituacoes[]).find((d) => sameRef(ref, d.siglaTipoProposicao, d.nroProposicao, d.anoProposicao));
+      if (!p) return { ok: false, error: NOT_FOUND };
+      // Datas "30/03/2026"; a ALRS não informa hora nem órgão em cada situação.
+      const events = (p.situacoesPorPeriodo ?? [])
+        .filter((s) => s.situacao && /^\d{2}\/\d{2}\/\d{4}$/.test(s.data ?? ""))
+        .map((s) => {
+          const [d, m, y] = s.data!.split("/");
+          return { at: brasiliaIso(`${y}-${m}-${d}`), body: "", title: sentenceCase(s.situacao!), text: "" };
+        });
+      const sorted = newestFirst(events);
+      return { ok: true, data: { status: sorted[0]?.title ?? "", events: sorted } };
     },
 
     async fetchLegislators(): Promise<SourceResult<SourceLegislator[]>> {

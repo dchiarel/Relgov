@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { IconCheckbox, IconFileText, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter } from "@tabler/icons-react";
+import { IconCheckbox, IconFileText, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute } from "@tabler/icons-react";
+import { getTimeline } from "@/lib/data/timeline";
+import { Timeline } from "@/components/timeline";
 import { isManual, originLabel } from "@/lib/manual";
 import { getNoteState } from "@/lib/data/notes";
 import { getDb } from "@/lib/db";
@@ -17,15 +19,15 @@ import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { Badge, EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
-import { setOwnerAction, setPositionAction, trackAction, untrackAction } from "../actions";
+import { refreshHistoryAction, setOwnerAction, setPositionAction, trackAction, untrackAction } from "../actions";
 
 export const metadata = { title: "Projeto" };
 
-export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string; manual?: string }> }) {
+export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string; manual?: string; tramitacao?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { salvo, votacao, manual: novoManual } = await searchParams;
+  const { salvo, votacao, manual: novoManual, tramitacao } = await searchParams;
   const db = getDb();
   const bill = await getBill(db, user, id);
   if (!bill) notFound();
@@ -33,6 +35,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const contacts = await listContactsForBill(db, user, id);
   const votingList = await listVotingsForBill(db, user, id);
   const note = await getNoteState(db, user, id);
+  const timeline = await getTimeline(db, user, id);
   const position = bill.position as Position;
   const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
   const manual = isManual(bill);
@@ -61,6 +64,15 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         }
       >
         <p className={bill.summary ? (manual ? "font-medium text-ink" : "") : "text-warn"}>{summaryText(bill)}</p>
+        {bill.statusText && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-brand-soft px-2 py-0.5 font-medium text-brand-deep">
+              <IconRoute className="size-3.5" stroke={1.75} aria-hidden />
+              {bill.statusText}
+            </span>
+            {bill.historyAt && <span className="text-ink-faint">situação na fonte oficial, lida em {formatDateTime(bill.historyAt)}</span>}
+          </p>
+        )}
         {manual && bill.place && (
           <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-ink-soft">
             <IconMapPin className="size-4 shrink-0 text-ink-faint" stroke={1.75} aria-hidden />
@@ -169,6 +181,39 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             {note.approved || note.draft ? "Abrir nota" : "Começar nota"}
           </ButtonLink>
         </div>
+      </Panel>
+
+      <Panel
+        id="linha-do-tempo"
+        title="Linha do tempo"
+        description={manual ? "Pautas, contatos, votações e notas deste projeto" : "Tramitação oficial, pautas, contatos, votações e notas"}
+        flush
+        actions={
+          !manual && (
+            <form action={refreshHistoryAction}>
+              <input type="hidden" name="billId" value={bill.id} />
+              <button type="submit" className="flex h-9 items-center gap-1.5 rounded-control px-2.5 text-sm font-medium text-brand hover:bg-brand-soft">
+                <IconRefresh className="size-4" stroke={1.75} aria-hidden />
+                <span className="max-sm:sr-only">Atualizar tramitação</span>
+              </button>
+            </form>
+          )
+        }
+      >
+        {tramitacao === "erro" && (
+          <div className="border-b border-line px-4 py-3 sm:px-5">
+            <Notice tone="warn">A fonte oficial não respondeu agora. A linha do tempo mostra a última tramitação lida.</Notice>
+          </div>
+        )}
+        {timeline.length ? (
+          <Timeline events={timeline} />
+        ) : (
+          <EmptyState icon={<IconRoute stroke={1.75} />} title="Nada na linha do tempo ainda">
+            {manual
+              ? "Contatos, pautas, votações e notas deste projeto aparecem aqui, do mais recente ao mais antigo."
+              : "A tramitação oficial é lida todos os dias pela rotina. Use Atualizar tramitação para ler agora."}
+          </EmptyState>
+        )}
       </Panel>
 
       <Panel id="historico" title="Histórico de contatos" description={contacts.length ? `${contacts.length} registro${contacts.length > 1 ? "s" : ""}` : undefined} flush>
