@@ -51,6 +51,18 @@ export async function syncAllLegislators(db: Db, sources: Record<House, Source>)
 }
 
 const MAX_PHOTO_BYTES = 2_000_000;
+/** Só formatos de foto comuns: nada de SVG (que pode levar script) nem outros tipos. */
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+/** Só fotos dos sites oficiais das Casas, em https. */
+const PHOTO_HOSTS = [/(^|\.)camara\.leg\.br$/i, /(^|\.)senado\.leg\.br$/i, /(^|\.)senado\.gov\.br$/i, /(^|\.)al\.rs\.gov\.br$/i];
+function officialPhotoUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && !u.port && PHOTO_HOSTS.some((rx) => rx.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Baixa as fotos oficiais que faltam ou que mudaram na fonte. Chamada pela rotina semanal de
@@ -68,10 +80,14 @@ export async function syncPhotos(db: Db, fetchImpl: typeof fetch = fetch, concur
   async function worker() {
     for (let item = queue.shift(); item; item = queue.shift()) {
       try {
-        const res = await fetchImpl(item.url!, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
-        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+        if (!officialPhotoUrl(item.url!)) throw new Error("endereço fora das Casas");
+        // Redirecionamento não é seguido: um endereço oficial não pode levar a outro lugar.
+        const res = await fetchImpl(item.url!, { headers: { "User-Agent": USER_AGENT }, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!res.ok || !PHOTO_TYPES.includes(type)) throw new Error("não é foto");
+        if (Number(res.headers.get("content-length") ?? 0) > MAX_PHOTO_BYTES) throw new Error("grande demais");
         const data = Buffer.from(await res.arrayBuffer());
-        if (!res.ok || !type.startsWith("image/") || data.length === 0 || data.length > MAX_PHOTO_BYTES) throw new Error("não é imagem");
+        if (data.length === 0 || data.length > MAX_PHOTO_BYTES) throw new Error("tamanho inválido");
         await db
           .insert(legislatorPhotos)
           .values({ legislatorId: item.id, contentType: type, data, sourceUrl: item.url! })

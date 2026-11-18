@@ -35,6 +35,10 @@ export function LegislatorAvatar({ id, name, size = 40, className = "" }: { id: 
       height={size}
       loading="lazy"
       onError={() => setFailed(true)}
+      // Se a imagem já falhou antes de a página ganhar vida (React), o onError não dispara.
+      ref={(img) => {
+        if (img && img.complete && img.naturalWidth === 0) setFailed(true);
+      }}
       style={box}
       className={`shrink-0 rounded-full bg-sunken object-cover object-top ring-1 ring-line ${className}`}
     />

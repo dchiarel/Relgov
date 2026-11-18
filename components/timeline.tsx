@@ -14,7 +14,8 @@ const KINDS: { kind: TimelineKind; label: string; icon: typeof IconRoute; tone: 
 ];
 const BY_KIND = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<TimelineKind, (typeof KINDS)[number]>;
 
-const tz = "America/Sao_Paulo";
+// As datas da tramitação foram gravadas em -03:00 fixo; o horário de verão antigo deslocaria uma hora.
+const tz = "Etc/GMT+3";
 const monthFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, month: "long", year: "numeric" });
 const dayFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" });
 const timeFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
@@ -23,6 +24,7 @@ const PAGE = 15;
 /** Hora só onde ela existe: andamentos e pautas com horário (datas sem hora ficam ao meio-dia). */
 function when(e: TimelineEvent) {
   const d = new Date(e.at);
+  if (Number.isNaN(d.getTime())) return "";
   const time = timeFmt.format(d);
   const showTime = (e.kind === "pauta" || e.kind === "tramitacao") && time !== "00:00" && time !== "12:00";
   return showTime ? `${dayFmt.format(d)} · ${time.replace(":", "h")}` : dayFmt.format(d);

@@ -16,8 +16,8 @@ beforeEach(async () => {
   const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
   ana = { id: a.id, email: a.email, name: a.name, role: "team", mustChangePassword: false };
   await syncLegislators(db, "camara", [
-    { house: "camara", officialId: "1", name: "Dep. A", party: "P", state: "RS", photoUrl: "https://foto/1.jpg", email: "a@camara.leg.br" },
-    { house: "camara", officialId: "2", name: "Dep. B", party: "P", state: "RS", photoUrl: "https://foto/2.jpg" },
+    { house: "camara", officialId: "1", name: "Dep. A", party: "P", state: "RS", photoUrl: "https://www.camara.leg.br/foto/1.jpg", email: "a@camara.leg.br" },
+    { house: "camara", officialId: "2", name: "Dep. B", party: "P", state: "RS", photoUrl: "https://www.camara.leg.br/foto/2.jpg" },
     { house: "camara", officialId: "3", name: "Dep. C", party: "P", state: "RS" },
   ]);
 });
@@ -40,9 +40,9 @@ test("baixa as fotos que faltam; foto que não é imagem não é guardada", asyn
 test("foto trocada na fonte é baixada de novo", async () => {
   const fetchImpl = vi.fn(async () => img(JPG)) as unknown as typeof fetch;
   await syncPhotos(db, fetchImpl);
-  await syncLegislators(db, "camara", [{ house: "camara", officialId: "1", name: "Dep. A", party: "P", state: "RS", photoUrl: "https://foto/1-nova.jpg" }]);
+  await syncLegislators(db, "camara", [{ house: "camara", officialId: "1", name: "Dep. A", party: "P", state: "RS", photoUrl: "https://www.camara.leg.br/foto/1-nova.jpg" }]);
   expect(await syncPhotos(db, fetchImpl)).toEqual({ saved: 1, failed: 0 });
-  expect((await db.select().from(legislatorPhotos)).map((p) => p.sourceUrl).sort()).toEqual(["https://foto/1-nova.jpg", "https://foto/2.jpg"]);
+  expect((await db.select().from(legislatorPhotos)).map((p) => p.sourceUrl).sort()).toEqual(["https://www.camara.leg.br/foto/1-nova.jpg", "https://www.camara.leg.br/foto/2.jpg"]);
 });
 
 test("comissões ficam guardadas por 7 dias; falha da fonte devolve o que havia", async () => {

@@ -86,7 +86,8 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
       if (!r.ok) return r;
       if (!Array.isArray(r.data?.dados)) return { ok: false, error: UNEXPECTED };
       const list = r.data.dados.filter((t) => t.dataHora);
-      const withStatus = [...list].sort((a, b) => (a.dataHora! < b.dataHora! ? -1 : 1)).filter((t) => t.descricaoSituacao);
+      // Ordem oficial da Câmara (sequencia); a data empata em andamentos do mesmo minuto.
+      const withStatus = [...list].sort((a, b) => (a.sequencia ?? 0) - (b.sequencia ?? 0) || a.dataHora!.localeCompare(b.dataHora!)).filter((t) => t.descricaoSituacao);
       return {
         ok: true,
         data: {

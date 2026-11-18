@@ -173,3 +173,26 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: Ruling: migração de uma instalação "acompanha" existente não se aplica: a VPS ainda não foi contratada.
 - Final: minor (deferred): "Não houve votação" não pode ser desfeito; a permissão de aprovar notas liga e desliga sem confirmação; responsável que saiu da equipe some do Início; resposta 4xx da fonte tratada como fonte fora do ar.
 - Final: minor (deferred): conferir ao vivo, na VPS, a identificação de processos do Senado com sufixos e o acesso à rede com RestrictAddressFamilies.
+
+## Melhorias premium (18/11/2026)
+
+- Ruling (do Djonathan): linha do tempo com tramitação oficial, parlamentares com foto e perfil, base de demonstração com acabamento (busca rápida, carregamento, transições). Painel gerencial ficou para depois.
+- Ruling: a base de demonstração é outro banco (.data/demo), com projetos e parlamentares reais e registros fictícios começando por "Exemplo"; faixa "Base de demonstração" em todas as telas e marca "EXEMPLO" na impressão. Contatos e votos fictícios usam parlamentares reais. Custo: um print fora de contexto pode atribuir a um parlamentar real uma conversa ou um voto que não existiu; por isso a faixa e a marca.
+- Ruling: as fotos oficiais ficam guardadas no próprio sistema (baixadas pela rotina semanal), só dos sites das Casas, em https, nos formatos JPEG, PNG, WebP e GIF.
+- Ruling: comissões vêm da Câmara e do Senado (a ALRS não publica) e ficam guardadas por 7 dias; a tela de perfil espera no máximo 4 segundos pela fonte.
+- Ruling: a tramitação é lida pela rotina diária (até 80 projetos e 10 minutos por execução, nunca lidos primeiro) e pelo botão "Atualizar tramitação"; uma resposta vazia não apaga a tramitação guardada.
+
+### Revisão das melhorias premium
+
+- Final: fixed (Important) foto em SVG poderia levar script: só formatos de foto comuns, com política de segurança na resposta; teste RED→GREEN.
+- Final: fixed (Important) download de foto seguia qualquer endereço e redirecionamento: só sites das Casas, em https, sem seguir redirecionamento, com limite de tamanho; testes RED→GREEN.
+- Final: fixed (Important) Ctrl+K em tela estreita abria uma janela invisível: abre a busca que está à vista.
+- Final: fixed (Important) resposta vazia da fonte apagava a tramitação; teste RED→GREEN.
+- Final: fixed (Important) fila da rotina deixava projetos novos sem tramitação e repetia os que falham: fila pela última tentativa, nunca lidos primeiro; teste RED→GREEN.
+- Final: fixed (Important) rotina diária sem limite de tempo: tramitação para em 10 minutos; teste RED→GREEN.
+- Final: fixed (Important) data ilegível quebrava a página do projeto; teste RED→GREEN.
+- Final: fixed (Important) a demonstração podia ser montada em outra base cujo endereço contivesse "demo": só em pglite:./.data/demo.
+- Final: fixed (Important) página do projeto repetia consultas; textos longos agora cortados no servidor e consultas em paralelo.
+- Final: fixed (Important) andamentos antigos apareciam uma hora adiantados (horário de verão até 2019): datas mostradas em -03:00 fixo.
+- Final: fixed (Minor) situação da Câmara pela sequência oficial; chaves únicas nas comissões; aviso de erro da tramitação some após sucesso; foto que falha antes de a página carregar cai nas iniciais; foco no campo da busca; grupos da busca com papel acessível.
+- Final: minor (deferred): busca não ignora acentos ("Joao" não acha "João"); comissões não são pedidas de novo com espera quando a fonte falha; contato longo na linha do tempo não se expande.

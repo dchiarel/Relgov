@@ -93,6 +93,8 @@ export const bills = pgTable(
     history: jsonb('history').$type<{ at: string; body: string; title: string; text: string }[]>(),
     statusText: text('status_text').notNull().default(''),
     historyAt: timestamp('history_at', { withTimezone: true }),
+    // Última tentativa de leitura (com ou sem sucesso): ordena a fila da rotina.
+    historyCheckedAt: timestamp('history_checked_at', { withTimezone: true }),
   },
   (t) => [
     unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year),

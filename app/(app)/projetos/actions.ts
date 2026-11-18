@@ -121,5 +121,6 @@ export async function refreshHistoryAction(formData: FormData) {
   const billId = String(formData.get("billId") ?? "");
   const r = await refreshHistory(getDb(), user, billId, (h) => sourceFor(h));
   revalidatePath(`/projetos/${billId}`);
-  if (!r.ok && isUuid(billId)) redirect(`/projetos/${billId}?tramitacao=erro#linha-do-tempo`);
+  if (!isUuid(billId)) return;
+  redirect(r.ok ? `/projetos/${billId}#linha-do-tempo` : `/projetos/${billId}?tramitacao=erro#linha-do-tempo`);
 }

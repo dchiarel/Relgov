@@ -85,6 +85,7 @@ const withOwner = (db: Db) =>
       history: bills.history,
       statusText: bills.statusText,
       historyAt: bills.historyAt,
+      historyCheckedAt: bills.historyCheckedAt,
       ownerName: users.name,
       ownerEmail: users.email,
     })

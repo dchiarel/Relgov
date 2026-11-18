@@ -48,22 +48,26 @@ export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {
     dialog.current?.showModal();
   };
   useEffect(() => {
-    if (isOpen) input.current?.select();
+    if (isOpen) {
+      input.current?.focus();
+      input.current?.select();
+    }
   }, [isOpen]);
   const close = () => dialog.current?.close();
 
-  // Ctrl+K / Cmd+K abre de qualquer tela (só a instância da barra registra o atalho).
+  // Ctrl+K / Cmd+K abre de qualquer tela. As duas instâncias escutam, mas só abre a que está à
+  // vista (a barra lateral some em telas estreitas): nunca uma janela invisível travando a página.
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (variant !== "bar") return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && trigger.current?.offsetParent) {
         e.preventDefault();
-        open();
+        if (!dialog.current?.open) open();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [variant]);
+  }, []);
 
   useEffect(() => {
     const term = q.trim();
@@ -116,6 +120,7 @@ export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {
     <>
       {variant === "bar" ? (
         <button
+          ref={trigger}
           type="button"
           onClick={open}
           className="mx-1 flex h-10 items-center gap-2 rounded-control border border-line bg-canvas px-3 text-sm text-ink-faint transition-colors hover:border-line-strong hover:text-ink-soft"
@@ -128,6 +133,7 @@ export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {
         </button>
       ) : (
         <button
+          ref={trigger}
           type="button"
           onClick={open}
           aria-label="Buscar"
@@ -204,8 +210,8 @@ export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {
               )}
               {GROUPS.map((g) =>
                 shown[g.key].length ? (
-                  <div key={g.key} className="py-1">
-                    <p className="px-4 pt-2 pb-1 text-xs font-medium text-ink-faint">
+                  <div key={g.key} role="group" aria-labelledby={`${uid}-g-${g.key}`} className="py-1">
+                    <p id={`${uid}-g-${g.key}`} className="px-4 pt-2 pb-1 text-xs font-medium text-ink-faint">
                       {g.title}
                     </p>
                     {shown[g.key].map((hit) => {

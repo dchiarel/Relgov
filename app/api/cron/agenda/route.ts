@@ -24,6 +24,7 @@ export async function GET(request: Request) {
   if (!isCronAuthorized(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return new Response("Unauthorized", { status: 401 });
   }
+  const startedAt = Date.now();
   const db = getDb();
   const today = todayInSaoPaulo();
   const sources = { alrs: sourceFor("alrs"), camara: sourceFor("camara"), senado: sourceFor("senado") };
@@ -40,7 +41,8 @@ export async function GET(request: Request) {
   const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
 
   // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
-  const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN);
+  // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
+  const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000);
 
   return Response.json({ today, collected, notified, votesReminder, bills, history });
 }

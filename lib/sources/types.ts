@@ -20,7 +20,8 @@ export function sentenceCase(text: string): string {
 }
 
 /** Andamentos do mais recente para o mais antigo. */
-export const newestFirst = (events: HistoryEvent[]) => [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+export const newestFirst = (events: HistoryEvent[]) =>
+  events.filter((e) => !Number.isNaN(Date.parse(e.at))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 /** Um projeto numa pauta. `startsAt` é ISO com fuso; `sourceKey` é estável por item. */
 export type AgendaEntry = {

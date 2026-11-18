@@ -85,6 +85,13 @@
       "when": 1794978448819,
       "tag": "0011_tramitacao",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794979335600,
+      "tag": "0012_tramitacao_tentativa",
+      "breakpoints": true
     }
   ]
 }

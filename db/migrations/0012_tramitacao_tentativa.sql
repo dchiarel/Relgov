@@ -1,0 +1,1 @@
+ALTER TABLE "bills" ADD COLUMN "history_checked_at" timestamp with time zone;

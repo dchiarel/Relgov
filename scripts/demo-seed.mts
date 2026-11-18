@@ -25,8 +25,8 @@ import { addDays, todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor, type House } from "@/lib/sources";
 import type { Position, Vote } from "@/lib/votes/position";
 
-if (!process.env.DATABASE_URL?.includes("demo")) {
-  console.error("Por segurança, este script só roda numa base cujo endereço contenha 'demo'.");
+if (process.env.DATABASE_URL !== "pglite:./.data/demo") {
+  console.error("Por segurança, este script só roda na base de demonstração (pglite:./.data/demo).");
   process.exit(1);
 }
 

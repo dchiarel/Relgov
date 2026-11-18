@@ -117,8 +117,8 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
           </EmptyState>
         ) : (
           <RowList>
-            {[...titulares, ...outras].map((c) => (
-              <li key={`${c.acronym}-${c.role}`} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+            {[...titulares, ...outras].map((c, i) => (
+              <li key={`${c.acronym}-${c.role}-${i}`} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                 <span className="tabular flex h-8 min-w-14 shrink-0 items-center justify-center rounded-control bg-brand-soft px-2 text-xs font-semibold text-brand">{c.acronym}</span>
                 <span className="min-w-0 flex-1 text-sm text-ink">{c.name}</span>
                 <Badge tone={titulares.includes(c) ? "gold" : "neutral"}>{c.role || "Membro"}</Badge>

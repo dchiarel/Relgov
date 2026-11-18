@@ -35,7 +35,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const contacts = await listContactsForBill(db, user, id);
   const votingList = await listVotingsForBill(db, user, id);
   const note = await getNoteState(db, user, id);
-  const timeline = await getTimeline(db, user, id);
+  const timeline = await getTimeline(db, user, id, { votings: votingList });
   const position = bill.position as Position;
   const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
   const manual = isManual(bill);
