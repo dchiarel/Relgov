@@ -156,3 +156,20 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: fixed (Minor) responsável inválido dava erro 500; quebras de linha contadas como no navegador; MAN reservado; formulário com action e tipo obrigatório; título da tela "Incluir projeto manual".
 - Final: minor (deferred): o seletor de projeto nos registros e a coluna "casa" da exportação mostram "Manual" em vez do tipo (a coluna categoria_manual tem o tipo).
 - Final: minor (deferred): a mensagem "Informe a comissão ou o plenário" da pauta manual não combina com projeto de infraestrutura.
+
+## Refinos e novo nome (18/11/2026)
+
+- Ruling (do Djonathan): o sistema passa a se chamar RelGov Fecomércio-RS. Os nomes técnicos (usuário, banco, serviço) também viram relgov; nada tinha sido publicado, então não há migração do nome antigo.
+- Ruling: o aviso de saída de pauta diz "Saiu da pauta" (pode ser retirada ou adiamento para depois da janela de 14 dias) e o retorno diz "De volta à pauta". Custo: o e-mail não afirma retirada nem quando ela é certa.
+- Ruling: a pauta da Câmara que passa do limite de páginas conta como falha da leitura (aviso de falha, nenhum item tirado), não como pauta parcial.
+- Fixed (menores adiados das etapas): busca nas fontes confere tipo, número e ano; segredo da rotina e senha do banco fora da lista de processos; cópias só legíveis pelo usuário do sistema; serviço systemd endurecido; formulários mantêm o que foi preenchido quando o envio é recusado; botões de voto com nome completo para leitor de tela; parlamentar fora de exercício aparece pelo nome; hora com segundos aceita na pauta manual; identificadores forjados recusados sem erro 500; seletor de projeto mostra o tipo dos MAN.
+- Obsoleto: "tempo de resposta do login revela e-mail autorizado" era do login por link; o login por senha já responde no mesmo tempo para e-mail desconhecido.
+
+### Revisão dos refinos
+
+- Final: fixed (Critical) deploy/cron.sh sem permissão de execução no git: a rotina de pauta não rodaria na VPS.
+- Final: fixed (Important) item que saiu de pauta antes de qualquer aviso e voltou mandava "De volta à pauta": a saída silenciosa tem marca própria; teste RED→GREEN.
+- Final: fixed (Important) erro de validação depois de um lançamento de pauta apagava o formulário.
+- Final: Ruling: migração de uma instalação "acompanha" existente não se aplica: a VPS ainda não foi contratada.
+- Final: minor (deferred): "Não houve votação" não pode ser desfeito; a permissão de aprovar notas liga e desliga sem confirmação; responsável que saiu da equipe some do Início; resposta 4xx da fonte tratada como fonte fora do ar.
+- Final: minor (deferred): conferir ao vivo, na VPS, a identificação de processos do Senado com sufixos e o acesso à rede com RestrictAddressFamilies.

@@ -66,7 +66,7 @@ export async function addManualAgendaItem(
   today: string,
 ): Promise<{ ok: true; id: string } | { ok: false; errors: Record<string, string> }> {
   const body = input.body.trim();
-  if (!body) return { ok: false, errors: { body: "Informe a comissão ou o plenário." } };
+  if (!body) return { ok: false, errors: { body: "Informe onde: comissão, plenário, audiência ou reunião." } };
   const when = new Date(input.startsAt);
   if (Number.isNaN(when.getTime())) return { ok: false, errors: { startsAt: "Data e hora inválidas." } };
   if (when < startOfDay(today)) return { ok: false, errors: { startsAt: "A data já passou." } };

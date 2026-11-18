@@ -173,5 +173,5 @@ test("Câmara: lista de eventos que não termina no limite de páginas é falha,
   const endless = JSON.stringify({ dados: [], links: [{ rel: "next", href: "https://dadosabertos.camara.leg.br/api/v2/eventos?pagina=n" }] });
   const f = fakeFetch([{ match: "/eventos?", body: endless }]);
   const r = await sourceFor("camara", f).fetchAgenda(FROM, TO);
-  expect(r).toEqual({ ok: false, error: "A Câmara devolveu mais páginas de eventos do que o limite de leitura; a pauta da semana não foi lida por inteiro." });
+  expect(r).toEqual({ ok: false, error: "A Câmara devolveu mais páginas do que o limite de leitura; a lista não foi lida por inteiro e foi descartada." });
 });

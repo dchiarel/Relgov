@@ -75,7 +75,7 @@ test("item novo: um e-mail para o responsável, e nenhum na segunda execução",
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-test("mudança de data gera 'Pauta alterada'; retirada gera 'Retirado de pauta'", async () => {
+test("mudança de data gera 'Pauta alterada'; saída gera 'Saiu da pauta'", async () => {
   const { sent, send } = outbox();
   await collectAgenda(db, sources({ camara: src({ ok: true, data: [entry()] }) }), TODAY);
   await run(send);
@@ -97,7 +97,7 @@ test("item que entrou e saiu antes de qualquer aviso não gera e-mail", async ()
   expect(await run(send)).toEqual({ sent: 0, failed: 0 });
 });
 
-test("item retirado que volta à pauta avisa de novo como 'Em pauta'", async () => {
+test("item que saiu e volta à pauta avisa como 'De volta à pauta'", async () => {
   const { sent, send } = outbox();
   const s = sources({ camara: src({ ok: true, data: [entry()] }) });
   await collectAgenda(db, s, TODAY);
@@ -217,4 +217,20 @@ test("falha de uma Casa num dia com aviso: a falha vai no aviso e não sai e-mai
   await run(send, [{ house: "senado", error: "HTTP 503" }]);
   expect(sent).toHaveLength(1);
   expect(sent[0].mail.text).toContain("Atenção: a leitura da pauta do Senado falhou hoje.");
+});
+
+test("item que saiu antes de qualquer aviso e voltou avisa como 'Em pauta', não 'De volta à pauta'", async () => {
+  const s = sources({ camara: src({ ok: true, data: [entry()] }) });
+  await collectAgenda(db, s, TODAY);
+  const failing = vi.fn(async () => {
+    throw new Error("SMTP fora do ar");
+  });
+  await run(failing); // ninguém soube que entrou
+  await collectAgenda(db, sources({}), TODAY);
+  const { sent, send } = outbox();
+  await run(send); // saiu em silêncio
+  await run(send); // e não fica pendente para sempre
+  await collectAgenda(db, s, TODAY);
+  await run(send);
+  expect(sent.map((m) => m.mail.subject.split(":")[0])).toEqual(["Em pauta"]);
 });

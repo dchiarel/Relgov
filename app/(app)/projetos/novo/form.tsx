@@ -1,5 +1,6 @@
 "use client";
 
+import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -9,7 +10,7 @@ import { addBillAction } from "../actions";
 export function NewBillForm({ team, userId }: { team: { id: string; name: string }[]; userId: string }) {
   const [state, action, pending] = useActionState(addBillAction, null);
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form action={action} onSubmit={keepFormOnSubmit(action)} className="flex flex-col gap-5">
       <Field label="Casa">
         <select name="house" required defaultValue="alrs" className={inputClass}>
           <option value="alrs">ALRS</option>

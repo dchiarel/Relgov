@@ -7,6 +7,7 @@ import type { ImportRow } from "@/lib/import/bills";
 import { NOT_FOUND, type House, type Source } from "@/lib/sources";
 import { POSITIONS, type Position } from "@/lib/votes/position";
 import { MANUAL_TYPE, MAN_RESERVED } from "@/lib/manual";
+import { isUuid } from "@/lib/ids";
 
 export type SourceLookup = (house: House) => Source;
 export type BillRow = typeof bills.$inferSelect & { ownerName: string | null; ownerEmail: string | null };
@@ -115,16 +116,19 @@ export async function getBill(db: Db, _user: User, id: string): Promise<BillRow 
 }
 
 export async function setBillOwner(db: Db, _user: User, billId: string, ownerId: string | null): Promise<void> {
+  if (!isUuid(billId) || (ownerId !== null && !isUuid(ownerId))) return;
   await db.update(bills).set({ ownerId }).where(eq(bills.id, billId));
 }
 
 /** Volta a acompanhar um projeto que tinha saído da lista. */
 export async function trackBill(db: Db, _user: User, billId: string): Promise<void> {
+  if (!isUuid(billId)) return;
   await db.update(bills).set({ tracked: true }).where(eq(bills.id, billId));
 }
 
 /** Deixa de acompanhar. O projeto e o histórico de contatos continuam no banco. */
 export async function untrackBill(db: Db, _user: User, billId: string): Promise<void> {
+  if (!isUuid(billId)) return;
   await db.update(bills).set({ tracked: false }).where(eq(bills.id, billId));
 }
 
@@ -202,6 +206,7 @@ export const billCount = async (db: Db) =>
 
 /** Define a posição da Fecomércio-RS no projeto, guardando quem e quando. */
 export async function setBillPosition(db: Db, user: User, billId: string, position: Position): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isUuid(billId)) return { ok: false, error: "Projeto não encontrado." };
   if (!POSITIONS.includes(position)) return { ok: false, error: "Posição inválida." };
   await db.update(bills).set({ position, positionUpdatedAt: new Date(), positionUpdatedBy: user.id }).where(eq(bills.id, billId));
   return { ok: true };

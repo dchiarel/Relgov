@@ -1,5 +1,6 @@
 "use client";
 
+import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState, useState } from "react";
 import { IconChevronDown, IconFileText, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
 import { SearchPicker, type PickerItem } from "@/components/search-picker";
@@ -73,7 +74,7 @@ export function ContactForm({
   );
 
   return (
-    <form action={action} className="flex flex-col gap-6">
+    <form action={action} onSubmit={keepFormOnSubmit(action)} className="flex flex-col gap-6">
       {initial.contactId && <input type="hidden" name="contactId" value={initial.contactId} />}
       <input type="hidden" name="billIds" value={JSON.stringify(billIds)} />
       <input type="hidden" name="parties" value={JSON.stringify(payloadParties satisfies ContactInput["parties"])} />

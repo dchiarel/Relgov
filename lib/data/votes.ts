@@ -6,6 +6,7 @@ import { adherence } from "@/lib/votes/adherence";
 import { NO_VOTE_REASONS, type NoVoteReason, type Orientation, type Result, type Vote } from "@/lib/votes/position";
 import { validateVoting, type VotingInput } from "@/lib/votes/validate";
 import type { House } from "@/lib/sources/types";
+import { isUuid } from "@/lib/ids";
 
 type SaveResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
 
@@ -254,6 +255,7 @@ export async function listUnrecordedVotesWithOwners(db: Db, today: string) {
 }
 
 export async function markNoVote(db: Db, user: User, agendaItemId: string, reason: NoVoteReason): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isUuid(agendaItemId)) return { ok: false, error: "Item de pauta não encontrado." };
   if (!NO_VOTE_REASONS.includes(reason)) return { ok: false, error: "Motivo inválido." };
   await db.update(agendaItems).set({ noVoteReason: reason, noVoteBy: user.id, noVoteAt: new Date() }).where(eq(agendaItems.id, agendaItemId));
   return { ok: true };

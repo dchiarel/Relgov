@@ -10,6 +10,8 @@ import type { Mail } from "@/lib/mail";
 import { HOUSES, HOUSE_LABEL, type House } from "@/lib/sources/types";
 
 const REMOVED = "removed";
+// Saiu de pauta antes de qualquer aviso: ninguém soube. Se voltar, o aviso é "Em pauta", não "De volta".
+const REMOVED_SILENT = "removed:silent";
 
 export type NotifyDeps = {
   sendMail: (to: string[], mail: Mail) => Promise<void>;
@@ -26,7 +28,7 @@ export type NotifyDeps = {
  * continua pendente e é reenviado na próxima execução.
  */
 export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: number; failed: number }> {
-  const current = sql<string>`case when ${agendaItems.status} = 'removed' then 'removed' else ${agendaItems.signature} end`;
+  const current = sql<string>`case when ${agendaItems.status} = 'removed' then (case when ${agendaItems.notifiedSignature} = ${REMOVED_SILENT} then ${REMOVED_SILENT} else 'removed' end) else ${agendaItems.signature} end`;
   const pending = await db
     .select({
       id: agendaItems.id,
@@ -69,11 +71,11 @@ export async function notifyAgenda(db: Db, deps: NotifyDeps): Promise<{ sent: nu
     const mark = (value: string) => db.update(agendaItems).set({ notifiedSignature: value }).where(eq(agendaItems.id, item.id));
 
     // Entrou e saiu de pauta antes de qualquer aviso: não há o que contar a ninguém.
-    if (removed && item.notified === null) {
-      await mark(REMOVED);
+    if (removed && (item.notified === null || item.notified === REMOVED_SILENT)) {
+      await mark(REMOVED_SILENT);
       continue;
     }
-    const kind: AlertKind = removed ? "removed" : item.notified === null ? "added" : item.notified === REMOVED ? "returned" : "changed";
+    const kind: AlertKind = removed ? "removed" : item.notified === null || item.notified === REMOVED_SILENT ? "added" : item.notified === REMOVED ? "returned" : "changed";
 
     const contacts = await listContactsForBill(db, null, item.billId, 3);
     const mail = buildAlertEmail({

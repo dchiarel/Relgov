@@ -1,5 +1,6 @@
 "use client";
 
+import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState, useState } from "react";
 import { IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { SearchPicker, type PickerItem } from "@/components/search-picker";
@@ -23,7 +24,7 @@ export function ManualAgendaForm({ bills, suggestedBillIds, today }: { bills: Pi
         </span>
         <IconChevronDown className="size-[18px] text-ink-faint transition-transform duration-200 group-open:rotate-180" stroke={1.75} />
       </summary>
-      <form action={action} className="flex flex-col gap-4 border-t border-line p-4 sm:p-5">
+      <form key={state?.n ?? 0} action={action} onSubmit={keepFormOnSubmit(action)} className="flex flex-col gap-4 border-t border-line p-4 sm:p-5">
         <p className="text-sm text-ink-soft">Para pautas que a rotina não lê, como as das comissões da ALRS. O responsável recebe o aviso na próxima rotina.</p>
         <input type="hidden" name="billId" value={billId} />
         {bill ? (
@@ -42,7 +43,7 @@ export function ManualAgendaForm({ bills, suggestedBillIds, today }: { bills: Pi
         ) : (
           <SearchPicker label="Projeto" placeholder="Número ou palavra da ementa" items={bills} suggestedIds={suggestedBillIds} selectedIds={[]} onAdd={setBillId} error={errors.billId} />
         )}
-        <Field label="Comissão ou plenário" error={errors.body}>
+        <Field label="Onde" hint="Comissão, plenário, audiência ou reunião." error={errors.body}>
           <input name="body" required placeholder="Comissão de Finanças" aria-invalid={!!errors.body} className={inputClass} />
         </Field>
         <div className="grid grid-cols-[1fr_7.5rem] gap-3">

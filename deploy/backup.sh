@@ -14,9 +14,12 @@ if [[ "$DATABASE_URL" =~ ^(postgres(ql)?://)([^:@/]+):([^@/]+)@(.+)$ ]]; then
 else
   URL="$DATABASE_URL"
 fi
+# A senha precisa ser só letras e números (setup.md: openssl rand -hex 24); com @ ou % o recorte falha
+# e o pg_dump para com erro, que vai para o log.
 DIR=/var/backups/relgov
 mkdir -p "$DIR"
 chmod 700 "$DIR"
+chmod 600 "$DIR"/*.sql.gz 2>/dev/null || true
 FILE="$DIR/$(date +%F).sql.gz"
 pg_dump "$URL" | gzip > "$FILE"
 if [ "$(gzip -dc "$FILE" | head -c 100 | wc -c)" -lt 100 ]; then

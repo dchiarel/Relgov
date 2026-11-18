@@ -4,12 +4,20 @@ import { requireUser } from "@/lib/auth/guard";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { getBill } from "@/lib/data/bills";
 import { legislatorsOfHouse } from "@/lib/data/pickers";
+import type { PickerItem } from "@/components/search-picker";
 import { getVoting } from "@/lib/data/votes";
 import { isUuid } from "@/lib/ids";
 import { billLabel } from "@/lib/labels";
 import { isManual, originLabel } from "@/lib/manual";
 import { PageHeader, Panel } from "@/components/ui/layout";
 import { VotingForm } from "../../form";
+
+/** Quem votou e já saiu de exercício continua aparecendo com o nome na edição. */
+function withFormer(list: PickerItem[], votes: { legislatorId: string; name: string; party: string }[]): PickerItem[] {
+  const known = new Set(list.map((l) => l.id));
+  const former = votes.filter((v) => !known.has(v.legislatorId)).map((v) => ({ id: v.legislatorId, label: v.name, sub: [v.party, "fora de exercício"].filter(Boolean).join(" · ") }));
+  return [...list, ...former];
+}
 
 export const metadata = { title: "Editar votação" };
 
@@ -29,7 +37,7 @@ export default async function EditVotingPage({ params }: { params: Promise<{ id:
       <Panel>
         <VotingForm
           billLabel={`${billLabel(bill)} · ${originLabel(bill)}`}
-          legislators={await legislatorsOfHouse(db, user, bill.house)}
+          legislators={withFormer(await legislatorsOfHouse(db, user, bill.house), voting.votes)}
           resultOnly={isManual(bill)}
           today={todayInSaoPaulo()}
           initial={{

@@ -111,7 +111,7 @@ test("item lançado à mão: aparece na lista e nunca é retirado pela coleta", 
 test("lançamento manual inválido é recusado", async () => {
   expect(await addManualAgendaItem(db, ana, { billId, body: " ", startsAt: "2026-11-19T09:00:00-03:00" }, TODAY)).toEqual({
     ok: false,
-    errors: { body: "Informe a comissão ou o plenário." },
+    errors: { body: "Informe onde: comissão, plenário, audiência ou reunião." },
   });
   expect(await addManualAgendaItem(db, ana, { billId, body: "CCJ", startsAt: "ontem" }, TODAY)).toEqual({ ok: false, errors: { startsAt: "Data e hora inválidas." } });
   expect(await addManualAgendaItem(db, ana, { billId, body: "CCJ", startsAt: "2026-11-16T09:00:00-03:00" }, TODAY)).toEqual({

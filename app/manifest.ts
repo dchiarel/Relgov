@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "RelGov Fecomércio-RS",
     short_name: "RelGov",
-    description: "Acompanhamento legislativo: registros de contato e alertas de pauta.",
+    description: "Relações governamentais da Fecomércio-RS: registros de contato, alertas de pauta, votos e notas técnicas.",
     lang: "pt-BR",
     start_url: "/",
     display: "standalone",

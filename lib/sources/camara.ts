@@ -5,7 +5,7 @@ import { NOT_FOUND, UNEXPECTED, sameRef, type AgendaEntry, type Source, type Sou
 const BASE = "https://dadosabertos.camara.leg.br/api/v2";
 // 100 itens por página: 50 páginas são 5.000 eventos, muito acima de uma quinzena da Câmara.
 const MAX_PAGES = 50;
-const TOO_MANY = "A Câmara devolveu mais páginas de eventos do que o limite de leitura; a pauta da semana não foi lida por inteiro.";
+const TOO_MANY = "A Câmara devolveu mais páginas do que o limite de leitura; a lista não foi lida por inteiro e foi descartada.";
 
 type Page<T> = { dados: T[]; links?: { rel: string; href: string }[] };
 type Proposicao = { id: number; ementa?: string; siglaTipo?: string; numero?: number | string; ano?: number | string };

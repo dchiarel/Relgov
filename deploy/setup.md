@@ -78,9 +78,8 @@ crontab -u relgov deploy/crontab
 - Rode cada rotina uma vez e confira a tela "Em pauta" e o e-mail:
 
   ```bash
-  set -a; . /etc/relgov.env; set +a
-  curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/legislators
-  curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/agenda
+  sudo -u relgov /opt/relgov/deploy/cron.sh legislators 300
+  sudo -u relgov /opt/relgov/deploy/cron.sh agenda 900
   ```
 
 - Rode `deploy/backup.sh` e restaure a cópia num banco vazio, para provar que ela serve:

@@ -1,5 +1,6 @@
 "use client";
 
+import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState, useState } from "react";
 import { IconX } from "@tabler/icons-react";
 import { SearchPicker, type PickerItem } from "@/components/search-picker";
@@ -52,6 +53,7 @@ function Segmented<T extends string>({
           type="button"
           aria-pressed={value === o.value}
           title={o.title}
+          aria-label={o.title}
           onClick={() => onChange(o.value)}
           className={`h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2 text-sm font-medium text-ink-soft transition-colors hover:bg-sunken aria-pressed:font-semibold ${
             o.tone ?? "aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
@@ -90,7 +92,7 @@ export function VotingForm({
   const setAll = (vote: Vote) => setList((prev) => prev.map((v) => ({ ...v, vote })));
 
   return (
-    <form action={action} className="flex flex-col gap-6">
+    <form action={action} onSubmit={keepFormOnSubmit(action)} className="flex flex-col gap-6">
       {initial.votingId && <input type="hidden" name="votingId" value={initial.votingId} />}
       <input type="hidden" name="billId" value={initial.billId} />
       {initial.agendaItemId && agendaOptions.length === 0 && <input type="hidden" name="agendaItemId" value={initial.agendaItemId} />}

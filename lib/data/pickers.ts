@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { bills, contactBills, contactParties, contacts, legislators } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { billLabel, houseLabel } from "@/lib/labels";
+import { originLabel } from "@/lib/manual";
 
 export type PickerItem = { id: string; label: string; sub?: string };
 
@@ -33,7 +34,7 @@ export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: strin
   const owned = billRows.filter((b) => b.ownerId === user.id).map((b) => b.id);
 
   return {
-    bills: billRows.map((b): PickerItem => ({ id: b.id, label: `${billLabel(b)} · ${houseLabel(b.house)}`, sub: b.summary || undefined })),
+    bills: billRows.map((b): PickerItem => ({ id: b.id, label: `${billLabel(b)} · ${originLabel(b)}`, sub: b.summary || undefined })),
     legislators: legislatorRows.map(
       (l): PickerItem => ({
         id: l.id,

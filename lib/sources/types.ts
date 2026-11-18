@@ -29,6 +29,6 @@ export const NOT_FOUND = "Projeto não encontrado na fonte oficial.";
 
 /** A busca das fontes pode devolver projetos parecidos: só vale o que tem o mesmo tipo, número e ano. */
 export function sameRef(ref: BillRefParts, type: unknown, number: unknown, year: unknown): boolean {
-  return String(type ?? "").toUpperCase() === ref.type.toUpperCase() && Number(number) === ref.number && Number(year) === ref.year;
+  return String(type ?? "").trim().toUpperCase() === ref.type.toUpperCase() && Number(number) === ref.number && Number(year) === ref.year;
 }
 export const UNEXPECTED = "Resposta inesperada da fonte oficial.";
