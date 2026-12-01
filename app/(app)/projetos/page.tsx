@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconChevronRight, IconDownload, IconFileText, IconPlus, IconScale, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconBriefcase, IconChevronRight, IconDownload, IconFileText, IconPlus, IconScale, IconSearch, IconSettings, IconTemperature } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listBills } from "@/lib/data/bills";
@@ -82,6 +82,12 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
 
       {/* No computador, estes atalhos estão na barra lateral. */}
       <div className="flex flex-wrap gap-2 lg:hidden">
+        <ButtonLink href="/relacionamento" variant="ghost" size="sm" icon={<IconTemperature stroke={1.75} />}>
+          Relacionamento
+        </ButtonLink>
+        <ButtonLink href="/stakeholders" variant="ghost" size="sm" icon={<IconBriefcase stroke={1.75} />}>
+          Stakeholders
+        </ButtonLink>
         <ButtonLink href="/aderencia" variant="ghost" size="sm" icon={<IconScale stroke={1.75} />}>
           Aderência
         </ButtonLink>
