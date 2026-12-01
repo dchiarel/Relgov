@@ -63,3 +63,17 @@ test("Casa: uma fonte fora do ar torna incerto mesmo o que foi achado na outra",
   const r = await resolveHouse(project("x"), ["camara", "senado"], fetcher({ camara: found("camara", "x"), senado: { ok: false, error: "HTTP 503" } }));
   expect(r).toEqual({ ok: false, reason: "fonte indisponível" });
 });
+
+test("Casa: ementa oficial claramente diferente descarta a Casa; sobra a que não informa ementa (ALRS)", async () => {
+  const r = await resolveHouse(
+    project("Assegura, no Estado do Rio Grande do Sul, ao consumidor adquirente de imóvel a entrega das chaves."),
+    ["camara", "senado", "alrs"],
+    fetcher({ camara: found("camara", "Dispõe sobre a concessão de benefício assistencial aos indivíduos."), alrs: found("alrs", "") }),
+  );
+  expect(r).toMatchObject({ ok: true, house: "alrs" });
+});
+
+test("Casa: duas Casas sem ementa continuam ambíguas", async () => {
+  const r = await resolveHouse(project("Qualquer coisa sobre comércio."), ["camara", "alrs"], fetcher({ camara: found("camara", ""), alrs: found("alrs", "") }));
+  expect(r).toEqual({ ok: false, reason: "ambíguo" });
+});

@@ -20,6 +20,9 @@ export function housesFor(houseText: string): House[] {
   return fold(houseText) === "CONGRESSO" ? ["camara", "senado"] : ["camara", "senado", "alrs"];
 }
 
+/** Abaixo disto, as ementas tratam de assuntos diferentes. */
+const DIFFERENT = 0.15;
+
 const words = (s: string) => new Set(fold(s).split(/[^A-Z0-9]+/).filter((w) => w.length >= 4));
 
 function similarity(a: string, b: string): number {
@@ -51,7 +54,12 @@ export async function resolveHouse(
   if (found.length === 1) return pick(found[0]);
   if (found.length > 1) {
     if (!p.summary.trim()) return { ok: false, reason: "ambíguo" };
-    const scored = found.map((b) => ({ b, s: similarity(p.summary, b.summary) })).sort((x, y) => y.s - x.s);
+    // Ementa oficial claramente diferente da do CMS descarta a Casa. A ALRS às vezes não informa
+    // ementa: nesse caso a Casa fica, e é escolhida se for a única que sobrar.
+    const kept = found.filter((b) => !b.summary.trim() || similarity(p.summary, b.summary) >= DIFFERENT);
+    if (kept.length === 1) return pick(kept[0]);
+    if (kept.length === 0) return { ok: false, reason: "ambíguo" };
+    const scored = kept.map((b) => ({ b, s: similarity(p.summary, b.summary) })).sort((x, y) => y.s - x.s);
     return scored[0].s - scored[1].s < 0.05 ? { ok: false, reason: "ambíguo" } : pick(scored[0].b);
   }
   return { ok: false, reason: "não encontrado" };
