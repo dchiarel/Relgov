@@ -1,34 +1,38 @@
 import Link from "next/link";
 import { Fragment } from "react";
+import { mentionSpans } from "@/lib/mentions";
 
 export type MentionTarget = { name: string; href?: string };
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Mostra o texto com "@Nome" destacado (e com link, quando a pessoa tem página). */
+/**
+ * Mostra o texto com "@Nome" destacado (e com link, quando a pessoa tem página). Usa a mesma regra
+ * do servidor: acento e maiúsculas não importam, e quando um nome começa outro vale o mais longo.
+ */
 export function MentionText({ text, people }: { text: string; people: MentionTarget[] }) {
-  const named = people.filter((p) => p.name.trim()).sort((a, b) => b.name.length - a.name.length);
-  if (!named.length || !text.includes("@")) return <>{text}</>;
-  const re = new RegExp(`@(${named.map((p) => escape(p.name)).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  const spans = mentionSpans(
+    text,
+    people.map((p) => p.name),
+  );
+  if (!spans.length) return <>{text}</>;
+  const cls = "rounded-sm bg-brand-soft px-0.5 font-medium text-brand-deep";
   const out: React.ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(re)) {
-    const at = m.index ?? 0;
-    out.push(text.slice(last, at));
-    const who = named.find((p) => p.name.toLowerCase() === m[1].toLowerCase());
-    const cls = "rounded-sm bg-brand-soft px-0.5 font-medium text-brand-deep";
+  for (const { start, end, index } of spans) {
+    out.push(text.slice(last, start));
+    const href = people[index].href;
+    const label = text.slice(start, end);
     out.push(
-      who?.href ? (
-        <Link key={at} href={who.href} className={`${cls} hover:underline`}>
-          {m[0]}
+      href ? (
+        <Link key={start} href={href} className={`${cls} hover:underline`}>
+          {label}
         </Link>
       ) : (
-        <span key={at} className={cls}>
-          {m[0]}
+        <span key={start} className={cls}>
+          {label}
         </span>
       ),
     );
-    last = at + m[0].length;
+    last = end;
   }
   out.push(text.slice(last));
   return (

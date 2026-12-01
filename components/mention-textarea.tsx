@@ -42,7 +42,7 @@ export function MentionTextarea({
   name: string;
   label: string;
   candidates: MentionCandidate[];
-  onMention: (id: string) => void;
+  onMention?: (id: string) => void;
   defaultValue?: string;
   maxLength: number;
   rows?: number;
@@ -81,7 +81,7 @@ export function MentionTextarea({
     setValue(next);
     onValueChange?.(next);
     setTrigger(null);
-    onMention(c.id);
+    onMention?.(c.id);
     requestAnimationFrame(() => {
       const el = ref.current;
       if (!el) return;

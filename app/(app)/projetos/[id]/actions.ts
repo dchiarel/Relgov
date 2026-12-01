@@ -17,8 +17,7 @@ export async function postCommentAction(_prev: ConversaState, fd: FormData): Pro
   const body = String(fd.get("body") ?? "");
   const asTask = fd.get("asTask") === "on";
   const dueDate = String(fd.get("dueDate") ?? "");
-  const mentionIds = fd.getAll("mention").map(String);
-  const r = await postComment(getDb(), user, billId, { body, mentionIds, asTask, dueDate: asTask ? dueDate || null : null }, todayInSaoPaulo());
+  const r = await postComment(getDb(), user, billId, { body, asTask, dueDate: asTask ? dueDate || null : null }, todayInSaoPaulo());
   if (!r.ok) return { errors: r.errors, values: { body, asTask, dueDate } };
   revalidatePath(`/projetos/${billId}`);
   if (r.taskId) revalidatePath("/tarefas");

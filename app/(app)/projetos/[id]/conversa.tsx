@@ -33,17 +33,15 @@ export function Conversa({
   today: string;
 }) {
   const [state, action, pending] = useActionState(postCommentAction, null);
-  const [claimed, setClaimed] = useState<string[]>([]);
   const [asTask, setAsTask] = useState(state?.values?.asTask ?? false);
   const listRef = useRef<HTMLOListElement>(null);
   const formKey = state?.ok ?? "form";
 
-  // Mensagem enviada: limpa as menções e a opção de tarefa, e mostra a mensagem nova.
+  // Mensagem enviada: limpa a opção de tarefa e mostra a mensagem nova.
   const [seenOk, setSeenOk] = useState(state?.ok);
   if (state?.ok !== seenOk) {
     setSeenOk(state?.ok);
     if (state?.ok) {
-      setClaimed([]);
       setAsTask(false);
     }
   }
@@ -103,9 +101,6 @@ export function Conversa({
 
       <form action={action} key={formKey} className="flex flex-col gap-3 border-t border-line bg-sunken/40 px-4 py-4 sm:px-5">
         <input type="hidden" name="billId" value={billId} />
-        {claimed.map((id) => (
-          <input key={id} type="hidden" name="mention" value={id} />
-        ))}
         <MentionTextarea
           name="body"
           label="Nova mensagem"
@@ -115,7 +110,6 @@ export function Conversa({
           placeholder="Escreva para a equipe. Use @ para mencionar alguém."
           candidates={candidates}
           defaultValue={state?.values?.body ?? ""}
-          onMention={(id) => setClaimed((ids) => (ids.includes(id) ? ids : [...ids, id]))}
           error={state?.errors?.body}
         />
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">

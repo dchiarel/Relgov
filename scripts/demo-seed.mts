@@ -213,8 +213,8 @@ console.log("Stakeholders: 2, com um registro cada.");
 
 // ---------- Conversa, tarefas, lembrete e avisos (fictícios) ----------
 const pec = bill["PEC 8/2025"];
-must(await postComment(db, ana, pec, { body: "@Usuário Demonstração, o gabinete pediu os dados por município até sexta.", mentionIds: [demo.id] }, today), "conversa");
-must(await postComment(db, bruno, pec, { body: "@Usuário Demonstração atualizar o estudo de impacto com os números de 2026", mentionIds: [demo.id], asTask: true, dueDate: addDays(today, 5) }, today), "conversa com tarefa");
+must(await postComment(db, ana, pec, { body: "@Usuário Demonstração, o gabinete pediu os dados por município até sexta." }, today), "conversa");
+must(await postComment(db, bruno, pec, { body: "@Usuário Demonstração atualizar o estudo de impacto com os números de 2026", asTask: true, dueDate: addDays(today, 5) }, today), "conversa com tarefa");
 const tasksDemo: [string, User, User, string | undefined, number | null][] = [
   ["Pedir audiência com a relatoria", carla, ana, pec, 7],
   ["Consolidar a posição das federações", demo, bruno, bill["PL 1087/2025"], 10],

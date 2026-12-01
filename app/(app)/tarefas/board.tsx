@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -157,7 +157,20 @@ export function TaskBoard({ initial }: { initial: Board }) {
     persist(id, status, null);
   };
 
-  const onDragStart = (e: DragStartEvent) => setDragId(String(e.active.id));
+  // Quadro antes de arrastar: volta a ele se o arraste for cancelado (Esc) ou solto fora das colunas.
+  const beforeDrag = useRef<Board | null>(null);
+  const restore = () => {
+    if (beforeDrag.current) setBoard(beforeDrag.current);
+    beforeDrag.current = null;
+  };
+  const onDragStart = (e: DragStartEvent) => {
+    beforeDrag.current = board;
+    setDragId(String(e.active.id));
+  };
+  const onDragCancel = () => {
+    setDragId(null);
+    restore();
+  };
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over) return;
     const id = String(active.id);
@@ -174,10 +187,10 @@ export function TaskBoard({ initial }: { initial: Board }) {
   };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragId(null);
-    if (!over) return;
+    const to = over ? findStatus(board, String(over.id)) : null;
+    if (!over || !to) return restore();
+    beforeDrag.current = null;
     const id = String(active.id);
-    const to = findStatus(board, String(over.id));
-    if (!to) return;
     const col = [...board[to]];
     const from = col.findIndex((t) => t.id === id);
     const overIdx = col.findIndex((t) => t.id === over.id);
@@ -226,7 +239,7 @@ export function TaskBoard({ initial }: { initial: Board }) {
       </div>
 
       {/* Computador: três colunas, arrastar e soltar */}
-      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
+      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
         <div className="hidden gap-3 lg:grid lg:grid-cols-3">
           {TASK_STATUSES.map((s) => (
             <Column key={s} status={s} items={board[s]} />

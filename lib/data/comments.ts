@@ -8,7 +8,8 @@ import { notify } from "@/lib/data/notifications";
 import { createTask } from "@/lib/data/tasks";
 import { MAX_TASK_TITLE, validateTask } from "@/lib/tasks/validate";
 
-export type CommentInput = { body: string; mentionIds: string[]; asTask?: boolean; dueDate?: string | null };
+/** As menções saem do texto: cada "@Nome Completo" de um colega ativo, escolhido na lista ou digitado. */
+export type CommentInput = { body: string; asTask?: boolean; dueDate?: string | null };
 export type CommentView = { id: string; authorId: string | null; authorName: string; body: string; createdAt: Date; deleted: boolean; taskId: string | null };
 
 const MAX_BODY = 5_000;
@@ -37,7 +38,7 @@ export async function postComment(
   if (!bill) return { ok: false, errors: { body: "Projeto não encontrado." } };
 
   const colleagues = await activeColleagues(db);
-  const mentioned = mentionedIds(body, colleagues, input.mentionIds.filter(isUuid));
+  const mentioned = mentionedIds(body, colleagues);
 
   let taskTitle = "";
   if (input.asTask) {
