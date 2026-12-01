@@ -71,4 +71,10 @@ test("escreve a nota técnica, outra pessoa aprova e o documento sai para impres
   await expect(page.getByRole("heading", { name: "Análise" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Transição curta", "Aumento de custos"]);
   await expect(page.getByText("RASCUNHO")).toHaveCount(0);
+
+  // Com a nota aprovada, a busca rápida acha o argumento
+  await page.goto("/");
+  await page.locator("header").getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("combobox", { name: "Buscar em todo o sistema" }).fill("Aumento de custos");
+  await expect(page.getByRole("option", { name: /Aumento de custos/ })).toBeVisible();
 });

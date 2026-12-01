@@ -5,6 +5,7 @@ import type { ContactView } from "@/lib/data/contacts";
 import { STATUS_LABEL } from "@/lib/contacts/validate";
 import { billLabel, formatDate, formatDateTime } from "@/lib/labels";
 import { Badge } from "@/components/ui/feedback";
+import { MentionText } from "@/components/mention-text";
 
 /** Histórico de contatos: linhas dentro de um painel, data à esquerda do autor. */
 export function ContactList({ contacts, userId, empty, showBills = true }: { contacts: ContactView[]; userId: string; empty: ReactNode; showBills?: boolean }) {
@@ -34,8 +35,11 @@ export function ContactList({ contacts, userId, empty, showBills = true }: { con
             {c.parties.map((p, i) => (
               <span key={i}>
                 {i > 0 && <span className="text-ink-faint"> e </span>}
-                {p.legislatorId ? (
-                  <Link href={`/parlamentares/${p.legislatorId}`} className="font-semibold text-ink hover:text-brand hover:underline">
+                {p.legislatorId || p.stakeholderId ? (
+                  <Link
+                    href={p.legislatorId ? `/parlamentares/${p.legislatorId}` : `/stakeholders/${p.stakeholderId}`}
+                    className="font-semibold text-ink hover:text-brand hover:underline"
+                  >
                     {p.name}
                   </Link>
                 ) : (
@@ -57,7 +61,14 @@ export function ContactList({ contacts, userId, empty, showBills = true }: { con
             </p>
           )}
 
-          <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-soft">{c.content}</p>
+          <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-soft">
+            <MentionText
+              text={c.content}
+              people={c.parties
+                .filter((p) => p.legislatorId || p.stakeholderId)
+                .map((p) => ({ name: p.name, href: p.legislatorId ? `/parlamentares/${p.legislatorId}` : `/stakeholders/${p.stakeholderId}` }))}
+            />
+          </p>
 
           {(c.result || c.nextAction) && (
             <dl className="mt-3 grid gap-1.5 rounded-control bg-sunken px-3 py-2.5 text-[13px]">

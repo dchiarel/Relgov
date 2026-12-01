@@ -29,6 +29,6 @@ test("uma busca acha projetos, parlamentares e registros", async () => {
 });
 
 test("busca curta não procura nada; número acha o projeto", async () => {
-  expect(await globalSearch(db, ana, "j")).toEqual({ bills: [], legislators: [], contacts: [] });
+  expect(await globalSearch(db, ana, "j")).toEqual({ bills: [], legislators: [], stakeholders: [], arguments: [], contacts: [] });
   expect((await globalSearch(db, ana, "PEC 8/2025")).bills.map((b) => b.label)).toEqual(["PEC 8/2025"]);
 });

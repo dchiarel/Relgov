@@ -1,11 +1,13 @@
 import { and, asc, desc, eq, or } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { bills, contactBills, contactParties, contacts, legislators } from "@/db/schema";
+import { bills, contactBills, contactParties, contacts, legislators, stakeholders } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { billLabel, houseLabel } from "@/lib/labels";
 import { originLabel } from "@/lib/manual";
 
 export type PickerItem = { id: string; label: string; sub?: string; avatar?: boolean };
+/** Quem pode ser marcado com @ no registro. */
+export type PersonItem = PickerItem & { kind: "legislator" | "stakeholder" };
 
 /** Dados das buscas da tela de registro: tudo vai para o celular de uma vez, e a busca é instantânea. */
 export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: string[] = []) {
@@ -31,18 +33,26 @@ export async function pickerData(db: Db, user: User, alwaysIncludeBillIds: strin
     .where(eq(contacts.authorId, user.id))
     .orderBy(desc(contacts.createdAt))
     .limit(20);
+  const stakeholderRows = await db.select().from(stakeholders).where(eq(stakeholders.active, true)).orderBy(asc(stakeholders.name));
   const owned = billRows.filter((b) => b.ownerId === user.id).map((b) => b.id);
+
+  const legislatorItems = legislatorRows.map(
+    (l): PickerItem => ({
+      id: l.id,
+      label: l.name,
+      sub: [l.party && (l.house === "alrs" ? l.party : `${l.party}-${l.state}`), houseLabel(l.house)].filter(Boolean).join(" · "),
+      avatar: true,
+    }),
+  );
+  const people: PersonItem[] = [
+    ...legislatorItems.map((l) => ({ ...l, kind: "legislator" as const })),
+    ...stakeholderRows.map((s) => ({ id: s.id, label: s.name, sub: [s.role, s.organization].filter(Boolean).join(" · "), avatar: true, kind: "stakeholder" as const })),
+  ].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 
   return {
     bills: billRows.map((b): PickerItem => ({ id: b.id, label: `${billLabel(b)} · ${originLabel(b)}`, sub: b.summary || undefined })),
-    legislators: legislatorRows.map(
-      (l): PickerItem => ({
-        id: l.id,
-        label: l.name,
-        sub: [l.party && (l.house === "alrs" ? l.party : `${l.party}-${l.state}`), houseLabel(l.house)].filter(Boolean).join(" · "),
-        avatar: true,
-      }),
-    ),
+    legislators: legislatorItems,
+    people,
     suggestedBillIds: [...new Set([...recentBills.map((r) => r.id), ...owned])],
     suggestedLegislatorIds: [...new Set(recentLegislators.map((r) => r.id).filter((id): id is string => !!id))],
   };

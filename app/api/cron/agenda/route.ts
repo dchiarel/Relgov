@@ -5,6 +5,7 @@ import { collectAgenda } from "@/lib/data/agenda";
 import { refreshPendingBills } from "@/lib/data/bills";
 import { refreshStaleHistories } from "@/lib/data/timeline";
 import { notifyAgenda, remindUnrecordedVotes } from "@/lib/data/notify";
+import { generateDueReminders } from "@/lib/data/notifications";
 import { sendMail } from "@/lib/mail";
 import { sourceFor } from "@/lib/sources";
 
@@ -44,5 +45,8 @@ export async function GET(request: Request) {
   // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
   const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000);
 
-  return Response.json({ today, collected, notified, votesReminder, bills, history });
+  // Lembretes pessoais que venceram viram avisos no sino (o sino também gera ao abrir).
+  const reminders = await generateDueReminders(db, new Date());
+
+  return Response.json({ today, collected, notified, votesReminder, bills, history, reminders });
 }

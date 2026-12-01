@@ -12,8 +12,21 @@ const initials = (name: string) =>
     .join("");
 
 /** Foto oficial do parlamentar; sem foto (ou se ela falhar), as iniciais. */
-export function LegislatorAvatar({ id, name, size = 40, className = "" }: { id: string; name: string; size?: number; className?: string }) {
-  const [failed, setFailed] = useState(false);
+export function LegislatorAvatar({
+  id,
+  name,
+  size = 40,
+  className = "",
+  photo = true,
+}: {
+  id: string;
+  name: string;
+  size?: number;
+  className?: string;
+  /** false: só as iniciais (stakeholders e colegas não têm foto oficial). */
+  photo?: boolean;
+}) {
+  const [failed, setFailed] = useState(!photo);
   const box = { width: size, height: size };
   if (failed) {
     return (
