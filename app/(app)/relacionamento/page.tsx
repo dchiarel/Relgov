@@ -87,7 +87,7 @@ export default async function RelacionamentoPage({ searchParams }: { searchParam
         </p>
       </PageHeader>
 
-      <nav aria-label="Grupos" className="flex flex-wrap gap-2">
+      <nav aria-label="Grupos" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
         {[{ key: "", label: "Todos", n: all.length }, ...REL_GROUPS.map((g) => ({ key: g, label: GROUP_LABEL[g], n: all.filter((p) => p.group === g).length }))].map((t) => {
           const active = t.key === group;
           return (
@@ -95,7 +95,7 @@ export default async function RelacionamentoPage({ searchParams }: { searchParam
               key={t.key || "todos"}
               href={href(t.key, q)}
               aria-current={active ? "page" : undefined}
-              className={`flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium transition-colors ${
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium transition-colors ${
                 active ? "border-brand bg-brand text-white" : "border-line-strong bg-surface text-ink-soft hover:bg-sunken"
               }`}
             >
