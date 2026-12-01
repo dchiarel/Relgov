@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  IconBriefcase,
   IconCalendarEvent,
+  IconChecklist,
   IconDownload,
   IconFileText,
   IconHome,
@@ -15,14 +17,17 @@ import {
 
 type Item = { href: string; label: string; icon: Icon };
 
+// "Registrar" no meio da barra do celular, ao alcance do polegar.
 const MAIN: Item[] = [
   { href: "/", label: "Início", icon: IconHome },
-  { href: "/registros/novo", label: "Registrar", icon: IconPencilPlus },
   { href: "/pauta", label: "Em pauta", icon: IconCalendarEvent },
+  { href: "/registros/novo", label: "Registrar", icon: IconPencilPlus },
+  { href: "/tarefas", label: "Tarefas", icon: IconChecklist },
   { href: "/projetos", label: "Projetos", icon: IconFileText },
 ];
 
 const EXTRA: Item[] = [
+  { href: "/stakeholders", label: "Stakeholders", icon: IconBriefcase },
   { href: "/aderencia", label: "Aderência", icon: IconScale },
   { href: "/exportar", label: "Exportar dados", icon: IconDownload },
 ];
@@ -42,7 +47,7 @@ export function BottomNav() {
       aria-label="Principal"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
     >
-      <ul className="mx-auto grid h-16 max-w-xl grid-cols-4">
+      <ul className="mx-auto grid h-16 max-w-xl grid-cols-5">
         {MAIN.map(({ href, label, icon: Ico }) => {
           const active = isActive(pathname, href);
           const primary = href === "/registros/novo";

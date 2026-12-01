@@ -6,6 +6,7 @@ import { Wordmark } from "@/components/brand";
 import { BottomNav, SideNav } from "@/components/nav";
 import { ButtonLink } from "@/components/ui/button";
 import { QuickSearch } from "@/components/quick-search";
+import { Bell } from "@/components/bell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -23,6 +24,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ButtonLink href="/registros/novo" icon={<IconPencilPlus stroke={2} />} className="mx-1">
             Registrar contato
           </ButtonLink>
+          <div className="-mb-4 flex flex-col">
+            <Bell variant="bar" />
+          </div>
           <SideNav isAdmin={user.role === "admin"} />
         </div>
         <div className="border-t border-line p-3">
@@ -56,9 +60,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <div className="flex items-center">
             <QuickSearch variant="icon" />
+            <Bell variant="icon" />
             <Link
               href="/trocar-senha"
-              className="flex h-11 max-w-36 items-center gap-1.5 rounded-control px-2 text-sm text-ink-soft hover:text-ink"
+              className="flex h-11 max-w-28 items-center gap-1.5 rounded-control px-2 text-sm text-ink-soft hover:text-ink"
               title="Trocar senha"
             >
               <IconUserCircle className="size-[22px] shrink-0" stroke={1.5} />

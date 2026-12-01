@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { IconCheckbox, IconFileText, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute } from "@tabler/icons-react";
+import { IconBell, IconCheckbox, IconChecklist, IconFileText, IconMapPin, IconMessageCircle, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute } from "@tabler/icons-react";
 import { getTimeline } from "@/lib/data/timeline";
 import { Timeline } from "@/components/timeline";
 import { isManual, originLabel } from "@/lib/manual";
@@ -20,6 +20,13 @@ import { inputClass } from "@/components/ui/field";
 import { Badge, EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
 import { refreshHistoryAction, setOwnerAction, setPositionAction, trackAction, untrackAction } from "../actions";
+import { listTasksForBill } from "@/lib/data/tasks";
+import { activeColleagues, listComments } from "@/lib/data/comments";
+import { listMyRemindersForBill } from "@/lib/data/reminders";
+import { todayInSaoPaulo } from "@/lib/dates";
+import { TaskRow } from "@/components/task-row";
+import { Conversa } from "./conversa";
+import { Lembretes } from "./lembrete-form";
 
 export const metadata = { title: "Projeto" };
 
@@ -36,6 +43,14 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const votingList = await listVotingsForBill(db, user, id);
   const note = await getNoteState(db, user, id);
   const timeline = await getTimeline(db, user, id, { votings: votingList });
+  const today = todayInSaoPaulo();
+  const [taskList, conversa, colleagues, myReminders] = await Promise.all([
+    listTasksForBill(db, user, id, today),
+    listComments(db, user, id),
+    activeColleagues(db),
+    listMyRemindersForBill(db, user, id, today),
+  ]);
+  const openTasks = taskList.filter((t) => t.status !== "done");
   const position = bill.position as Position;
   const positionBy = team.find((p) => p.id === bill.positionUpdatedBy)?.name;
   const manual = isManual(bill);
@@ -182,6 +197,47 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             {note.approved || note.draft ? "Abrir nota" : "Começar nota"}
           </ButtonLink>
         </div>
+      </Panel>
+
+      <Panel
+        id="tarefas"
+        title="Tarefas"
+        icon={<IconChecklist stroke={1.75} />}
+        description={taskList.length ? `${openTasks.length} em aberto${taskList.length > openTasks.length ? `, ${taskList.length - openTasks.length} feita${taskList.length - openTasks.length > 1 ? "s" : ""}` : ""}` : undefined}
+        flush
+        actions={
+          <ButtonLink href={`/tarefas/nova?projeto=${bill.id}`} variant="ghost" size="sm" icon={<IconPlus stroke={2} />}>
+            Nova tarefa
+          </ButtonLink>
+        }
+      >
+        {taskList.length ? (
+          <ul className="divide-y divide-line">
+            {taskList.map((t) => (
+              <TaskRow key={t.id} task={t} showBill={false} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={<IconChecklist stroke={1.75} />} title="Nenhuma tarefa neste projeto">
+            Crie uma tarefa aqui ou, na conversa abaixo, mencione um colega com @ e marque “Criar como tarefa”.
+          </EmptyState>
+        )}
+      </Panel>
+
+      <Panel id="conversa" title="Conversa da equipe" icon={<IconMessageCircle stroke={1.75} />} description="Só a equipe vê" flush>
+        <Conversa
+          billId={bill.id}
+          userId={user.id}
+          isAdmin={user.role === "admin"}
+          comments={conversa.items}
+          hasMore={conversa.hasMore}
+          colleagues={colleagues}
+          today={today}
+        />
+      </Panel>
+
+      <Panel id="lembretes" title="Meus lembretes" icon={<IconBell stroke={1.75} />} description="Só você vê. O aviso chega no sino.">
+        <Lembretes billId={bill.id} today={today} reminders={myReminders} />
       </Panel>
 
       <Panel

@@ -183,3 +183,8 @@ export async function listTasksForBill(db: Db, _user: User, billId: string, toda
     asc(tasks.createdAt),
   ]);
 }
+
+export async function getTask(db: Db, _user: User, id: string, today: string): Promise<TaskView | null> {
+  if (!isUuid(id)) return null;
+  return (await selectViews(db, eq(tasks.id, id), today, [asc(tasks.ord)]))[0] ?? null;
+}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconCalendarEvent, IconCheck, IconCheckbox, IconChecklist, IconPencilPlus } from "@tabler/icons-react";
+import { IconBell, IconCalendarEvent, IconCheck, IconCheckbox, IconChecklist, IconListCheck, IconPencilPlus } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { todayInSaoPaulo } from "@/lib/dates";
@@ -14,6 +14,9 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { Panel, RowList } from "@/components/ui/layout";
 import { completeContactAction } from "./registros/actions";
+import { listMyOpenTasks } from "@/lib/data/tasks";
+import { listMyReminders } from "@/lib/data/reminders";
+import { TaskRow } from "@/components/task-row";
 
 const greeting = () => {
   const h = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }).format(new Date()));
@@ -32,6 +35,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const myAgenda = await listUpcomingAgenda(db, user, today, { ownerId: user.id });
   const unrecorded = await listUnrecordedVotes(db, user, today, { ownerId: user.id });
   const byId = new Map(open.map((c) => [c.id, c]));
+  const [myTasks, myReminders] = await Promise.all([listMyOpenTasks(db, user, today, 8), listMyReminders(db, user, today, new Date())]);
   const firstName = user.name.split(" ")[0];
 
   return (
@@ -71,6 +75,51 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           }
         />
       </Panel>
+
+      <Panel
+        title="Minhas tarefas"
+        icon={<IconListCheck stroke={1.75} />}
+        description={myTasks.length ? "Atrasadas primeiro, depois por prazo" : undefined}
+        flush
+        actions={
+          <Link href="/tarefas" className="flex h-9 items-center rounded-control px-2 text-sm font-medium text-brand hover:bg-brand-soft">
+            Ver quadro
+          </Link>
+        }
+      >
+        {myTasks.length ? (
+          <ul className="divide-y divide-line">
+            {myTasks.map((t) => (
+              <TaskRow key={t.id} task={t} showAssignee={false} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={<IconListCheck stroke={1.75} />} title="Nenhuma tarefa com você">
+            Quando alguém da equipe passar uma tarefa para você, ela aparece aqui e no sino.
+          </EmptyState>
+        )}
+      </Panel>
+
+      {myReminders.length > 0 && (
+        <Panel title="Meus lembretes" icon={<IconBell stroke={1.75} />} description="Próximos 7 dias" flush>
+          <ul className="divide-y divide-line">
+            {myReminders.map((r) => (
+              <li key={r.id}>
+                <Link href={`/projetos/${r.billId}#lembretes`} className="flex min-h-14 items-start gap-3 px-4 py-3 transition-colors hover:bg-sunken sm:px-5">
+                  <IconBell className={`mt-0.5 size-5 shrink-0 ${r.due ? "text-gold-ink" : "text-ink-faint"}`} stroke={1.75} aria-hidden />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-[15px] font-medium text-ink">{r.text}</span>
+                    <span className="text-[13px] text-ink-faint tabular">
+                      {r.billLabel} · {formatDate(r.eventDate)}
+                      {r.eventTime ? ` às ${r.eventTime.replace(":", "h")}` : ""}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       {unrecorded.length > 0 && (
         <Panel title="Votos não registrados" icon={<IconCheckbox stroke={1.75} />} description="Projetos que estiveram em pauta. Registre a votação ou diga que ela não houve." flush>

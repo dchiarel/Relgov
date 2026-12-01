@@ -4,7 +4,7 @@ import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import { allowedEmails, bills, notifications, tasks, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { createTask, deleteTask, listBoard, listMyOpenTasks, listTasksForBill, moveTask, updateTask } from "@/lib/data/tasks";
+import { createTask, deleteTask, getTask, listBoard, listMyOpenTasks, listTasksForBill, moveTask, updateTask } from "@/lib/data/tasks";
 
 let db: Db;
 let ana: User;
@@ -118,4 +118,11 @@ test("apagar: só quem criou ou admin", async () => {
   const id2 = await make(ana, "Y");
   expect(await deleteTask(db, ana, id2)).toBe(true);
   expect(await db.select().from(tasks)).toHaveLength(0);
+});
+
+test("getTask devolve a tarefa com responsável e projeto", async () => {
+  const id = await make(ana, "Ver", { assigneeId: bia.id, billId, details: "detalhe" });
+  const t = await getTask(db, ana, id, TODAY);
+  expect(t).toMatchObject({ title: "Ver", details: "detalhe", assignee: { id: bia.id }, bill: { id: billId, label: "PL 10/2025" } });
+  expect(await getTask(db, ana, "x", TODAY)).toBeNull();
 });
