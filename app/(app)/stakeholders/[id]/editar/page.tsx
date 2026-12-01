@@ -18,7 +18,19 @@ export default async function EditarStakeholderPage({ params }: { params: Promis
       <Panel>
         <StakeholderForm
           id={s.id}
-          initial={{ name: s.name, role: s.role, organization: s.organization, sphere: s.sphere ?? "", city: s.city, email: s.email, phone: s.phone, notes: s.notes }}
+          initial={{
+            name: s.name,
+            role: s.role,
+            organization: s.organization,
+            sphere: s.sphere ?? "",
+            city: s.city,
+            email: s.email,
+            phone: s.phone,
+            notes: s.notes,
+            birthDay: s.birthDay ? String(s.birthDay) : "",
+            birthMonth: s.birthMonth ? String(s.birthMonth) : "",
+            birthYear: s.birthYear ? String(s.birthYear) : "",
+          }}
         />
       </Panel>
     </div>

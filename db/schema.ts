@@ -1,4 +1,4 @@
-import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -310,13 +310,23 @@ export const stakeholders = pgTable(
     email: text('email').notNull().default(''),
     phone: text('phone').notNull().default(''),
     notes: text('notes').notNull().default(''),
+    // Aniversário: dia e mês; o ano é opcional (muitas vezes não se sabe).
+    birthDay: smallint('birth_day'),
+    birthMonth: smallint('birth_month'),
+    birthYear: smallint('birth_year'),
     // Desativado (deixou o cargo): some da @ e das listas; a página e o histórico ficam.
     active: boolean('active').notNull().default(true),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('stakeholders_sphere_check', sql`${t.sphere} is null or ${t.sphere} in ('municipal','estadual','federal')`)],
+  (t) => [
+    check('stakeholders_sphere_check', sql`${t.sphere} is null or ${t.sphere} in ('municipal','estadual','federal')`),
+    check(
+      'stakeholders_birth_check',
+      sql`(${t.birthDay} is null and ${t.birthMonth} is null and ${t.birthYear} is null) or (${t.birthDay} between 1 and 31 and ${t.birthMonth} between 1 and 12)`,
+    ),
+  ],
 )
 
 /** Conversa da equipe na página do projeto. */

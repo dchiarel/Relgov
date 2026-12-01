@@ -46,3 +46,28 @@ test("cadastra stakeholder, registra contato com @ e assessor, e a página dele 
   await expect(history).toBeVisible();
   await expect(page.getByText("@Deputada Teste Fulana")).toBeVisible();
 });
+
+test("data de nascimento: aniversário hoje aparece no quadro da lista", async ({ page }) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const [, m, d] = today.split("-").map(Number);
+  await page.goto("/stakeholders/novo");
+  await page.getByLabel("Nome").fill("Aniversariante Teste");
+  await page.getByLabel("Cargo").fill("Prefeita");
+  await page.getByLabel("Dia").selectOption(String(d));
+  await page.getByLabel("Mês").selectOption(String(m));
+  await page.getByLabel("Ano").fill("1980");
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+  await expect(page.getByText(/Aniversário: .* de 1980/)).toBeVisible();
+
+  await page.goto("/stakeholders");
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: /Aniversariantes dos próximos 30 dias/ }) });
+  await expect(panel.getByRole("link", { name: /Aniversariante Teste.*hoje/ })).toBeVisible();
+
+  // Só o dia, sem o mês: o servidor recusa e explica
+  await page.goto("/stakeholders/novo");
+  await page.getByLabel("Nome").fill("Sem mês");
+  await page.getByLabel("Cargo").fill("Vereador");
+  await page.getByLabel("Dia").selectOption("5");
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+  await expect(page.getByText("Informe o dia e o mês do aniversário (o ano é opcional).")).toBeVisible();
+});

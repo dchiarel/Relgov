@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { IconMail, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
+import { IconCake, IconMail, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { getStakeholder } from "@/lib/data/stakeholders";
 import { listContactsForStakeholder } from "@/lib/data/contacts";
 import { SPHERE_LABEL, type Sphere } from "@/lib/stakeholders/validate";
+import { birthdayLabel } from "@/lib/stakeholders/birthdays";
 import { formatDate } from "@/lib/labels";
 import { ContactList } from "@/components/contact-list";
 import { LegislatorAvatar } from "@/components/legislator-avatar";
@@ -59,6 +60,12 @@ export default async function StakeholderPage({ params, searchParams }: { params
             <span className="flex min-h-8 items-center gap-1.5">
               <IconMapPin className="size-4 text-ink-faint" stroke={1.75} aria-hidden />
               {s.city}
+            </span>
+          )}
+          {s.birthDay && (
+            <span className="flex min-h-8 items-center gap-1.5">
+              <IconCake className="size-4 text-ink-faint" stroke={1.75} aria-hidden />
+              Aniversário: {birthdayLabel(s)}
             </span>
           )}
           {s.email && (

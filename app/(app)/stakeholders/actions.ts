@@ -8,7 +8,7 @@ import { createStakeholder, setStakeholderActive, updateStakeholder } from "@/li
 
 export type StakeholderFormState = { errors?: Record<string, string>; values?: Record<string, string> } | null;
 
-const FIELDS = ["name", "role", "organization", "sphere", "city", "email", "phone", "notes"] as const;
+const FIELDS = ["name", "role", "organization", "sphere", "city", "email", "phone", "notes", "birthDay", "birthMonth", "birthYear"] as const;
 
 export async function saveStakeholderAction(_prev: StakeholderFormState, fd: FormData): Promise<StakeholderFormState> {
   const user = await requireUser();

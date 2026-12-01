@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { IconBriefcase, IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconBriefcase, IconCake, IconPlus, IconSearch } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
-import { listStakeholders, stakeholderSub } from "@/lib/data/stakeholders";
+import { listStakeholders, listUpcomingBirthdays, stakeholderSub } from "@/lib/data/stakeholders";
+import { BIRTHDAY_WINDOW, inDaysLabel } from "@/lib/stakeholders/birthdays";
+import { todayInSaoPaulo } from "@/lib/dates";
 import { SPHERES, SPHERE_LABEL, type Sphere } from "@/lib/stakeholders/validate";
 import { LegislatorAvatar } from "@/components/legislator-avatar";
 import { ButtonLink } from "@/components/ui/button";
@@ -16,7 +18,10 @@ export default async function StakeholdersPage({ searchParams }: { searchParams:
   const user = await requireUser();
   const { q = "", esfera = "", inativos } = await searchParams;
   const sphere = SPHERES.includes(esfera as Sphere) ? esfera : "";
-  const list = await listStakeholders(getDb(), user, { q, sphere: sphere || undefined, includeInactive: inativos === "1" });
+  const [list, birthdays] = await Promise.all([
+    listStakeholders(getDb(), user, { q, sphere: sphere || undefined, includeInactive: inativos === "1" }),
+    listUpcomingBirthdays(getDb(), user, todayInSaoPaulo()),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -30,6 +35,36 @@ export default async function StakeholdersPage({ searchParams }: { searchParams:
       >
         <p>Secretários, ministros, governadores, prefeitos e outras pessoas fora do Legislativo. Marque-os com @ ao registrar um contato.</p>
       </PageHeader>
+
+      <Panel
+        title={`Aniversariantes dos próximos ${BIRTHDAY_WINDOW} dias`}
+        icon={<IconCake stroke={1.75} />}
+        description={birthdays.length ? undefined : "Ninguém faz aniversário nesse período. Cadastre a data de nascimento em “Editar dados”."}
+        flush
+      >
+        {birthdays.length > 0 && (
+          <ul className="divide-y divide-line">
+            {birthdays.map((b) => (
+              <li key={b.id}>
+                <Link href={`/stakeholders/${b.id}`} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-sunken sm:px-5">
+                  <LegislatorAvatar id={b.id} name={b.name} size={40} photo={false} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-medium text-ink">{b.name}</span>
+                    <span className="truncate text-[13px] text-ink-faint">{stakeholderSub(b)}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                    <span className={`text-[14px] font-medium ${b.inDays === 0 ? "text-brand" : "text-ink"}`}>{inDaysLabel(b.inDays)}</span>
+                    <span className="text-[12px] text-ink-faint">
+                      {b.date.slice(8, 10)}/{b.date.slice(5, 7)}
+                      {b.turning !== null && ` · faz ${b.turning} anos`}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
 
       <form method="get" className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-48 flex-[2] flex-col gap-1 text-[13px] font-medium text-ink-soft">

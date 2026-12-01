@@ -3,7 +3,7 @@ import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import { allowedEmails, bills, legislators, noteArguments, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { createStakeholder, getStakeholder, listStakeholders, setStakeholderActive, updateStakeholder } from "@/lib/data/stakeholders";
+import { createStakeholder, getStakeholder, listStakeholders, listUpcomingBirthdays, setStakeholderActive, updateStakeholder } from "@/lib/data/stakeholders";
 import { listContactsForLegislator, listContactsForStakeholder, saveContact } from "@/lib/data/contacts";
 import { pickerData } from "@/lib/data/pickers";
 import { exportCsv } from "@/lib/data/export";
@@ -136,4 +136,22 @@ test("busca rápida acha stakeholder por cargo e argumento de nota aprovada", as
   expect(res.arguments[0].href).toBe(`/imprimir/notas/${draft}#arg-${argId}`);
   const s = await globalSearch(db, ana, "fazenda");
   expect(s.stakeholders).toEqual([{ id, label: "Pedro Souza", sub: "Secretário da Fazenda · Governo do Estado do RS", href: `/stakeholders/${id}`, avatar: true }]);
+});
+
+test("aniversário: grava, apaga e lista os próximos 30 dias só de quem está no cargo", async () => {
+  const id = await mk({ ...sec, birthDay: "10", birthMonth: "12", birthYear: "1970" } as typeof sec);
+  expect(await getStakeholder(db, ana, id)).toMatchObject({ birthDay: 10, birthMonth: 12, birthYear: 1970 });
+  const other = await mk({ ...sec, name: "Maria Lima", birthDay: "5", birthMonth: "12" } as typeof sec);
+  await mk({ ...sec, name: "Longe", birthDay: "5", birthMonth: "6" } as typeof sec);
+  const gone = await mk({ ...sec, name: "Saiu", birthDay: "2", birthMonth: "12" } as typeof sec);
+  await setStakeholderActive(db, ana, gone, false);
+
+  expect((await listUpcomingBirthdays(db, ana, TODAY)).map((b) => [b.name, b.inDays, b.turning])).toEqual([
+    ["Maria Lima", 4, null],
+    ["Pedro Souza", 9, 56],
+  ]);
+
+  expect((await updateStakeholder(db, ana, other, { ...sec, name: "Maria Lima" })).ok).toBe(true);
+  expect(await getStakeholder(db, ana, other)).toMatchObject({ birthDay: null, birthMonth: null, birthYear: null });
+  expect((await createStakeholder(db, ana, { ...sec, birthDay: "31", birthMonth: "4" } as typeof sec)).ok).toBe(false);
 });

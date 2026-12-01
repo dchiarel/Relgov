@@ -199,8 +199,13 @@ const must = <T extends { ok: boolean }>(r: T, what: string) => {
   if (!r.ok) throw new Error(`${what}: ${JSON.stringify(r)}`);
   return r as Extract<T, { ok: true }>;
 };
-const sec = must(await createStakeholder(db, demo, { name: "Secretária Exemplo", role: "Secretária da Fazenda", organization: "Governo do Estado (exemplo)", sphere: "estadual", city: "Porto Alegre" }), "stakeholder");
-const pref = must(await createStakeholder(db, demo, { name: "Prefeito Exemplo", role: "Prefeito", organization: "Prefeitura (exemplo)", sphere: "municipal", city: "Caxias do Sul" }), "stakeholder");
+// Aniversários de exemplo dentro dos próximos 30 dias, para o quadro da lista aparecer.
+const birth = (offset: number, year?: number) => {
+  const d = addDays(today, offset);
+  return { birthDay: String(Number(d.slice(8, 10))), birthMonth: String(Number(d.slice(5, 7))), birthYear: year ? String(year) : "" };
+};
+const sec = must(await createStakeholder(db, demo, { name: "Secretária Exemplo", role: "Secretária da Fazenda", organization: "Governo do Estado (exemplo)", sphere: "estadual", city: "Porto Alegre", ...birth(3, 1972) }), "stakeholder");
+const pref = must(await createStakeholder(db, demo, { name: "Prefeito Exemplo", role: "Prefeito", organization: "Prefeitura (exemplo)", sphere: "municipal", city: "Caxias do Sul", ...birth(17) }), "stakeholder");
 must(
   await saveContact(db, demo, { billIds: [bill["PL 100/2025"]].filter(Boolean), parties: [{ stakeholderId: sec.id, viaAide: true, aideName: "Assessor Exemplo" }], date: addDays(today, -4), content: "Exemplo: conversa com @Secretária Exemplo sobre o impacto do projeto na arrecadação do comércio.", status: "done" }, today),
   "registro com stakeholder",
