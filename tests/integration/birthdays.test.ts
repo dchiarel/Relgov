@@ -103,3 +103,22 @@ test("aniversariantes: stakeholders e parlamentares do mesmo grupo do Relacionam
   expect(list[1]).toMatchObject({ href: `/parlamentares/${est.id}`, photo: true, sub: "PX-RS · ALRS" });
   expect(list[2]).toMatchObject({ photo: false, sub: "Secretária · Governo" });
 });
+
+test("um erro ao gravar não derruba a rodada inteira", async () => {
+  const a = await leg("camara", "Dep. A");
+  const b = await leg("camara", "Dep. B");
+  const camara = fakeSource({ [a.officialId]: "1965-02-13", [b.officialId]: "1966-03-14" });
+  let first = true;
+  const flaky = new Proxy(db, {
+    get(target, prop, recv) {
+      if (prop === "update" && first) {
+        first = false;
+        return () => {
+          throw new Error("falha no banco");
+        };
+      }
+      return Reflect.get(target, prop, recv);
+    },
+  }) as Db;
+  expect(await syncBirthdates(flaky, { camara: camara.src, senado: fakeSource({}).src }, NOW, 1)).toEqual({ updated: 1, failed: 1 });
+});

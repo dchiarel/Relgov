@@ -294,3 +294,10 @@ test("nascimento ausente ou fora do formato vira null; erro HTTP vira erro", asy
   expect(await sourceFor("camara", fora).fetchBirthdate!("3")).toEqual({ ok: false, error: "HTTP 503" });
   expect(sourceFor("alrs").fetchBirthdate).toBeUndefined();
 });
+
+test("data de nascimento impossível na fonte vira null", async () => {
+  for (const bad of ["1960-13-05", "0000-00-00", "1970-02-30"]) {
+    const f = fakeFetch([{ match: "/deputados/9", body: JSON.stringify({ dados: { id: 9, dataNascimento: bad } }) }]);
+    expect(await sourceFor("camara", f).fetchBirthdate!("9")).toEqual({ ok: true, data: null });
+  }
+});

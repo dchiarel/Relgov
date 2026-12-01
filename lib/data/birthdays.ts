@@ -64,8 +64,13 @@ export async function syncBirthdates(
         continue;
       }
       const [y, m, d] = r.data ? r.data.split("-").map(Number) : [null, null, null];
-      await db.update(legislators).set({ birthDay: d, birthMonth: m, birthYear: y, birthCheckedAt: now }).where(eq(legislators.id, item.id));
-      if (r.data) updated++;
+      try {
+        await db.update(legislators).set({ birthDay: d, birthMonth: m, birthYear: y, birthCheckedAt: now }).where(eq(legislators.id, item.id));
+        if (r.data) updated++;
+      } catch (err) {
+        console.error("Falha ao gravar a data de nascimento:", err);
+        failed++;
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));

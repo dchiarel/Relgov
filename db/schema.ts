@@ -65,7 +65,14 @@ export const legislators = pgTable(
     // Última consulta da data na fonte, para não perguntar toda semana por quem a fonte não informa.
     birthCheckedAt: timestamp('birth_checked_at', { withTimezone: true }),
   },
-  (t) => [unique('legislators_house_official_id').on(t.house, t.officialId), check('legislators_house_check', HOUSE_CHECK(t.house))],
+  (t) => [
+    unique('legislators_house_official_id').on(t.house, t.officialId),
+    check('legislators_house_check', HOUSE_CHECK(t.house)),
+    check(
+      'legislators_birth_check',
+      sql`(${t.birthDay} is null and ${t.birthMonth} is null and ${t.birthYear} is null) or (${t.birthDay} between 1 and 31 and ${t.birthMonth} between 1 and 12)`,
+    ),
+  ],
 )
 
 export const bills = pgTable(

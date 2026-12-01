@@ -1,0 +1,1 @@
+ALTER TABLE "legislators" ADD CONSTRAINT "legislators_birth_check" CHECK (("legislators"."birth_day" is null and "legislators"."birth_month" is null and "legislators"."birth_year" is null) or ("legislators"."birth_day" between 1 and 31 and "legislators"."birth_month" between 1 and 12));

@@ -11,7 +11,7 @@ export function LegislatorBirthForm({ id, initial }: { id: string; initial: { bi
   const [state, action, pending] = useActionState(saveLegislatorBirthAction, null);
   const value = state?.values ?? initial;
   return (
-    <details className="group" open={!!state?.error}>
+    <details className="group" open={!!state?.error || !!state?.ok}>
       <summary className="flex min-h-9 w-fit cursor-pointer items-center text-sm font-medium text-brand hover:underline">
         {initial.birthDay ? "Alterar data de nascimento" : "Lançar data de nascimento"}
       </summary>
