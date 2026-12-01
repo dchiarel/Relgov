@@ -39,7 +39,7 @@ export async function globalSearch(db: Db, user: User, rawQ: string): Promise<Se
     : [];
 
   return {
-    bills: billRows.map((b) => ({ id: b.id, label: billLabel(b), sub: b.summary || undefined, origin: originLabel(b), href: `/projetos/${b.id}` })),
+    bills: billRows.map((b) => ({ id: b.id, label: billLabel(b), sub: [b.nickname, b.summary].filter(Boolean).join(" — ") || undefined, origin: originLabel(b), href: `/projetos/${b.id}` })),
     legislators: legRows.map((l) => ({
       id: l.id,
       label: l.name,

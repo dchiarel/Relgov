@@ -139,8 +139,14 @@ export default async function NotePage({
             </>
           }
         >
-          Versão {approved.version}, aprovada por {approved.approvedByName ?? "alguém da equipe"}
-          {approved.approvedAt ? ` em ${formatDateTime(approved.approvedAt)}` : ""}.
+          {approved.source === "cms" ? (
+            <>Versão {approved.version}, importada do CMS{approved.approvedAt ? ` (exportação de ${formatDateTime(approved.approvedAt)})` : ""}.</>
+          ) : (
+            <>
+              Versão {approved.version}, aprovada por {approved.approvedByName ?? "alguém da equipe"}
+              {approved.approvedAt ? ` em ${formatDateTime(approved.approvedAt)}` : ""}.
+            </>
+          )}
         </PageHeader>
         <Panel>
           <NoteReading note={approved} />

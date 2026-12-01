@@ -63,6 +63,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           </ButtonLink>
         }
       >
+        {bill.nickname && <p className="text-[15px] font-semibold text-brand-deep">{bill.nickname}</p>}
         <p className={bill.summary ? (manual ? "font-medium text-ink" : "") : "text-warn"}>{summaryText(bill)}</p>
         {bill.statusText && (
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">

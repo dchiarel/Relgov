@@ -86,6 +86,8 @@ const withOwner = (db: Db) =>
       statusText: bills.statusText,
       historyAt: bills.historyAt,
       historyCheckedAt: bills.historyCheckedAt,
+      cmsId: bills.cmsId,
+      nickname: bills.nickname,
       ownerName: users.name,
       ownerEmail: users.email,
     })
@@ -103,7 +105,7 @@ export async function listBills(
   if (q) {
     const ref = parseBillRef(q);
     const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
-    const any = [ilike(bills.summary, like), ilike(bills.type, like), ilike(bills.description, like), ilike(bills.place, like)];
+    const any = [ilike(bills.summary, like), ilike(bills.nickname, like), ilike(bills.type, like), ilike(bills.description, like), ilike(bills.place, like)];
     if (/^\d+$/.test(q)) any.push(eq(bills.number, Number(q)));
     if (ref) any.push(and(eq(bills.type, ref.type), eq(bills.number, ref.number), eq(bills.year, ref.year))!);
     conds.push(or(...any)!);

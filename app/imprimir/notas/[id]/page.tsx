@@ -130,7 +130,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
         <footer className="mt-10 flex justify-between gap-4 border-t border-line pt-3 text-[11px] text-ink-faint">
           <span>{isDemo() ? "Base de demonstração · conteúdo fictício" : "Fecomércio-RS · Relações governamentais"}</span>
           <span>
-            {isDraft ? "Rascunho de " : isOld ? "Versão substituída, de " : "Versão de "}
+            {isDraft ? "Rascunho de " : isOld ? "Versão substituída, de " : note.source === "cms" ? "Importada do CMS em " : "Versão de "}
             {date}
           </span>
         </footer>

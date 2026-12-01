@@ -95,6 +95,10 @@ export const bills = pgTable(
     historyAt: timestamp('history_at', { withTimezone: true }),
     // Última tentativa de leitura (com ou sem sucesso): ordena a fila da rotina.
     historyCheckedAt: timestamp('history_checked_at', { withTimezone: true }),
+    // Código do projeto no CMS antigo (importação): torna seguro importar de novo uma exportação mais nova.
+    cmsId: text('cms_id').unique(),
+    // Nome curto pelo qual a equipe conhece o projeto ("Escala 6x1"). Entra na busca.
+    nickname: text('nickname').notNull().default(''),
   },
   (t) => [
     unique('bills_house_type_number_year').on(t.house, t.type, t.number, t.year),
@@ -268,12 +272,15 @@ export const noteVersions = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
+    // 'cms': nota trazida do CMS antigo (sem aprovador; approved_at = data da exportação).
+    source: text('source').notNull().default('relgov'),
   },
   (t) => [
     unique('note_versions_bill_version').on(t.billId, t.version),
     uniqueIndex('note_versions_one_draft').on(t.billId).where(sql`${t.status} = 'draft'`),
     uniqueIndex('note_versions_one_approved').on(t.billId).where(sql`${t.status} = 'approved'`),
     check('note_versions_status_check', sql`${t.status} in ('draft','approved','superseded')`),
+    check('note_versions_source_check', sql`${t.source} in ('relgov','cms')`),
     check('note_versions_position_check', sql`${t.position} in ('favor','favor_reservas','contra','none')`),
   ],
 )

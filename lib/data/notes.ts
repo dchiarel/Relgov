@@ -25,6 +25,7 @@ export type NoteView = {
   approvedBy: string | null;
   approvedByName: string | null;
   approvedAt: Date | null;
+  source: string;
   arguments: NoteArgument[];
 };
 

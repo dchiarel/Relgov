@@ -141,7 +141,7 @@ export async function getTimeline(
     events.push({
       kind: "nota",
       at: n.approvedAt.toISOString(),
-      title: `Nota técnica aprovada: ${n.shortName}${n.version > 1 ? ` (versão ${n.version})` : ""}`,
+      title: `${n.source === "cms" ? "Nota técnica importada do CMS" : "Nota técnica aprovada"}: ${n.shortName}${n.version > 1 ? ` (versão ${n.version})` : ""}`,
       by: approver ?? undefined,
       href: `/projetos/${billId}/nota`,
     });
