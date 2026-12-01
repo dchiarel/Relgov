@@ -78,7 +78,7 @@ export function BottomNav() {
 }
 
 /** Navegação lateral do computador. */
-export function SideNav({ isAdmin }: { isAdmin: boolean }) {
+export function SideNav({ isAdmin, children }: { isAdmin: boolean; children?: React.ReactNode }) {
   const pathname = usePathname();
   const link = ({ href, label, icon: Ico }: Item) => {
     const active = isActive(pathname, href);
@@ -100,7 +100,10 @@ export function SideNav({ isAdmin }: { isAdmin: boolean }) {
   return (
     <nav aria-label="Principal" className="flex flex-col gap-6">
       {/* "Registrar" já é o botão principal acima do menu. */}
-      <ul className="flex flex-col gap-0.5">{MAIN.filter((i) => i.href !== "/registros/novo").map(link)}</ul>
+      <ul className="flex flex-col gap-0.5">
+        {MAIN.filter((i) => i.href !== "/registros/novo").map(link)}
+        {children && <li>{children}</li>}
+      </ul>
       <div>
         <p className="px-3 pb-1.5 text-xs font-medium text-ink-faint">Dados</p>
         <ul className="flex flex-col gap-0.5">{[...EXTRA, ...(isAdmin ? [ADMIN] : [])].map(link)}</ul>

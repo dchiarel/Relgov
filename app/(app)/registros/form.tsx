@@ -2,17 +2,21 @@
 
 import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState, useState } from "react";
-import { IconChevronDown, IconFileText, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
+import { IconBriefcase, IconChevronDown, IconFileText, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
 import { SearchPicker, type PickerItem } from "@/components/search-picker";
+import { MentionTextarea } from "@/components/mention-textarea";
 import { Button } from "@/components/ui/button";
-import { Field, inputClass, textareaClass } from "@/components/ui/field";
+import { Field, inputClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/feedback";
 import type { ContactInput, ContactParty, ContactStatus } from "@/lib/contacts/validate";
 import { saveContactAction, type ContactFormState } from "./actions";
 
 type PartyState =
   | { kind: "legislator"; legislatorId: string; viaAide: boolean; aideName: string }
+  | { kind: "stakeholder"; stakeholderId: string; viaAide: boolean; aideName: string; label?: string; sub?: string }
   | { kind: "other"; key: string; otherName: string; otherRole: string };
+
+type Person = PickerItem & { kind: "legislator" | "stakeholder" };
 
 export type ContactFormInitial = {
   contactId?: string;
@@ -47,6 +51,7 @@ function Chip({ icon, title, sub, onRemove, removeLabel, children }: { icon: Rea
 export function ContactForm({
   bills,
   legislators,
+  people,
   suggestedBillIds,
   suggestedLegislatorIds,
   initial,
@@ -54,6 +59,8 @@ export function ContactForm({
 }: {
   bills: PickerItem[];
   legislators: PickerItem[];
+  /** Parlamentares em exercício e stakeholders ativos: a busca de "Com quem" e a @ do assunto. */
+  people: Person[];
   suggestedBillIds: string[];
   suggestedLegislatorIds: string[];
   initial: ContactFormInitial;
@@ -67,10 +74,49 @@ export function ContactForm({
 
   const billById = new Map(bills.map((b) => [b.id, b]));
   const legById = new Map(legislators.map((l) => [l.id, l]));
+  const personById = new Map(people.map((p) => [p.id, p]));
+  const partyId = (p: PartyState) => (p.kind === "legislator" ? p.legislatorId : p.kind === "stakeholder" ? p.stakeholderId : p.key);
+  /** Acrescenta a pessoa em "Com quem" (uma vez só). Usado pela busca e pela @ do assunto. */
+  const addPerson = (id: string) => {
+    const person = personById.get(id);
+    if (!person) return;
+    setParties((prev) =>
+      prev.some((p) => partyId(p) === id)
+        ? prev
+        : [
+            ...prev,
+            person.kind === "stakeholder"
+              ? { kind: "stakeholder", stakeholderId: id, viaAide: false, aideName: "", label: person.label, sub: person.sub }
+              : { kind: "legislator", legislatorId: id, viaAide: false, aideName: "" },
+          ],
+    );
+  };
   const patchParty = (index: number, patch: Partial<PartyState>) => setParties((prev) => prev.map((p, i) => (i === index ? ({ ...p, ...patch } as PartyState) : p)));
 
   const payloadParties: ContactParty[] = parties.map((p) =>
-    p.kind === "legislator" ? { legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName } : { otherName: p.otherName, otherRole: p.otherRole },
+    p.kind === "legislator"
+      ? { legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName }
+      : p.kind === "stakeholder"
+        ? { stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName }
+        : { otherName: p.otherName, otherRole: p.otherRole },
+  );
+
+  const aide = (p: { viaAide: boolean; aideName: string }, i: number) => (
+    <>
+      <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
+        <input type="checkbox" checked={p.viaAide} onChange={(e) => patchParty(i, { viaAide: e.target.checked })} className="size-[18px] accent-brand" />
+        Falei com assessor
+      </label>
+      {p.viaAide && (
+        <input
+          value={p.aideName}
+          onChange={(e) => patchParty(i, { aideName: e.target.value })}
+          placeholder="Nome do assessor (opcional)"
+          aria-label="Nome do assessor"
+          className={`${inputClass} mt-2`}
+        />
+      )}
+    </>
   );
 
   return (
@@ -110,11 +156,11 @@ export function ContactForm({
       <div className="flex flex-col gap-2">
         <SearchPicker
           label="Com quem"
-          placeholder="Nome do parlamentar"
-          items={legislators}
+          placeholder="Parlamentar, secretário, prefeito…"
+          items={people}
           suggestedIds={suggestedLegislatorIds}
-          selectedIds={parties.flatMap((p) => (p.kind === "legislator" ? [p.legislatorId] : []))}
-          onAdd={(id) => setParties((prev) => [...prev, { kind: "legislator", legislatorId: id, viaAide: false, aideName: "" }])}
+          selectedIds={parties.map(partyId)}
+          onAdd={addPerson}
           error={errors.parties}
         />
         {parties.length > 0 && (
@@ -129,19 +175,18 @@ export function ContactForm({
                   removeLabel="Remover interlocutor"
                   onRemove={() => setParties((prev) => prev.filter((_, j) => j !== i))}
                 >
-                  <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
-                    <input type="checkbox" checked={p.viaAide} onChange={(e) => patchParty(i, { viaAide: e.target.checked })} className="size-[18px] accent-brand" />
-                    Falei com assessor
-                  </label>
-                  {p.viaAide && (
-                    <input
-                      value={p.aideName}
-                      onChange={(e) => patchParty(i, { aideName: e.target.value })}
-                      placeholder="Nome do assessor (opcional)"
-                      aria-label="Nome do assessor"
-                      className={`${inputClass} mt-2`}
-                    />
-                  )}
+                  {aide(p, i)}
+                </Chip>
+              ) : p.kind === "stakeholder" ? (
+                <Chip
+                  key={p.stakeholderId}
+                  icon={<IconBriefcase stroke={1.75} />}
+                  title={personById.get(p.stakeholderId)?.label ?? p.label ?? "Stakeholder"}
+                  sub={personById.get(p.stakeholderId)?.sub ?? p.sub}
+                  removeLabel="Remover interlocutor"
+                  onRemove={() => setParties((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  {aide(p, i)}
                 </Chip>
               ) : (
                 <Chip key={p.key} icon={<IconUserPlus stroke={1.75} />} title="Outro interlocutor" removeLabel="Remover interlocutor" onRemove={() => setParties((prev) => prev.filter((_, j) => j !== i))}>
@@ -160,7 +205,7 @@ export function ContactForm({
           className="flex min-h-10 w-fit items-center gap-1.5 rounded-control px-1 text-sm font-medium text-brand hover:underline"
         >
           <IconUserPlus className="size-[18px]" stroke={1.75} />
-          Outro interlocutor (não é parlamentar)
+          Outra pessoa (sem cadastro)
         </button>
       </div>
 
@@ -168,17 +213,19 @@ export function ContactForm({
         <input type="date" name="date" defaultValue={initial.date} max={today} required aria-invalid={!!errors.date} className={`${inputClass} sm:max-w-56`} />
       </Field>
 
-      <Field label="Assunto / conteúdo" error={errors.content}>
-        <textarea
-          name="content"
-          defaultValue={initial.content}
-          rows={5}
-          required
-          placeholder="O que foi conversado. Dá para ditar pelo microfone do teclado."
-          aria-invalid={!!errors.content}
-          className={textareaClass}
-        />
-      </Field>
+      <MentionTextarea
+        name="content"
+        label="Assunto / conteúdo"
+        defaultValue={initial.content}
+        rows={5}
+        maxLength={10000}
+        required
+        placeholder="O que foi conversado. Digite @ para marcar a pessoa; dá para ditar pelo microfone do teclado."
+        hint="Quem você marcar com @ entra em “Com quem”, onde dá para indicar se foi com assessor."
+        candidates={people}
+        onMention={addPerson}
+        error={errors.content}
+      />
 
       {/* Mais detalhes */}
       <details open={hasDetails || !!errors.nextAction || !!errors.dueDate || !!errors.status} className="group rounded-control border border-line bg-surface">

@@ -39,7 +39,9 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
           parties: contact.parties.map((p, i) =>
             p.legislatorId
               ? { kind: "legislator" as const, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName ?? "" }
-              : { kind: "other" as const, key: `o${i}`, otherName: p.name, otherRole: p.role ?? "" },
+              : p.stakeholderId
+                ? { kind: "stakeholder" as const, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName ?? "", label: p.name, sub: p.role ?? undefined }
+                : { kind: "other" as const, key: `o${i}`, otherName: p.name, otherRole: p.role ?? "" },
           ),
           date: contact.contactDate,
           content: contact.content,

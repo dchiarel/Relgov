@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -129,6 +129,8 @@ export function TaskBoard({ initial }: { initial: Board }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [, startTransition] = useTransition();
+  // Id estável entre servidor e navegador (sem ele, o dnd-kit gera ids diferentes e a hidratação reclama).
+  const dndId = useId();
   // Dados novos do servidor (depois de mover ou filtrar) substituem o estado local.
   const [seen, setSeen] = useState(initial);
   if (seen !== initial) {
@@ -224,7 +226,7 @@ export function TaskBoard({ initial }: { initial: Board }) {
       </div>
 
       {/* Computador: três colunas, arrastar e soltar */}
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
+      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
         <div className="hidden gap-3 lg:grid lg:grid-cols-3">
           {TASK_STATUSES.map((s) => (
             <Column key={s} status={s} items={board[s]} />

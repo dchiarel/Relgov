@@ -24,10 +24,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ButtonLink href="/registros/novo" icon={<IconPencilPlus stroke={2} />} className="mx-1">
             Registrar contato
           </ButtonLink>
-          <div className="-mb-4 flex flex-col">
+          <SideNav isAdmin={user.role === "admin"}>
             <Bell variant="bar" />
-          </div>
-          <SideNav isAdmin={user.role === "admin"} />
+          </SideNav>
         </div>
         <div className="border-t border-line p-3">
           <div className="flex items-center gap-3 px-2 py-2">

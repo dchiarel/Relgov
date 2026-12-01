@@ -18,6 +18,15 @@ export function Lembretes({ billId, today, reminders }: { billId: string; today:
   const [open, setOpen] = useState(false);
   const [toAgenda, setToAgenda] = useState(state?.values?.toAgenda === "on");
   const v = state?.values;
+  // Lembrete salvo: fecha o formulário.
+  const [seenOk, setSeenOk] = useState(state?.ok);
+  if (state?.ok !== seenOk) {
+    setSeenOk(state?.ok);
+    if (state?.ok) {
+      setOpen(false);
+      setToAgenda(false);
+    }
+  }
   const e = state?.errors ?? {};
 
   return (
