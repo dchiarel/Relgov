@@ -86,6 +86,13 @@ test("ordem: mais frio primeiro, sem contato no fim por nome", async () => {
   expect(names).toEqual(["Dep. Antigo", "Dep. Recente", "Dep. Zeta", "Sec. Alfa"]);
 });
 
+test("mesmo número de dias: ordem por nome", async () => {
+  const b = await leg("alrs", "Dep. Bravo");
+  const a = await leg("alrs", "Dep. Alfa");
+  await contact("2026-10-01", [{ legislatorId: b }, { legislatorId: a }]);
+  expect((await listRelationship(db, ana, TODAY)).map((p) => p.name)).toEqual(["Dep. Alfa", "Dep. Bravo"]);
+});
+
 test("filtro por grupo e busca sem acento", async () => {
   await leg("alrs", "Dep. João");
   await leg("senado", "Sen. Maria");

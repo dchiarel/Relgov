@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import type { User } from "@/lib/auth/types";
 import { contactParties, contacts, legislators, stakeholders, users } from "@/db/schema";
@@ -23,27 +23,19 @@ export type RelPerson = {
 
 type Last = { date: string; by: string };
 
-/** Último contato concluído de cada parlamentar e stakeholder (o mais recente; no empate, o lançado por último). */
+/** Último contato concluído de cada parlamentar e stakeholder (o mais recente; no empate, o lançado por último). Uma linha por pessoa. */
 async function lastContacts(db: Db) {
-  const rows = await db
-    .select({
-      legislatorId: contactParties.legislatorId,
-      stakeholderId: contactParties.stakeholderId,
-      date: contacts.contactDate,
-      by: users.name,
-    })
-    .from(contactParties)
-    .innerJoin(contacts, eq(contacts.id, contactParties.contactId))
-    .innerJoin(users, eq(users.id, contacts.authorId))
-    .where(eq(contacts.status, "done"))
-    .orderBy(desc(contacts.contactDate), desc(contacts.createdAt));
-  const leg = new Map<string, Last>();
-  const stk = new Map<string, Last>();
-  for (const r of rows) {
-    if (r.legislatorId && !leg.has(r.legislatorId)) leg.set(r.legislatorId, { date: r.date, by: r.by });
-    if (r.stakeholderId && !stk.has(r.stakeholderId)) stk.set(r.stakeholderId, { date: r.date, by: r.by });
-  }
-  return { leg, stk };
+  const latest = (col: typeof contactParties.legislatorId | typeof contactParties.stakeholderId) =>
+    db
+      .selectDistinctOn([col], { id: col, date: contacts.contactDate, by: users.name })
+      .from(contactParties)
+      .innerJoin(contacts, eq(contacts.id, contactParties.contactId))
+      .innerJoin(users, eq(users.id, contacts.authorId))
+      .where(and(eq(contacts.status, "done"), isNotNull(col)))
+      .orderBy(col, desc(contacts.contactDate), desc(contacts.createdAt));
+  const toMap = (rows: { id: string | null; date: string; by: string }[]) => new Map<string, Last>(rows.map((r) => [r.id!, { date: r.date, by: r.by }]));
+  const [legRows, stkRows] = await Promise.all([latest(contactParties.legislatorId), latest(contactParties.stakeholderId)]);
+  return { leg: toMap(legRows), stk: toMap(stkRows) };
 }
 
 const withLast = (last: Last | undefined, today: string) => ({

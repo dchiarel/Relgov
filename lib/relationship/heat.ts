@@ -30,14 +30,14 @@ const mix = (a: string, b: string, t: number) => {
   return `color-mix(in oklch, ${a} ${pct}%, ${b})`;
 };
 
-/** Azul até 60 dias; daí passa pelo cinza até o vermelho, que chega aos 150. Sem contato: cinza. */
+/** Azul até 60 dias; daí passa pelo cinza até quase vermelho aos 150; vermelho pleno acima disso. Sem contato: cinza. */
 export function heatColor(days: number | null): string {
   if (days === null) return NEUTRAL;
   const { warmDays, coldDays } = HEAT;
   if (days <= warmDays) return BLUE;
-  if (days >= coldDays) return RED;
+  if (days > coldDays) return RED;
   const t = (days - warmDays) / (coldDays - warmDays);
-  return t <= 0.5 ? mix(BLUE, NEUTRAL, t * 2) : mix(NEUTRAL, RED, (t - 0.5) * 2);
+  return t <= 0.5 ? mix(BLUE, NEUTRAL, t * 2) : mix(NEUTRAL, RED, Math.min((t - 0.5) * 2, 0.99));
 }
 
 export function sinceLabel(days: number | null): string {

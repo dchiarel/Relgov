@@ -21,7 +21,8 @@ test("cor: azul, transição pelo cinza, vermelho", () => {
   expect(heatColor(10)).toBe(BLUE);
   expect(heatColor(60)).toBe(BLUE);
   expect(heatColor(105)).toBe(NEUTRAL);
-  expect(heatColor(150)).toBe(RED);
+  expect(heatColor(150)).not.toBe(RED); // vermelho só acima de 150, igual ao "Frio" do resumo
+  expect(heatColor(151)).toBe(RED);
   expect(heatColor(400)).toBe(RED);
   expect(heatColor(null)).toBe(NEUTRAL);
   expect(heatColor(80)).toMatch(/^color-mix\(in oklch, .* \d+%, .*\)$/);

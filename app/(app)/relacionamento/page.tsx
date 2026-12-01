@@ -55,7 +55,7 @@ function Row({ p }: { p: RelPerson }) {
             {sinceLabel(p.days)}
           </span>
           {p.lastDate && (
-            <span className="text-[12px] text-ink-faint">
+            <span className="max-w-[9rem] truncate text-[12px] text-ink-faint">
               {formatDate(p.lastDate)}
               {p.lastBy && ` · ${p.lastBy.split(" ")[0]}`}
             </span>
@@ -66,16 +66,18 @@ function Row({ p }: { p: RelPerson }) {
   );
 }
 
-export default async function RelacionamentoPage({ searchParams }: { searchParams: Promise<{ grupo?: string; q?: string }> }) {
+export default async function RelacionamentoPage({ searchParams }: { searchParams: Promise<{ grupo?: string | string[]; q?: string | string[] }> }) {
   const user = await requireUser();
-  const { grupo = "", q = "" } = await searchParams;
+  const sp = await searchParams;
+  const grupo = typeof sp.grupo === "string" ? sp.grupo : "";
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const group = REL_GROUPS.includes(grupo as RelGroup) ? grupo : "";
   const all = await listRelationship(getDb(), user, todayInSaoPaulo());
   const inGroup = filterRelationship(all, { group });
   const list = filterRelationship(inGroup, { q });
   const contacted = list.filter((p) => p.days !== null);
   const never = list.filter((p) => p.days === null);
-  const counts = Object.fromEntries(LEVELS.map((l) => [l, inGroup.filter((p) => heatLevel(p.days) === l).length])) as Record<HeatLevel, number>;
+  const counts = Object.fromEntries(LEVELS.map((l) => [l, list.filter((p) => heatLevel(p.days) === l).length])) as Record<HeatLevel, number>;
   const warmPct = (HEAT.warmDays / HEAT.coldDays) * 100;
 
   return (
@@ -111,8 +113,10 @@ export default async function RelacionamentoPage({ searchParams }: { searchParam
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
             {LEVELS.map((l) => (
               <div key={l} className="flex items-center gap-2">
-                <Swatch days={l === "frio" ? HEAT.coldDays + 1 : l === "esfriando" ? Math.round((HEAT.warmDays + HEAT.coldDays) / 2) : l === "quente" ? 0 : null} />
-                <dt className="text-[14px] text-ink-soft">{LEVEL_LABEL[l]}</dt>
+                <dt className="flex items-center gap-2 text-[14px] text-ink-soft">
+                  <Swatch days={l === "frio" ? HEAT.coldDays + 1 : l === "esfriando" ? HEAT.warmDays + 30 : l === "quente" ? 0 : null} />
+                  {LEVEL_LABEL[l]}
+                </dt>
                 <dd className="ml-auto text-[15px] font-semibold text-ink tabular-nums sm:ml-0">{counts[l]}</dd>
               </div>
             ))}
