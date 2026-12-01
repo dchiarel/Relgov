@@ -5,8 +5,9 @@ export const CONTACT_STATUSES: ContactStatus[] = ["open", "done", "cancelled"];
 export const STATUS_LABEL: Record<ContactStatus, string> = { open: "Aberto", done: "Concluído", cancelled: "Cancelado" };
 
 export type LegislatorParty = { legislatorId: string; viaAide: boolean; aideName?: string };
+export type StakeholderParty = { stakeholderId: string; viaAide: boolean; aideName?: string };
 export type OtherParty = { otherName: string; otherRole: string };
-export type ContactParty = LegislatorParty | OtherParty;
+export type ContactParty = LegislatorParty | StakeholderParty | OtherParty;
 
 export type ContactInput = {
   billIds: string[];
@@ -20,6 +21,7 @@ export type ContactInput = {
 };
 
 export const isOtherParty = (p: ContactParty): p is OtherParty => "otherName" in p;
+export const isStakeholderParty = (p: ContactParty): p is StakeholderParty => "stakeholderId" in p;
 const MAX_CONTENT = 10_000;
 
 export function validateContact(
@@ -31,7 +33,7 @@ export function validateContact(
   if (input.billIds.length === 0) errors.billIds = "Escolha ao menos um projeto.";
 
   if (input.parties.length === 0) errors.parties = "Informe com quem você falou.";
-  else if (input.parties.some((p) => (isOtherParty(p) ? !p.otherName.trim() : !p.legislatorId))) {
+  else if (input.parties.some((p) => (isOtherParty(p) ? !p.otherName.trim() : isStakeholderParty(p) ? !p.stakeholderId : !p.legislatorId))) {
     errors.parties = "Informe o nome do interlocutor.";
   }
 

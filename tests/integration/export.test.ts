@@ -66,8 +66,10 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
     "casa",
     "projeto_id_oficial",
     "interlocutor",
+    "interlocutor_tipo",
     "interlocutor_id_oficial",
     "interlocutor_cargo",
+    "interlocutor_orgao",
     "via_assessor",
     "assessor",
     "conteudo",
@@ -80,13 +82,15 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
   ]);
   expect(rows).toHaveLength(1 + 4);
   const fulano418 = rows.find((r) => r[1] === "PL 418/2026" && r[4] === "Dep. Fulano")!;
-  expect(fulano418.slice(0, 15)).toEqual([
+  expect(fulano418.slice(0, 17)).toEqual([
     "2026-11-15",
     "PL 418/2026",
     "ALRS",
     "of-418",
     "Dep. Fulano",
+    "parlamentar",
     "2144",
+    "",
     "",
     "sim",
     "Carlos",
@@ -98,9 +102,9 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
     "ana@x.org",
   ]);
   const mariaPec = rows.find((r) => r[1] === "PEC 8/2025" && r[4] === "Maria")!;
-  expect(mariaPec.slice(2, 9)).toEqual(["Câmara", "2485341", "Maria", "", "Secretária", "não", ""]);
+  expect(mariaPec.slice(2, 11)).toEqual(["Câmara", "2485341", "Maria", "outro", "", "Secretária", "", "não", ""]);
   // todas as linhas do mesmo registro compartilham o id
-  expect(new Set(rows.slice(1).map((r) => r[15])).size).toBe(1);
+  expect(new Set(rows.slice(1).map((r) => r[17])).size).toBe(1);
 });
 
 test("projetos: com identificador oficial e responsável; valor com ; vai entre aspas", async () => {

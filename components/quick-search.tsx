@@ -3,6 +3,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  IconBriefcase,
+  IconBulb,
   IconFileText,
   IconLoader2,
   IconMessages,
@@ -20,12 +22,14 @@ const GROUPS: {
 }[] = [
   { key: "bills", title: "Projetos", icon: IconFileText },
   { key: "legislators", title: "Parlamentares", icon: IconUser },
+  { key: "stakeholders", title: "Stakeholders", icon: IconBriefcase },
+  { key: "arguments", title: "Argumentos", icon: IconBulb },
   { key: "contacts", title: "Registros", icon: IconMessages },
 ];
-const EMPTY: SearchResult = { bills: [], legislators: [], contacts: [] };
+const EMPTY: SearchResult = { bills: [], legislators: [], stakeholders: [], arguments: [], contacts: [] };
 
 /**
- * Busca rápida: projetos, parlamentares e registros numa janela só.
+ * Busca rápida: projetos, parlamentares, stakeholders, argumentos e registros numa janela só.
  * `variant="bar"` (barra lateral do computador, com atalho Ctrl+K) ou `variant="icon"` (topo do celular).
  */
 export function QuickSearch({ variant }: { variant: "bar" | "icon" }) {

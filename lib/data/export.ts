@@ -1,7 +1,7 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db";
-import { agendaItems, bills, contactBills, contactParties, contacts, legislators, noteArguments, noteVersions, users, votes, votings } from "@/db/schema";
+import { agendaItems, bills, contactBills, contactParties, contacts, legislators, noteArguments, noteVersions, stakeholders, users, votes, votings } from "@/db/schema";
 import { adherence } from "@/lib/votes/adherence";
 import { NOTE_ICON_LABEL } from "@/lib/notes/icons";
 import { ORIENTATION_LABEL, POSITION_LABEL, RESULT_LABEL, VOTE_LABEL, type Orientation, type Position, type Result, type Vote } from "@/lib/votes/position";
@@ -76,8 +76,10 @@ export const EXPORTS = {
       "casa",
       "projeto_id_oficial",
       "interlocutor",
+      "interlocutor_tipo",
       "interlocutor_id_oficial",
       "interlocutor_cargo",
+      "interlocutor_orgao",
       "via_assessor",
       "assessor",
       "conteudo",
@@ -92,22 +94,25 @@ export const EXPORTS = {
     rows: async (db) =>
       (
         await db
-          .select({ c: contacts, author: users.email, b: bills, p: contactParties, l: legislators })
+          .select({ c: contacts, author: users.email, b: bills, p: contactParties, l: legislators, s: stakeholders })
           .from(contacts)
           .innerJoin(users, eq(users.id, contacts.authorId))
           .innerJoin(contactBills, eq(contactBills.contactId, contacts.id))
           .innerJoin(bills, eq(bills.id, contactBills.billId))
           .innerJoin(contactParties, eq(contactParties.contactId, contacts.id))
           .leftJoin(legislators, eq(legislators.id, contactParties.legislatorId))
+          .leftJoin(stakeholders, eq(stakeholders.id, contactParties.stakeholderId))
           .orderBy(desc(contacts.contactDate), asc(contacts.id), asc(bills.number), asc(contactParties.id))
-      ).map(({ c, author, b, p, l }) => ({
+      ).map(({ c, author, b, p, l, s }) => ({
         data: c.contactDate,
         projeto: billLabel(b),
         casa: houseLabel(b.house),
         projeto_id_oficial: b.officialId,
-        interlocutor: l?.name ?? p.otherName,
+        interlocutor: l?.name ?? s?.name ?? p.otherName,
+        interlocutor_tipo: l ? "parlamentar" : s ? "stakeholder" : "outro",
         interlocutor_id_oficial: l?.officialId,
-        interlocutor_cargo: l ? null : p.otherRole,
+        interlocutor_cargo: l ? null : s ? s.role : p.otherRole,
+        interlocutor_orgao: s?.organization || null,
         via_assessor: yesNo(p.viaAide),
         assessor: p.aideName,
         conteudo: c.content,

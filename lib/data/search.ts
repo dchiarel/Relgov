@@ -3,15 +3,17 @@ import type { Db } from "@/lib/db";
 import { bills, contactBills, contacts, legislators } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { listBills } from "@/lib/data/bills";
+import { searchArguments } from "@/lib/data/notes";
+import { listStakeholders, stakeholderSub } from "@/lib/data/stakeholders";
 import { billLabel, formatDate, houseLabel } from "@/lib/labels";
 import { originLabel } from "@/lib/manual";
 
 export type SearchHit = { id: string; label: string; sub?: string; origin?: string; href: string; avatar?: boolean };
-export type SearchResult = { bills: SearchHit[]; legislators: SearchHit[]; contacts: SearchHit[] };
+export type SearchResult = { bills: SearchHit[]; legislators: SearchHit[]; stakeholders: SearchHit[]; arguments: SearchHit[]; contacts: SearchHit[] };
 
-const EMPTY: SearchResult = { bills: [], legislators: [], contacts: [] };
+const EMPTY: SearchResult = { bills: [], legislators: [], stakeholders: [], arguments: [], contacts: [] };
 
-/** Busca rápida de todo o sistema: projetos acompanhados, parlamentares em exercício e registros. */
+/** Busca rápida: projetos, parlamentares em exercício, stakeholders ativos, argumentos de notas aprovadas e registros. */
 export async function globalSearch(db: Db, user: User, rawQ: string): Promise<SearchResult> {
   const q = rawQ.trim().slice(0, 100);
   if (q.length < 2) return EMPTY;
@@ -24,6 +26,8 @@ export async function globalSearch(db: Db, user: User, rawQ: string): Promise<Se
     .where(and(eq(legislators.active, true), ilike(legislators.name, like)))
     .orderBy(asc(legislators.name))
     .limit(6);
+  const stkRows = (await listStakeholders(db, user, { q })).slice(0, 5);
+  const argRows = (await searchArguments(db, user, q)).slice(0, 5);
   const contactRows = await db
     .select({ id: contacts.id, date: contacts.contactDate, content: contacts.content })
     .from(contacts)
@@ -46,6 +50,13 @@ export async function globalSearch(db: Db, user: User, rawQ: string): Promise<Se
       sub: [l.party, houseLabel(l.house)].filter(Boolean).join(" · "),
       href: `/parlamentares/${l.id}`,
       avatar: true,
+    })),
+    stakeholders: stkRows.map((s) => ({ id: s.id, label: s.name, sub: stakeholderSub(s) || undefined, href: `/stakeholders/${s.id}`, avatar: true })),
+    arguments: argRows.map((a) => ({
+      id: a.id,
+      label: a.title,
+      sub: `${a.billLabel} — ${a.body.replace(/\s+/g, " ").slice(0, 120)}`,
+      href: `/imprimir/notas/${a.versionId}#arg-${a.id}`,
     })),
     contacts: contactRows.map((c) => {
       const mine = links.filter((x) => x.contactId === c.id).map((x) => x.bill);

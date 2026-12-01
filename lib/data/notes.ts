@@ -209,7 +209,7 @@ export async function searchArguments(db: Db, _user: User, q: string) {
   if (term.length < 2) return [];
   const like = `%${term.replace(/[%_\\]/g, "\\$&")}%`;
   const rows = await db
-    .select({ id: noteArguments.id, icon: noteArguments.icon, title: noteArguments.title, body: noteArguments.body, bill: bills })
+    .select({ id: noteArguments.id, versionId: noteVersions.id, icon: noteArguments.icon, title: noteArguments.title, body: noteArguments.body, bill: bills })
     .from(noteArguments)
     .innerJoin(noteVersions, eq(noteVersions.id, noteArguments.versionId))
     .innerJoin(bills, eq(bills.id, noteVersions.billId))

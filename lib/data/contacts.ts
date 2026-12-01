@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { bills, contactBills, contactParties, contacts, legislators, users } from "@/db/schema";
+import { bills, contactBills, contactParties, contacts, legislators, stakeholders, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { isOtherParty, validateContact, type ContactInput, type ContactStatus } from "@/lib/contacts/validate";
+import { isUuid } from "@/lib/ids";
+import { isOtherParty, isStakeholderParty, validateContact, type ContactInput, type ContactStatus } from "@/lib/contacts/validate";
 
 export type SaveResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
 
@@ -22,8 +23,8 @@ export type ContactView = {
   updatedByName: string | null;
   edited: boolean;
   bills: { id: string; house: string; type: string; number: number; year: number }[];
-  /** `role` só existe para interlocutores fora das listas oficiais. */
-  parties: { legislatorId: string | null; name: string; party: string | null; viaAide: boolean; aideName: string | null; role: string | null }[];
+  /** `role`: cargo de quem não é parlamentar ("cargo · órgão" para stakeholder). */
+  parties: { legislatorId: string | null; stakeholderId: string | null; name: string; party: string | null; viaAide: boolean; aideName: string | null; role: string | null }[];
 };
 
 const clean = (s: string | undefined) => (s?.trim() ? s.trim() : null);
@@ -49,6 +50,10 @@ async function writeLinks(tx: Db, contactId: string, input: ContactInput) {
   for (const p of input.parties) {
     if (isOtherParty(p)) {
       rows.push({ contactId, otherName: p.otherName.trim(), otherRole: clean(p.otherRole) });
+    } else if (isStakeholderParty(p)) {
+      if (seen.has(p.stakeholderId)) continue;
+      seen.add(p.stakeholderId);
+      rows.push({ contactId, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null });
     } else if (!seen.has(p.legislatorId)) {
       seen.add(p.legislatorId);
       rows.push({ contactId, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null });
@@ -57,7 +62,7 @@ async function writeLinks(tx: Db, contactId: string, input: ContactInput) {
   await tx.insert(contactParties).values(rows);
 }
 
-const LINK_ERROR = { ok: false as const, errors: { _: "Projeto ou parlamentar não encontrado. Atualize a página e tente de novo." } };
+const LINK_ERROR = { ok: false as const, errors: { _: "Projeto ou pessoa não encontrada. Atualize a página e tente de novo." } };
 
 export async function saveContact(db: Db, user: User, input: ContactInput, today: string): Promise<SaveResult> {
   const valid = validateContact(input, today);
@@ -143,6 +148,10 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
       legislatorId: contactParties.legislatorId,
       legislatorName: legislators.name,
       party: legislators.party,
+      stakeholderId: contactParties.stakeholderId,
+      stakeholderName: stakeholders.name,
+      stakeholderRole: stakeholders.role,
+      stakeholderOrg: stakeholders.organization,
       viaAide: contactParties.viaAide,
       aideName: contactParties.aideName,
       otherName: contactParties.otherName,
@@ -150,6 +159,7 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
     })
     .from(contactParties)
     .leftJoin(legislators, eq(legislators.id, contactParties.legislatorId))
+    .leftJoin(stakeholders, eq(stakeholders.id, contactParties.stakeholderId))
     .where(inArray(contactParties.contactId, ids));
 
   const byId = new Map(
@@ -162,11 +172,16 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
   for (const p of partyRows) {
     byId.get(p.contactId)?.parties.push({
       legislatorId: p.legislatorId,
-      name: p.legislatorName ?? p.otherName ?? "",
+      stakeholderId: p.stakeholderId,
+      name: p.legislatorName ?? p.stakeholderName ?? p.otherName ?? "",
       party: p.legislatorId ? p.party : null,
       viaAide: p.viaAide,
       aideName: p.aideName,
-      role: p.legislatorId ? null : p.otherRole,
+      role: p.legislatorId
+        ? null
+        : p.stakeholderId
+          ? [p.stakeholderRole, p.stakeholderOrg].filter(Boolean).join(" · ") || null
+          : p.otherRole,
     });
   }
   // Devolve na ordem pedida.
@@ -199,6 +214,21 @@ export async function listContactsForLegislator(db: Db, _user: User, legislatorI
     .from(contacts)
     .innerJoin(contactParties, eq(contactParties.contactId, contacts.id))
     .where(eq(contactParties.legislatorId, legislatorId))
+    .orderBy(...newestFirst)
+    .limit(limit);
+  return loadViews(
+    db,
+    rows.map((r) => r.id),
+  );
+}
+
+export async function listContactsForStakeholder(db: Db, _user: User, stakeholderId: string, limit = 50): Promise<ContactView[]> {
+  if (!isUuid(stakeholderId)) return [];
+  const rows = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .innerJoin(contactParties, eq(contactParties.contactId, contacts.id))
+    .where(eq(contactParties.stakeholderId, stakeholderId))
     .orderBy(...newestFirst)
     .limit(limit);
   return loadViews(
