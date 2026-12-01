@@ -20,6 +20,10 @@ import { saveVoting } from "@/lib/data/votes";
 import { syncAllLegislators, syncPhotos } from "@/lib/data/legislators";
 import { addArgument, approveDraft, startDraft, updateDraftHeader } from "@/lib/data/notes";
 import { refreshStaleHistories } from "@/lib/data/timeline";
+import { createStakeholder } from "@/lib/data/stakeholders";
+import { postComment } from "@/lib/data/comments";
+import { createTask, moveTask } from "@/lib/data/tasks";
+import { createReminder } from "@/lib/data/reminders";
 import { signature } from "@/lib/agenda/diff";
 import { addDays, todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor, type House } from "@/lib/sources";
@@ -189,6 +193,43 @@ await updateDraftHeader(db, bruno, draft, { shortName: "Isenção do IR até R$ 
 await addArgument(db, bruno, draft, { icon: "IconWallet", title: "Renda disponível", body: "Exemplo: mais renda disponível estimula o consumo nas faixas atendidas pelo varejo." });
 await addArgument(db, bruno, draft, { icon: "IconAlertTriangle", title: "Compensação", body: "Exemplo: as compensações não podem recair sobre a distribuição de lucros das pequenas empresas." });
 console.log("Notas técnicas: 1 aprovada e 1 rascunho.");
+
+// ---------- Stakeholders e registros com eles (fictícios) ----------
+const must = <T extends { ok: boolean }>(r: T, what: string) => {
+  if (!r.ok) throw new Error(`${what}: ${JSON.stringify(r)}`);
+  return r as Extract<T, { ok: true }>;
+};
+const sec = must(await createStakeholder(db, demo, { name: "Secretária Exemplo", role: "Secretária da Fazenda", organization: "Governo do Estado (exemplo)", sphere: "estadual", city: "Porto Alegre" }), "stakeholder");
+const pref = must(await createStakeholder(db, demo, { name: "Prefeito Exemplo", role: "Prefeito", organization: "Prefeitura (exemplo)", sphere: "municipal", city: "Caxias do Sul" }), "stakeholder");
+must(
+  await saveContact(db, demo, { billIds: [bill["PL 100/2025"]].filter(Boolean), parties: [{ stakeholderId: sec.id, viaAide: true, aideName: "Assessor Exemplo" }], date: addDays(today, -4), content: "Exemplo: conversa com @Secretária Exemplo sobre o impacto do projeto na arrecadação do comércio.", status: "done" }, today),
+  "registro com stakeholder",
+);
+must(
+  await saveContact(db, carla, { billIds: [bill["PL 100/2025"]].filter(Boolean), parties: [{ stakeholderId: pref.id, viaAide: false, aideName: "" }], date: addDays(today, -1), content: "Exemplo: visita ao @Prefeito Exemplo para apresentar a posição das entidades da serra.", status: "done" }, today),
+  "registro com stakeholder",
+);
+console.log("Stakeholders: 2, com um registro cada.");
+
+// ---------- Conversa, tarefas, lembrete e avisos (fictícios) ----------
+const pec = bill["PEC 8/2025"];
+must(await postComment(db, ana, pec, { body: "@Usuário Demonstração, o gabinete pediu os dados por município até sexta.", mentionIds: [demo.id] }, today), "conversa");
+must(await postComment(db, bruno, pec, { body: "@Usuário Demonstração atualizar o estudo de impacto com os números de 2026", mentionIds: [demo.id], asTask: true, dueDate: addDays(today, 5) }, today), "conversa com tarefa");
+const tasksDemo: [string, User, User, string | undefined, number | null][] = [
+  ["Pedir audiência com a relatoria", carla, ana, pec, 7],
+  ["Consolidar a posição das federações", demo, bruno, bill["PL 1087/2025"], 10],
+  ["Revisar a minuta da emenda", ana, demo, bill["PL 100/2025"], 2],
+  ["Enviar a nota técnica ao gabinete", demo, carla, pec, null],
+];
+const taskIds: string[] = [];
+for (const [title, author, assignee, billId, due] of tasksDemo) {
+  taskIds.push(must(await createTask(db, author, { title, assigneeId: assignee.id, billId: billId ?? null, dueDate: due === null ? null : addDays(today, due) }, today), "tarefa").id);
+}
+await moveTask(db, demo, taskIds[1], "doing", null);
+await moveTask(db, demo, taskIds[2], "doing", null);
+await moveTask(db, demo, taskIds[3], "done", null);
+must(await createReminder(db, demo, { billId: pec, text: "Exemplo: audiência pública sobre a escala 6x1", eventDate: addDays(today, 3), eventTime: "15:00", advance: "7d" }, today, new Date()), "lembrete");
+console.log("Conversa: 2 mensagens; tarefas: 5 (nas três colunas); lembrete: 1 (já avisado no sino).");
 
 console.log("\nBase de demonstração pronta. Entrada: demo@relgov.demo / demonstracao-relgov");
 process.exit(0);
