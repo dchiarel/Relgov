@@ -58,3 +58,8 @@ test("Casa: fonte fora do ar não é 'não encontrado'", async () => {
   expect(r).toEqual({ ok: false, reason: "fonte indisponível" });
   expect(await resolveHouse(project("x"), ["camara", "senado"], fetcher({}))).toEqual({ ok: false, reason: "não encontrado" });
 });
+
+test("Casa: uma fonte fora do ar torna incerto mesmo o que foi achado na outra", async () => {
+  const r = await resolveHouse(project("x"), ["camara", "senado"], fetcher({ camara: found("camara", "x"), senado: { ok: false, error: "HTTP 503" } }));
+  expect(r).toEqual({ ok: false, reason: "fonte indisponível" });
+});

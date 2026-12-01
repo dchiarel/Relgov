@@ -14,7 +14,7 @@ import { basename } from "node:path";
 import { getDb } from "@/lib/db";
 import { importCms, type ImportReport } from "@/lib/data/cms-import";
 import { parseCsv } from "@/lib/import/cms/csv";
-import { groupProjects, type CmsProject } from "@/lib/import/cms/projects";
+import { groupProjects, planFor, type CmsProject } from "@/lib/import/cms/projects";
 import { housesFor, resolveHouse, type Resolved } from "@/lib/import/cms/match";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor } from "@/lib/sources";
@@ -63,6 +63,19 @@ async function resolve(p: CmsProject): Promise<Resolved> {
 
 const projects = groupProjects(parseCsv(readFileSync(file, "utf8")));
 console.log(`${projects.length} projetos no arquivo. ${write ? "GRAVANDO" : "Simulando (nada será gravado)"}…`);
+
+// Antes de abrir o banco: procura nas fontes, 4 projetos por vez, os que não têm Casa definida.
+const pending = projects.filter((p) => {
+  const plan = planFor(p);
+  return plan.kind === "bill" && plan.house === null;
+});
+console.log(`${pending.length} projetos sem Casa definida serão procurados nas fontes (os já procurados vêm do cache).`);
+let next = 0;
+await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    while (next < pending.length) await resolve(pending[next++]);
+  }),
+);
 const report = await importCms(getDb(), projects, { write, exportDate, today: todayInSaoPaulo(), resolve });
 
 function render(r: ImportReport): string {

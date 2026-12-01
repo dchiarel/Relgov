@@ -100,6 +100,7 @@ export function planFor(p: CmsProject): Plan {
   if (type === "LEGISLATIVO" || house === "CAMARA DE VEREADORES" || house === "CAMARA MUNICIPAL") {
     return { kind: "manual", manualKind: "camara_municipal", sphere: null, sphereGuessed: false, tracked };
   }
+  if (p.number <= 0 || p.year <= 0) return { kind: "skip", reason: "sem número" };
   if (house === "CAMARA DEPUTADOS") return { kind: "bill", house: "camara", tracked };
   if (house === "SENADO") return { kind: "bill", house: "senado", tracked };
   if (house === "ASSEMBLEIA LEGISLATIVA") return { kind: "bill", house: "alrs", tracked };

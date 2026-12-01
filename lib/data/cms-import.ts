@@ -74,6 +74,7 @@ export async function importCms(db: Db, projects: CmsProject[], opts: ImportOpti
         let billId: string;
         if (existing) {
           report.counts.alreadyThere++;
+          if (existing.cmsId && existing.cmsId !== p.cmsId) note(p, `duplicado de ${existing.cmsId}`);
           billId = existing.id;
         } else if (plan.kind === "manual") {
           const [{ last }] = await tx

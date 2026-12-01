@@ -90,3 +90,9 @@ test("destino: projetos manuais e esfera do Executivo", () => {
   expect(planFor(p({ type: "PLL", houseText: "CÂMARA DE VEREADORES" }))).toMatchObject({ kind: "manual", manualKind: "camara_municipal" });
   expect(planFor(p({ type: "PL", houseText: "CÂMARA MUNICIPAL" }))).toMatchObject({ kind: "manual", manualKind: "camara_municipal" });
 });
+
+test("destino: projeto legislativo sem número ou ano fica fora", () => {
+  expect(planFor(p({ number: 0 }))).toEqual({ kind: "skip", reason: "sem número" });
+  expect(planFor(p({ year: 0 }))).toEqual({ kind: "skip", reason: "sem número" });
+  expect(planFor(p({ type: "INFRAESTRUTURA", number: 0 }))).toMatchObject({ kind: "manual" });
+});

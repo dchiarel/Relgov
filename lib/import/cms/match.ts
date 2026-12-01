@@ -45,6 +45,8 @@ export async function resolveHouse(
     if (r.ok) found.push(r.data);
     else if (r.error !== NOT_FOUND) unavailable = true;
   }
+  // Com uma Casa fora do ar, nem o achado na outra é certo (o projeto pode existir nas duas).
+  if (unavailable) return { ok: false, reason: "fonte indisponível" };
   const pick = (b: SourceBill): Resolved => ({ ok: true, house: b.house, officialId: b.officialId, summary: b.summary, author: b.author });
   if (found.length === 1) return pick(found[0]);
   if (found.length > 1) {
@@ -52,5 +54,5 @@ export async function resolveHouse(
     const scored = found.map((b) => ({ b, s: similarity(p.summary, b.summary) })).sort((x, y) => y.s - x.s);
     return scored[0].s - scored[1].s < 0.05 ? { ok: false, reason: "ambíguo" } : pick(scored[0].b);
   }
-  return { ok: false, reason: unavailable ? "fonte indisponível" : "não encontrado" };
+  return { ok: false, reason: "não encontrado" };
 }

@@ -146,3 +146,9 @@ test("projeto existente sem responsável nem nota recebe os do CMS numa rodada p
   expect(r.counts).toMatchObject({ alreadyThere: 1, notes: 1, owners: 1 });
   expect((await db.select().from(bills))[0]).toMatchObject({ ownerId: jessica, position: "contra" });
 });
+
+test("dois códigos do CMS para o mesmo projeto: o segundo vai ao relatório como duplicado", async () => {
+  const r = await importCms(db, groupProjects([row({ ID_PROJETO: "D1" }), row({ ID_PROJETO: "D2", "PROJETO FECOMERCIO": "Apoia" })]), opts());
+  expect(r.lines).toContainEqual({ cmsId: "D2", label: "PL 10/2025", issue: "duplicado de D1" });
+  expect(await db.select().from(bills)).toHaveLength(1);
+});
