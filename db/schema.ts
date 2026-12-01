@@ -1,4 +1,4 @@
-import { boolean, customType, date, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const allowedEmails = pgTable(
@@ -163,12 +163,13 @@ export const contactParties = pgTable(
       .notNull()
       .references(() => contacts.id, { onDelete: 'cascade' }),
     legislatorId: uuid('legislator_id').references(() => legislators.id),
+    stakeholderId: uuid('stakeholder_id').references(() => stakeholders.id),
     viaAide: boolean('via_aide').notNull().default(false),
     aideName: text('aide_name'),
     otherName: text('other_name'),
     otherRole: text('other_role'),
   },
-  (t) => [check('contact_parties_who_check', sql`${t.legislatorId} is not null or ${t.otherName} is not null`)],
+  (t) => [check('contact_parties_who_check', sql`num_nonnulls(${t.legislatorId}, ${t.stakeholderId}, ${t.otherName}) = 1`)],
 )
 
 export const agendaItems = pgTable(
@@ -295,3 +296,132 @@ export const noteArguments = pgTable('note_arguments', {
   title: text('title').notNull(),
   body: text('body').notNull(),
 })
+
+/** Pessoas de fora do Legislativo (secretários, ministros, governadores, prefeitos…), cadastradas à mão. */
+export const stakeholders = pgTable(
+  'stakeholders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    role: text('role').notNull(),
+    organization: text('organization').notNull().default(''),
+    sphere: text('sphere'),
+    city: text('city').notNull().default(''),
+    email: text('email').notNull().default(''),
+    phone: text('phone').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    // Desativado (deixou o cargo): some da @ e das listas; a página e o histórico ficam.
+    active: boolean('active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('stakeholders_sphere_check', sql`${t.sphere} is null or ${t.sphere} in ('municipal','estadual','federal')`)],
+)
+
+/** Conversa da equipe na página do projeto. */
+export const billComments = pgTable(
+  'bill_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('bill_comments_bill_created').on(t.billId, t.createdAt)],
+)
+
+export const commentMentions = pgTable(
+  'comment_mentions',
+  {
+    commentId: uuid('comment_id')
+      .notNull()
+      .references(() => billComments.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.userId] })],
+)
+
+/** Tarefas do quadro (A fazer → Fazendo → Feito). */
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    details: text('details').notNull().default(''),
+    assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+    billId: uuid('bill_id').references(() => bills.id),
+    dueDate: date('due_date', { mode: 'string' }),
+    status: text('status').notNull().default('todo'),
+    ord: integer('ord').notNull().default(0),
+    commentId: uuid('comment_id').references(() => billComments.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('tasks_status_check', sql`${t.status} in ('todo','doing','done')`),
+    index('tasks_status_ord').on(t.status, t.ord),
+    index('tasks_assignee').on(t.assigneeId),
+    index('tasks_bill').on(t.billId),
+  ],
+)
+
+/** Lembretes pessoais dentro do projeto: só o dono vê. */
+export const reminders = pgTable(
+  'reminders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id),
+    text: text('text').notNull(),
+    eventDate: date('event_date', { mode: 'string' }).notNull(),
+    eventTime: text('event_time'),
+    advance: text('advance').notNull(),
+    notifyAt: timestamp('notify_at', { withTimezone: true }).notNull(),
+    agendaItemId: uuid('agenda_item_id').references(() => agendaItems.id),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('reminders_advance_check', sql`${t.advance} in ('same_day','1d','7d')`),
+    index('reminders_user_notify').on(t.userId, t.notifyAt),
+  ],
+)
+
+/** Sino: menções, tarefas recebidas e lembretes vencendo. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    billId: uuid('bill_id').references(() => bills.id),
+    taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
+    commentId: uuid('comment_id').references(() => billComments.id, { onDelete: 'cascade' }),
+    reminderId: uuid('reminder_id').references(() => reminders.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    // Reservado para o aviso por e-mail, quando houver SMTP.
+    emailedAt: timestamp('emailed_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('notifications_kind_check', sql`${t.kind} in ('mention','task_assigned','reminder')`),
+    uniqueIndex('notifications_one_per_reminder').on(t.reminderId).where(sql`${t.kind} = 'reminder'`),
+    index('notifications_user_read').on(t.userId, t.readAt),
+  ],
+)
