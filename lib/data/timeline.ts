@@ -7,6 +7,8 @@ import { listContactsForBill, type ContactView } from "@/lib/data/contacts";
 import { listVotingsForBill, type VotingView } from "@/lib/data/votes";
 import type { BillHistory, House, Source } from "@/lib/sources";
 import { RESULT_LABEL, type Result } from "@/lib/votes/position";
+import { listMyRemindersForBill } from "@/lib/data/reminders";
+import { todayInSaoPaulo } from "@/lib/dates";
 
 const HISTORY_TTL_MS = 20 * 3600_000;
 
@@ -71,7 +73,7 @@ export async function refreshStaleHistories(
   return { updated, failed };
 }
 
-export type TimelineKind = "tramitacao" | "pauta" | "contato" | "votacao" | "nota";
+export type TimelineKind = "tramitacao" | "pauta" | "contato" | "votacao" | "nota" | "lembrete";
 export type TimelineEvent = { kind: TimelineKind; at: string; title: string; body?: string; text?: string; by?: string; href?: string };
 
 /** Data sem hora ("2026-11-11") vira meio-dia de Brasília, para ordenar junto com os instantes. */
@@ -144,6 +146,18 @@ export async function getTimeline(
       title: `${n.source === "cms" ? "Nota técnica importada do CMS" : "Nota técnica aprovada"}: ${n.shortName}${n.version > 1 ? ` (versão ${n.version})` : ""}`,
       by: approver ?? undefined,
       href: `/projetos/${billId}/nota`,
+    });
+  }
+
+  // Lembretes pessoais: só do próprio usuário, futuros, e sem item de pauta (esse já aparece como "Em pauta").
+  const mine = await listMyRemindersForBill(db, user, billId, todayInSaoPaulo());
+  for (const r of mine) {
+    if (r.agendaItemId) continue;
+    events.push({
+      kind: "lembrete",
+      at: r.eventTime ? `${r.eventDate}T${r.eventTime}:00-03:00` : noonOf(r.eventDate),
+      title: `Lembrete: ${r.text}`,
+      text: "Só você vê este lembrete.",
     });
   }
 

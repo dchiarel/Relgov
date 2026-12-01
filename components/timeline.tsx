@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { IconCalendarEvent, IconCheckbox, IconFileText, IconMessages, IconRoute } from "@tabler/icons-react";
+import { IconBell, IconCalendarEvent, IconCheckbox, IconFileText, IconMessages, IconRoute } from "@tabler/icons-react";
 import type { TimelineEvent, TimelineKind } from "@/lib/data/timeline";
 
 const KINDS: { kind: TimelineKind; label: string; icon: typeof IconRoute; tone: string }[] = [
@@ -11,6 +11,7 @@ const KINDS: { kind: TimelineKind; label: string; icon: typeof IconRoute; tone: 
   { kind: "contato", label: "Contatos", icon: IconMessages, tone: "bg-brand-soft text-brand" },
   { kind: "votacao", label: "Votações", icon: IconCheckbox, tone: "bg-ok-soft text-ok" },
   { kind: "nota", label: "Notas", icon: IconFileText, tone: "bg-brand-soft text-brand-deep" },
+  { kind: "lembrete", label: "Lembretes", icon: IconBell, tone: "bg-gold-soft text-gold-ink" },
 ];
 const BY_KIND = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<TimelineKind, (typeof KINDS)[number]>;
 
@@ -26,7 +27,7 @@ function when(e: TimelineEvent) {
   const d = new Date(e.at);
   if (Number.isNaN(d.getTime())) return "";
   const time = timeFmt.format(d);
-  const showTime = (e.kind === "pauta" || e.kind === "tramitacao") && time !== "00:00" && time !== "12:00";
+  const showTime = (e.kind === "pauta" || e.kind === "tramitacao" || e.kind === "lembrete") && time !== "00:00" && time !== "12:00";
   return showTime ? `${dayFmt.format(d)} · ${time.replace(":", "h")}` : dayFmt.format(d);
 }
 
