@@ -196,3 +196,12 @@ Registro de execução do plano [2026-11-17-etapa-1-registro-e-alerta.md](superp
 - Final: fixed (Important) andamentos antigos apareciam uma hora adiantados (horário de verão até 2019): datas mostradas em -03:00 fixo.
 - Final: fixed (Minor) situação da Câmara pela sequência oficial; chaves únicas nas comissões; aviso de erro da tramitação some após sucesso; foto que falha antes de a página carregar cai nas iniciais; foco no campo da busca; grupos da busca com papel acessível.
 - Final: minor (deferred): busca não ignora acentos ("Joao" não acha "João"); comissões não são pedidas de novo com espera quando a fonte falha; contato longo na linha do tempo não se expande.
+
+## Importação do CMS (2026-12-01)
+
+- Ruling (do Djonathan): importar já as exportações do CMS e, antes de o sistema ir ao ar, rodar de novo com uma exportação nova para trazer só o que faltou. As notas do CMS entram (posição, resumo, argumentação inicial e argumentos), como aprovadas e marcadas "Importada do CMS".
+- Ruling: script com simulação em vez de tela — arquivo de 10 MB e milhares de consultas às fontes não cabem numa requisição; a migração é única — custo se errado: quem não usa terminal depende de alguém para rodar.
+- Ruling: a segunda rodada só acrescenta (projeto novo; nota, responsável, posição e nome curto só onde estão vazios) — o que a equipe mudou no RelGov nunca é sobrescrito — custo se errado: correção feita no CMS depois da primeira rodada não chega.
+- Ruling: projeto "CONGRESSO" achado nas duas Casas fica com a ementa mais parecida (Jaccard de palavras com 4+ letras, diferença mínima 0,05); empate fica fora e vai ao relatório — custo se errado: um projeto na Casa errada, visível pela ementa oficial.
+- Ruling: responsável casa quando todas as palavras do nome da pessoa no RelGov estão no nome do CMS e só uma pessoa casa — custo se errado: projeto sem responsável, listado no relatório.
+- Ruling: a opinião das empresas (Stg_FATO_PROJETOS), os conselhos temáticos, prioridade e tema não entram agora.

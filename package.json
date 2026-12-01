@@ -12,7 +12,8 @@
     "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "test:e2e": "playwright test",
     "demo:seed": "node scripts/demo.mjs seed",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "importar-cms": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-cms.mts"
   },
   "dependencies": {
     "@tabler/icons-react": "^3.52.0",
