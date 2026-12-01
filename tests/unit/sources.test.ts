@@ -270,3 +270,27 @@ test("comissões: Câmara e Senado só as atuais; ALRS não informa", async () =
   });
   expect(sourceFor("alrs", fakeFetch([])).fetchCommittees).toBeUndefined();
 });
+
+// ---------- Data de nascimento ----------
+
+test("Câmara: data de nascimento vem da ficha do deputado", async () => {
+  const f = fakeFetch([{ match: "/deputados/204554", body: JSON.stringify({ dados: { id: 204554, dataNascimento: "1965-02-13" } }) }]);
+  expect(await sourceFor("camara", f).fetchBirthdate!("204554")).toEqual({ ok: true, data: "1965-02-13" });
+  expect(f.calls[0].url).toMatch(/\/deputados\/204554$/);
+});
+
+test("Senado: data de nascimento vem dos dados básicos", async () => {
+  const body = { DetalheParlamentar: { Parlamentar: { DadosBasicosParlamentar: { DataNascimento: "1972-11-06" } } } };
+  const f = fakeFetch([{ match: "/senador/5012.json", body: JSON.stringify(body) }]);
+  expect(await sourceFor("senado", f).fetchBirthdate!("5012")).toEqual({ ok: true, data: "1972-11-06" });
+});
+
+test("nascimento ausente ou fora do formato vira null; erro HTTP vira erro", async () => {
+  const sem = fakeFetch([{ match: "/deputados/1", body: JSON.stringify({ dados: { id: 1, dataNascimento: null } }) }]);
+  expect(await sourceFor("camara", sem).fetchBirthdate!("1")).toEqual({ ok: true, data: null });
+  const torto = fakeFetch([{ match: "/senador/2.json", body: JSON.stringify({ DetalheParlamentar: { Parlamentar: { DadosBasicosParlamentar: { DataNascimento: "06/11/1972" } } } }) }]);
+  expect(await sourceFor("senado", torto).fetchBirthdate!("2")).toEqual({ ok: true, data: null });
+  const fora = fakeFetch([{ match: "/deputados/3", body: "x", status: 503 }]);
+  expect(await sourceFor("camara", fora).fetchBirthdate!("3")).toEqual({ ok: false, error: "HTTP 503" });
+  expect(sourceFor("alrs").fetchBirthdate).toBeUndefined();
+});

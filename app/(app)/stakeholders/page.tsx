@@ -2,7 +2,8 @@ import Link from "next/link";
 import { IconBriefcase, IconCake, IconPlus, IconSearch } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
-import { listStakeholders, listUpcomingBirthdays, stakeholderSub } from "@/lib/data/stakeholders";
+import { listStakeholders, stakeholderSub } from "@/lib/data/stakeholders";
+import { listUpcomingBirthdays } from "@/lib/data/birthdays";
 import { BIRTHDAY_WINDOW, inDaysLabel } from "@/lib/stakeholders/birthdays";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { SPHERES, SPHERE_LABEL, type Sphere } from "@/lib/stakeholders/validate";
@@ -46,11 +47,11 @@ export default async function StakeholdersPage({ searchParams }: { searchParams:
           <ul className="divide-y divide-line">
             {birthdays.map((b) => (
               <li key={b.id}>
-                <Link href={`/stakeholders/${b.id}`} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-sunken sm:px-5">
-                  <LegislatorAvatar id={b.id} name={b.name} size={40} photo={false} />
+                <Link href={b.href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-sunken sm:px-5">
+                  <LegislatorAvatar id={b.id} name={b.name} size={40} photo={b.photo} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-medium text-ink">{b.name}</span>
-                    <span className="truncate text-[13px] text-ink-faint">{stakeholderSub(b)}</span>
+                    <span className="truncate text-[13px] text-ink-faint">{b.sub}</span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                     <span className={`text-[14px] font-medium ${b.inDays === 0 ? "text-brand" : "text-ink"}`}>{inDaysLabel(b.inDays)}</span>

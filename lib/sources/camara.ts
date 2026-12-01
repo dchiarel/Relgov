@@ -1,6 +1,6 @@
 import type { BillRefParts } from "@/lib/billref";
 import { brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, isoBirth, newestFirst, sameRef, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
 
 const BASE = "https://dadosabertos.camara.leg.br/api/v2";
 // 100 itens por página: 50 páginas são 5.000 eventos, muito acima de uma quinzena da Câmara.
@@ -102,6 +102,12 @@ export function camaraSource(fetchImpl: typeof fetch = fetch): Source {
           ),
         },
       };
+    },
+
+    async fetchBirthdate(officialId: string): Promise<SourceResult<string | null>> {
+      const r = await getJson<{ dados?: { dataNascimento?: string | null } }>(fetchImpl, `${BASE}/deputados/${encodeURIComponent(officialId)}`);
+      if (!r.ok) return r;
+      return { ok: true, data: isoBirth(r.data?.dados?.dataNascimento) };
     },
 
     async fetchCommittees(officialId: string): Promise<SourceResult<Committee[]>> {

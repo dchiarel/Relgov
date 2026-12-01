@@ -18,6 +18,7 @@ import { saveContact } from "@/lib/data/contacts";
 import { addManualAgendaItem } from "@/lib/data/agenda";
 import { saveVoting } from "@/lib/data/votes";
 import { syncAllLegislators, syncPhotos } from "@/lib/data/legislators";
+import { syncBirthdates } from "@/lib/data/birthdays";
 import { addArgument, approveDraft, startDraft, updateDraftHeader } from "@/lib/data/notes";
 import { refreshStaleHistories } from "@/lib/data/timeline";
 import { createStakeholder } from "@/lib/data/stakeholders";
@@ -59,6 +60,7 @@ console.log("Pessoas fictícias criadas.");
 const report = await syncAllLegislators(db, sources);
 console.log("Parlamentares:", report.map((r) => `${r.house}: ${r.ok ? r.count : r.error}`).join(", "));
 console.log("Fotos:", await syncPhotos(db));
+console.log("Datas de nascimento:", await syncBirthdates(db, { camara: sources.camara, senado: sources.senado }));
 
 // ---------- Projetos reais ----------
 const wanted: { house: House; ref: string; owner: User; position: Position }[] = [

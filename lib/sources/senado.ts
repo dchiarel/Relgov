@@ -1,6 +1,6 @@
 import { parseBillRef, type BillRefParts } from "@/lib/billref";
 import { asArray, brasiliaIso, getJson } from "./http";
-import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, sentenceCase, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult } from "./types";
+import { NOT_FOUND, UNEXPECTED, https, newestFirst, sameRef, sentenceCase, type BillHistory, type Committee, type AgendaEntry, type Source, type SourceBill, type SourceLegislator, type SourceResult, isoBirth } from "./types";
 
 const BASE = "https://legis.senado.leg.br/dadosabertos";
 
@@ -98,6 +98,15 @@ export function senadoSource(fetchImpl: typeof fetch = fetch): Source {
           events: newestFirst(informes.map((i) => ({ at: brasiliaIso(i.data!.replace(" ", "T")), body: (i.colegiado?.sigla ?? "").trim(), title: i.descricao!.trim(), text: "" }))),
         },
       };
+    },
+
+    async fetchBirthdate(officialId: string): Promise<SourceResult<string | null>> {
+      const r = await getJson<{ DetalheParlamentar?: { Parlamentar?: { DadosBasicosParlamentar?: { DataNascimento?: string } } } }>(
+        fetchImpl,
+        `${BASE}/senador/${encodeURIComponent(officialId)}.json`,
+      );
+      if (!r.ok) return r;
+      return { ok: true, data: isoBirth(r.data?.DetalheParlamentar?.Parlamentar?.DadosBasicosParlamentar?.DataNascimento) };
     },
 
     async fetchCommittees(officialId: string): Promise<SourceResult<Committee[]>> {

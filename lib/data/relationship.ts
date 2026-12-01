@@ -23,6 +23,10 @@ export type RelPerson = {
 
 type Last = { date: string; by: string };
 
+/** "PP-RS · Câmara" */
+export const legislatorSub = (l: { party: string; state: string; house: string }) =>
+  [[l.party, l.state].filter(Boolean).join("-"), houseLabel(l.house)].filter(Boolean).join(" · ");
+
 /** Último contato concluído de cada parlamentar e stakeholder (o mais recente; no empate, o lançado por último). Uma linha por pessoa. */
 async function lastContacts(db: Db) {
   const latest = (col: typeof contactParties.legislatorId | typeof contactParties.stakeholderId) =>
@@ -65,7 +69,7 @@ export async function listRelationship(db: Db, _user: User, today: string): Prom
     ...legs.map((l) => ({
       id: l.id,
       name: l.name,
-      sub: [[l.party, l.state].filter(Boolean).join("-"), houseLabel(l.house)].filter(Boolean).join(" · "),
+      sub: legislatorSub(l),
       group: l.house as RelGroup,
       href: `/parlamentares/${l.id}`,
       photo: true,

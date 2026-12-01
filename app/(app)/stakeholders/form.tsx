@@ -5,7 +5,7 @@ import { IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass, textareaClass } from "@/components/ui/field";
 import { SPHERES, SPHERE_LABEL } from "@/lib/stakeholders/validate";
-import { MONTHS } from "@/lib/stakeholders/birthdays";
+import { BirthFields } from "@/components/birth-fields";
 import { saveStakeholderAction } from "./actions";
 
 type Values = {
@@ -61,44 +61,7 @@ export function StakeholderForm({ id, initial }: { id?: string; initial?: Values
           <input name="phone" type="tel" inputMode="tel" maxLength={40} defaultValue={v?.phone} className={inputClass} />
         </Field>
       </div>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-ink">
-          Data de nascimento<span className="font-normal text-ink-faint"> (opcional; o ano também é opcional)</span>
-        </legend>
-        <div className="grid grid-cols-[5rem_1fr_6rem] gap-2">
-          <label className="flex flex-col gap-1 text-[13px] text-ink-soft">
-            Dia
-            <select name="birthDay" defaultValue={v?.birthDay ?? ""} aria-invalid={!!e.birth} className={inputClass}>
-              <option value="">—</option>
-              {Array.from({ length: 31 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-ink-soft">
-            Mês
-            <select name="birthMonth" defaultValue={v?.birthMonth ?? ""} aria-invalid={!!e.birth} className={inputClass}>
-              <option value="">—</option>
-              {MONTHS.map((m, i) => (
-                <option key={m} value={i + 1}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-ink-soft">
-            Ano
-            <input name="birthYear" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="AAAA" defaultValue={v?.birthYear} aria-invalid={!!e.birth} className={inputClass} />
-          </label>
-        </div>
-        {e.birth && (
-          <p role="alert" className="text-[13px] font-medium text-danger">
-            {e.birth}
-          </p>
-        )}
-      </fieldset>
+      <BirthFields value={v} error={e.birth} />
       <Field label="Observações" optional error={e.notes}>
         <textarea name="notes" maxLength={2000} rows={4} defaultValue={v?.notes} className={textareaClass} />
       </Field>

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { IconCheckbox, IconMail, IconMessages, IconPencilPlus, IconUsersGroup } from "@tabler/icons-react";
+import { IconCake, IconCheckbox, IconMail, IconMessages, IconPencilPlus, IconUsersGroup } from "@tabler/icons-react";
 import { legislatorAdherence } from "@/lib/data/votes";
 import { AdherenceList, AdherenceMeter } from "@/components/adherence-panel";
 import { getDb } from "@/lib/db";
@@ -11,6 +11,8 @@ import { isUuid } from "@/lib/ids";
 import { formatDate, houseLabel } from "@/lib/labels";
 import { sourceFor, type Committee } from "@/lib/sources";
 import { ContactList } from "@/components/contact-list";
+import { birthdayLabel } from "@/lib/stakeholders/birthdays";
+import { LegislatorBirthForm } from "./birth-form";
 import { LegislatorAvatar } from "@/components/legislator-avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, EmptyState } from "@/components/ui/feedback";
@@ -82,6 +84,22 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
                 <IconMail className="size-4" stroke={1.75} aria-hidden />
                 {legislator.email}
               </a>
+            )}
+            {legislator.birthDay && (
+              <p className="flex min-h-9 items-center gap-1.5 text-sm text-ink-soft">
+                <IconCake className="size-4" stroke={1.75} aria-hidden />
+                Aniversário: {birthdayLabel(legislator)}
+              </p>
+            )}
+            {legislator.house === "alrs" && (
+              <LegislatorBirthForm
+                id={legislator.id}
+                initial={{
+                  birthDay: legislator.birthDay ? String(legislator.birthDay) : "",
+                  birthMonth: legislator.birthMonth ? String(legislator.birthMonth) : "",
+                  birthYear: legislator.birthYear ? String(legislator.birthYear) : "",
+                }}
+              />
             )}
           </div>
           <ButtonLink href={`/registros/novo?parlamentar=${legislator.id}`} icon={<IconPencilPlus stroke={2} />} className="w-full sm:w-auto">

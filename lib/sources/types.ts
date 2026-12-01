@@ -37,6 +37,8 @@ export interface Source {
   fetchBill(ref: BillRefParts): Promise<SourceResult<SourceBill>>;
   fetchLegislators(): Promise<SourceResult<SourceLegislator[]>>;
   fetchAgenda(fromISO: string, toISO: string): Promise<SourceResult<AgendaEntry[]>>;
+  /** Data de nascimento ("AAAA-MM-DD") ou null. Ausente onde a Casa não publica (ALRS). */
+  fetchBirthdate?(officialId: string): Promise<SourceResult<string | null>>;
   /** Comissões atuais do parlamentar. Ausente onde a Casa não publica (ALRS). */
   fetchCommittees?(officialId: string): Promise<SourceResult<Committee[]>>;
   /** Tramitação oficial do projeto e situação atual. */
@@ -53,3 +55,6 @@ export function sameRef(ref: BillRefParts, type: unknown, number: unknown, year:
   return String(type ?? "").trim().toUpperCase() === ref.type.toUpperCase() && Number(number) === ref.number && Number(year) === ref.year;
 }
 export const UNEXPECTED = "Resposta inesperada da fonte oficial.";
+
+/** Só aceita "AAAA-MM-DD"; qualquer outra coisa vira null. */
+export const isoBirth = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);

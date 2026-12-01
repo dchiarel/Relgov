@@ -71,3 +71,21 @@ test("data de nascimento: aniversário hoje aparece no quadro da lista", async (
   await page.getByRole("button", { name: "Cadastrar" }).click();
   await expect(page.getByText("Informe o dia e o mês do aniversário (o ano é opcional).")).toBeVisible();
 });
+
+test("deputado estadual: data lançada à mão entra nos aniversariantes", async ({ page }) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const [, m, d] = today.split("-").map(Number);
+  await page.goto("/relacionamento?q=Beltrano");
+  await page.getByRole("link", { name: /Deputado Teste Beltrano/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Deputado Teste Beltrano" })).toBeVisible();
+  await page.getByText("Lançar data de nascimento").click();
+  await page.getByLabel("Dia").selectOption(String(d));
+  await page.getByLabel("Mês").selectOption(String(m));
+  await page.getByRole("button", { name: "Salvar data" }).click();
+  await expect(page.getByText("Data salva.")).toBeVisible();
+  await expect(page.getByText(/Aniversário: /)).toBeVisible();
+
+  await page.goto("/stakeholders");
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: /Aniversariantes dos próximos 30 dias/ }) });
+  await expect(panel.getByRole("link", { name: /Deputado Teste Beltrano.*hoje/ })).toBeVisible();
+});

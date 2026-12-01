@@ -1,10 +1,10 @@
-import { and, asc, eq, ilike, isNotNull, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import type { User } from "@/lib/auth/types";
 import { stakeholders } from "@/db/schema";
 import { isUuid } from "@/lib/ids";
 import { validateStakeholder, type StakeholderInput } from "@/lib/stakeholders/validate";
-import { parseBirth, upcomingBirthdays } from "@/lib/stakeholders/birthdays";
+import { parseBirth } from "@/lib/stakeholders/birthdays";
 import { todayInSaoPaulo } from "@/lib/dates";
 
 export type { StakeholderInput } from "@/lib/stakeholders/validate";
@@ -69,21 +69,4 @@ export async function listStakeholders(db: Db, _user: User, opts: { q?: string; 
     conds.push(or(ilike(stakeholders.name, like), ilike(stakeholders.role, like), ilike(stakeholders.organization, like), ilike(stakeholders.city, like))!);
   }
   return db.select().from(stakeholders).where(and(...conds)).orderBy(asc(stakeholders.name)).limit(500);
-}
-
-/** Aniversariantes de hoje até daqui a 30 dias, entre quem está no cargo. */
-export async function listUpcomingBirthdays(db: Db, _user: User, today: string) {
-  const rows = await db
-    .select({
-      id: stakeholders.id,
-      name: stakeholders.name,
-      role: stakeholders.role,
-      organization: stakeholders.organization,
-      birthDay: stakeholders.birthDay,
-      birthMonth: stakeholders.birthMonth,
-      birthYear: stakeholders.birthYear,
-    })
-    .from(stakeholders)
-    .where(and(eq(stakeholders.active, true), isNotNull(stakeholders.birthDay)));
-  return upcomingBirthdays(rows, today);
 }

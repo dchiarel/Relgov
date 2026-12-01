@@ -58,6 +58,12 @@ export const legislators = pgTable(
     // Comissões atuais, lidas da fonte e guardadas por alguns dias (Câmara e Senado).
     committees: jsonb('committees').$type<{ acronym: string; name: string; role: string }[]>(),
     committeesAt: timestamp('committees_at', { withTimezone: true }),
+    // Aniversário: da fonte (Câmara e Senado) ou lançado à mão (ALRS, que não publica).
+    birthDay: smallint('birth_day'),
+    birthMonth: smallint('birth_month'),
+    birthYear: smallint('birth_year'),
+    // Última consulta da data na fonte, para não perguntar toda semana por quem a fonte não informa.
+    birthCheckedAt: timestamp('birth_checked_at', { withTimezone: true }),
   },
   (t) => [unique('legislators_house_official_id').on(t.house, t.officialId), check('legislators_house_check', HOUSE_CHECK(t.house))],
 )
