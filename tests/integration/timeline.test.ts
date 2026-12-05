@@ -84,7 +84,7 @@ test("a rotina lê vários projetos ao mesmo tempo, sem passar do limite de leit
 test("prioridade: primeiro o que está em pauta, depois o que tem responsável, depois o mais antigo", async () => {
   const old = new Date("2026-10-01T12:00:00Z");
   await db.update(bills).set({ historyCheckedAt: new Date("2026-09-01T12:00:00Z") }).where(eq(bills.id, billId)); // o mais antigo
-  const [owned] = await db.insert(bills).values({ house: "camara", type: "PL", number: 2, year: 2025, officialId: "2", ownerId: ana.id, historyCheckedAt: old }).returning();
+  await db.insert(bills).values({ house: "camara", type: "PL", number: 2, year: 2025, officialId: "2", ownerId: ana.id, historyCheckedAt: old });
   const [inAgenda] = await db.insert(bills).values({ house: "camara", type: "PL", number: 3, year: 2025, officialId: "3", historyCheckedAt: old }).returning();
   await db.insert(agendaItems).values({ house: "camara", billId: inAgenda.id, body: "CCJC", startsAt: new Date("2026-11-20T13:00:00Z"), source: "auto", sourceKey: "k1", signature: "s" });
   const order: string[] = [];

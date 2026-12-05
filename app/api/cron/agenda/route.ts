@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
     const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
 
-    // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
+    // Tramitação oficial: em pauta primeiro, depois os que têm responsável, depois a mais antiga.
     // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
     const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000, HISTORY_CONCURRENCY);
 
