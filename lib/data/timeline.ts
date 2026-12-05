@@ -46,6 +46,9 @@ async function save(db: Db, billId: string, h: BillHistory, now: Date) {
 /**
  * Chamada pela rotina diária: atualiza a tramitação dos projetos acompanhados com leitura de mais
  * de 20 horas (os manuais não têm tramitação oficial). `limit` evita uma rotina longa demais.
+ * Ordem: primeiro os que têm pauta marcada (de ontem em diante), depois os que têm responsável,
+ * depois a última tentativa mais antiga (nunca lidos antes). Lê `concurrency` projetos ao mesmo
+ * tempo: um de cada vez, a fila de ~2.300 projetos levava um mês para dar a volta.
  */
 export async function refreshStaleHistories(
   db: Db,
@@ -54,22 +57,31 @@ export async function refreshStaleHistories(
   limit = 60,
   /** Instante (Date.now()) em que a rotina deve parar, para caber no tempo da execução. */
   deadline = Number.POSITIVE_INFINITY,
+  concurrency = 4,
 ): Promise<{ updated: number; failed: number }> {
-  // Fila pela última tentativa: nunca lidos primeiro; quem falhou volta para o fim.
+  const inAgenda = sql`exists (select 1 from ${agendaItems} where ${agendaItems.billId} = ${bills.id} and ${agendaItems.status} = 'scheduled' and ${agendaItems.startsAt} >= ${new Date(now.getTime() - 24 * 3600_000)})`;
   const stale = await db
     .select({ id: bills.id })
     .from(bills)
     .where(and(eq(bills.tracked, true), ne(bills.house, "manual"), or(isNull(bills.historyCheckedAt), lt(bills.historyCheckedAt, new Date(now.getTime() - HISTORY_TTL_MS)))))
-    .orderBy(sql`${bills.historyCheckedAt} asc nulls first`, bills.id)
+    .orderBy(sql`${inAgenda} desc`, sql`${bills.ownerId} is null`, sql`${bills.historyCheckedAt} asc nulls first`, bills.id)
     .limit(limit);
   let updated = 0;
   let failed = 0;
-  for (const b of stale) {
-    if (Date.now() > deadline) break;
-    const r = await refreshHistory(db, null, b.id, lookup, now);
-    if (r.ok) updated++;
-    else failed++;
-  }
+  let next = 0;
+  const worker = async () => {
+    while (next < stale.length && Date.now() <= deadline) {
+      const b = stale[next++];
+      try {
+        const r = await refreshHistory(db, null, b.id, lookup, now);
+        if (r.ok) updated++;
+        else failed++;
+      } catch {
+        failed++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, stale.length)) }, worker));
   return { updated, failed };
 }
 

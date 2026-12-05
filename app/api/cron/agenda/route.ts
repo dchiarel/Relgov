@@ -16,8 +16,12 @@ export const maxDuration = 900;
 
 /** Quantas ementas pendentes (projetos que entraram por planilha) preencher por execução. */
 const PENDING_BILLS_PER_RUN = 30;
-/** Quantas tramitações atualizar por execução. */
-const HISTORIES_PER_RUN = 80;
+/**
+ * Quantas tramitações atualizar por execução, e quantas ler ao mesmo tempo. Com ~2.300 projetos
+ * acompanhados, 400 por dia dão a volta em uns 6 dias; os que estão em pauta vêm sempre primeiro.
+ */
+const HISTORIES_PER_RUN = 400;
+const HISTORY_CONCURRENCY = 4;
 
 /**
  * Rotina diária: lê as pautas, grava o que mudou e envia os avisos.
@@ -46,7 +50,7 @@ export async function GET(request: Request) {
 
     // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
     // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
-    const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000);
+    const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000, HISTORY_CONCURRENCY);
 
     // Lembretes pessoais que venceram viram avisos no sino (o sino também gera ao abrir).
     const reminders = await generateDueReminders(db, new Date());

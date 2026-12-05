@@ -65,6 +65,39 @@ test("a rotina atualiza só os acompanhados com leitura vencida, nunca os manuai
   expect(impl).toHaveBeenCalledTimes(2);
 });
 
+test("a rotina lê vários projetos ao mesmo tempo, sem passar do limite de leituras simultâneas", async () => {
+  for (let n = 1; n <= 9; n++) await db.insert(bills).values({ house: "camara", type: "PL", number: n, year: 2025, officialId: String(n) });
+  let inFlight = 0;
+  let peak = 0;
+  const impl = vi.fn(async () => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    await new Promise((r) => setTimeout(r, 20));
+    inFlight--;
+    return { ok: true as const, data: history };
+  });
+  const s = { fetchHistory: impl } as unknown as Source;
+  expect(await refreshStaleHistories(db, () => s, NOW, 50, Number.POSITIVE_INFINITY, 3)).toEqual({ updated: 10, failed: 0 });
+  expect(peak).toBe(3);
+});
+
+test("prioridade: primeiro o que está em pauta, depois o que tem responsável, depois o mais antigo", async () => {
+  const old = new Date("2026-10-01T12:00:00Z");
+  await db.update(bills).set({ historyCheckedAt: new Date("2026-09-01T12:00:00Z") }).where(eq(bills.id, billId)); // o mais antigo
+  const [owned] = await db.insert(bills).values({ house: "camara", type: "PL", number: 2, year: 2025, officialId: "2", ownerId: ana.id, historyCheckedAt: old }).returning();
+  const [inAgenda] = await db.insert(bills).values({ house: "camara", type: "PL", number: 3, year: 2025, officialId: "3", historyCheckedAt: old }).returning();
+  await db.insert(agendaItems).values({ house: "camara", billId: inAgenda.id, body: "CCJC", startsAt: new Date("2026-11-20T13:00:00Z"), source: "auto", sourceKey: "k1", signature: "s" });
+  const order: string[] = [];
+  const s = {
+    fetchHistory: vi.fn(async (ref: { number: number }) => {
+      order.push(String(ref.number));
+      return { ok: true as const, data: history };
+    }),
+  } as unknown as Source;
+  await refreshStaleHistories(db, () => s, NOW, 3, Number.POSITIVE_INFINITY, 1);
+  expect(order).toEqual(["3", "2", "8"]);
+});
+
 test("linha do tempo junta tramitação, pauta, contatos, votações e notas, do mais recente ao mais antigo", async () => {
   await refreshHistory(db, ana, billId, () => src().src, NOW);
   const [leg] = await db.insert(legislators).values({ house: "camara", officialId: "1", name: "Dep. X", party: "P", state: "RS" }).returning();
