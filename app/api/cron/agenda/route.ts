@@ -8,6 +8,7 @@ import { notifyAgenda, remindUnrecordedVotes } from "@/lib/data/notify";
 import { generateDueReminders } from "@/lib/data/notifications";
 import { sendMail } from "@/lib/mail";
 import { sourceFor } from "@/lib/sources";
+import { deleteExpiredSessions } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -48,5 +49,8 @@ export async function GET(request: Request) {
   // Lembretes pessoais que venceram viram avisos no sino (o sino também gera ao abrir).
   const reminders = await generateDueReminders(db, new Date());
 
-  return Response.json({ today, collected, notified, votesReminder, bills, history, reminders });
+  // Sessões vencidas não servem para nada; apagar evita acúmulo no banco.
+  const expiredSessions = await deleteExpiredSessions(db, new Date());
+
+  return Response.json({ today, collected, notified, votesReminder, bills, history, reminders, expiredSessions });
 }

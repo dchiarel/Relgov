@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
   const user = await currentUser();
-  if (!user) return new Response("Unauthorized", { status: 401 });
+  // Senha provisória ainda não trocada: as telas mandam trocar a senha; aqui, nada sai.
+  if (!user || user.mustChangePassword) return new Response("Unauthorized", { status: 401 });
   const { name } = await params;
   if (!isExportName(name)) return new Response("Not found", { status: 404 });
   const csv = await exportCsv(getDb(), user, name);

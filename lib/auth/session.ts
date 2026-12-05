@@ -1,4 +1,4 @@
-import { and, eq, gt } from 'drizzle-orm'
+import { and, eq, gt, lte } from 'drizzle-orm'
 import type { Db } from '@/lib/db'
 import { allowedEmails, sessions, users } from '@/db/schema'
 import { hashSecret, newSecret } from './secret'
@@ -39,4 +39,10 @@ export async function getSessionUser(db: Db, cookieValue: string | undefined, no
 
 export async function deleteSession(db: Db, cookieValue: string | undefined): Promise<void> {
   if (cookieValue) await db.delete(sessions).where(eq(sessions.idHash, hashSecret(cookieValue)))
+}
+
+/** Apaga as sessões vencidas (rotina diária). Devolve quantas apagou. */
+export async function deleteExpiredSessions(db: Db, now: Date): Promise<number> {
+  const gone = await db.delete(sessions).where(lte(sessions.expiresAt, now)).returning({ id: sessions.idHash })
+  return gone.length
 }

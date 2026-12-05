@@ -5,7 +5,7 @@ import type { Db } from "@/lib/db";
 import { allowedEmails, sessions, users } from "@/db/schema";
 import { changePassword, loginWithPassword, resetPassword, BAD_LOGIN, LOCKED } from "@/lib/auth/login";
 import { hashPassword } from "@/lib/auth/password";
-import { createSession, getSessionUser } from "@/lib/auth/session";
+import { createSession, deleteExpiredSessions, getSessionUser, SESSION_TTL_MS } from "@/lib/auth/session";
 
 const T0 = new Date("2026-11-17T12:00:00Z");
 const plus = (ms: number) => new Date(T0.getTime() + ms);
@@ -126,4 +126,15 @@ test("o banco guarda hashes, não a senha nem o cookie", async () => {
   const dump = JSON.stringify([await db.select().from(users), await db.select().from(sessions)]);
   expect(dump).not.toContain(PASS);
   expect(dump).not.toContain(cookie);
+});
+
+// ---------- limpeza ----------
+
+test("a limpeza apaga só as sessões vencidas", async () => {
+  const old = await createSession(db, userId, plus(-SESSION_TTL_MS - DAY)); // venceu ontem
+  const fresh = await createSession(db, userId, T0);
+  expect(await deleteExpiredSessions(db, T0)).toBe(1);
+  expect(await db.select().from(sessions)).toHaveLength(1);
+  expect(await getSessionUser(db, fresh, T0)).not.toBeNull();
+  expect(await getSessionUser(db, old, T0)).toBeNull();
 });
