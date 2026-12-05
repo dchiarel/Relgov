@@ -45,3 +45,20 @@ test("sem sessão, o aplicativo manda para o login", async ({ browser, baseURL }
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
 });
+
+test("projeto inexistente: página em português, com o menu e caminho de volta", async ({ page }) => {
+  // A tela de carregamento já começou a ser enviada, então o status fica 200; o conteúdo é o que importa.
+  await page.goto("/projetos/00000000-0000-0000-0000-000000000000");
+  await expect(page.getByRole("heading", { name: "Não encontrado" })).toBeVisible();
+  await expect(page.getByText("Esta página não existe ou o item foi removido.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voltar ao início" })).toBeVisible();
+  await expect(page.getByText("could not be found")).toHaveCount(0);
+});
+
+test("respostas trazem os cabeçalhos de proteção e não anunciam o Next.js", async ({ request }) => {
+  const r = await request.get("/login");
+  const h = r.headers();
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(h["x-powered-by"]).toBeUndefined();
+});
