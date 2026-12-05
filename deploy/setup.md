@@ -91,6 +91,11 @@ crontab -u relgov deploy/crontab
   sudo -u postgres dropdb teste_restauracao
   ```
 
+- `https://relgov.seu-dominio.org.br/api/saude` responde `"ok": true` depois da primeira rotina.
+  Cadastre esse endereço num monitor externo gratuito (UptimeRobot, Better Stack), verificando a
+  cada 5 minutos e avisando por e-mail: ele acusa servidor fora do ar, banco parado e rotina diária
+  que deixou de rodar (mais de 26 horas sem coleta). Falhas da rotina também chegam por e-mail aos
+  administradores.
 - No celular, entre com o e-mail e a senha provisória, troque a senha e use "Adicionar à tela inicial".
 
 ## Atualizações

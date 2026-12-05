@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { reportRoutineFailure } from "@/lib/data/health";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { collectAgenda } from "@/lib/data/agenda";
@@ -26,31 +27,37 @@ export async function GET(request: Request) {
   if (!isCronAuthorized(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return new Response("Unauthorized", { status: 401 });
   }
-  const startedAt = Date.now();
-  const db = getDb();
-  const today = todayInSaoPaulo();
-  const sources = { alrs: sourceFor("alrs"), camara: sourceFor("camara"), senado: sourceFor("senado") };
+  try {
+    const startedAt = Date.now();
+    const db = getDb();
+    const today = todayInSaoPaulo();
+    const sources = { alrs: sourceFor("alrs"), camara: sourceFor("camara"), senado: sourceFor("senado") };
 
-  const collected = await collectAgenda(db, sources, today);
-  const notified = await notifyAgenda(db, {
-    sendMail,
-    today,
-    appUrl: process.env.APP_URL ?? "http://localhost:3000",
-    failures: collected.failures,
-  });
-  // Segunda-feira: lembrete das votações sem registro.
-  const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
-  const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
+    const collected = await collectAgenda(db, sources, today);
+    const notified = await notifyAgenda(db, {
+      sendMail,
+      today,
+      appUrl: process.env.APP_URL ?? "http://localhost:3000",
+      failures: collected.failures,
+    });
+    // Segunda-feira: lembrete das votações sem registro.
+    const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
+    const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);
 
-  // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
-  // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
-  const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000);
+    // Tramitação oficial dos projetos acompanhados (a mais antiga primeiro).
+    // Para em 10 minutos desde o início, para a rotina caber no tempo do agendamento.
+    const history = await refreshStaleHistories(db, (house) => sources[house], new Date(), HISTORIES_PER_RUN, startedAt + 600_000);
 
-  // Lembretes pessoais que venceram viram avisos no sino (o sino também gera ao abrir).
-  const reminders = await generateDueReminders(db, new Date());
+    // Lembretes pessoais que venceram viram avisos no sino (o sino também gera ao abrir).
+    const reminders = await generateDueReminders(db, new Date());
 
-  // Sessões vencidas não servem para nada; apagar evita acúmulo no banco.
-  const expiredSessions = await deleteExpiredSessions(db, new Date());
+    // Sessões vencidas não servem para nada; apagar evita acúmulo no banco.
+    const expiredSessions = await deleteExpiredSessions(db, new Date());
 
-  return Response.json({ today, collected, notified, votesReminder, bills, history, reminders, expiredSessions });
+    return Response.json({ today, collected, notified, votesReminder, bills, history, reminders, expiredSessions });
+  } catch (err) {
+    // Avisa quem administra; o monitor externo também vê o atraso pela página de saúde.
+    await reportRoutineFailure(getDb(), { sendMail, appUrl: process.env.APP_URL ?? "http://localhost:3000" }, "agenda", err);
+    return new Response("A rotina falhou.", { status: 500 });
+  }
 }
