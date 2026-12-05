@@ -184,6 +184,9 @@ export async function importCms(db: Db, projects: CmsProject[], opts: ImportOpti
   } catch (e) {
     if (!(e instanceof DryRun)) throw e;
   }
+  // Depois de uma carga grande, as estatísticas antigas levam o banco a planos ruins (a busca nas
+  // notas chegou a 17 s). Atualiza já, sem esperar a manutenção automática do Postgres.
+  if (opts.write) await db.execute(sql`analyze`);
   return report;
 }
 

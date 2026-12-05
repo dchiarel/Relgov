@@ -152,7 +152,11 @@ export const contacts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id),
   },
-  (t) => [check('contacts_status_check', sql`${t.status} in ('open','done','cancelled')`)],
+  (t) => [
+    check('contacts_status_check', sql`${t.status} in ('open','done','cancelled')`),
+    index('contacts_author_created').on(t.authorId, t.createdAt),
+    index('contacts_contact_date').on(t.contactDate),
+  ],
 )
 
 export const contactBills = pgTable(
@@ -165,7 +169,7 @@ export const contactBills = pgTable(
       .notNull()
       .references(() => bills.id),
   },
-  (t) => [primaryKey({ columns: [t.contactId, t.billId] })],
+  (t) => [primaryKey({ columns: [t.contactId, t.billId] }), index('contact_bills_bill').on(t.billId)],
 )
 
 export const contactParties = pgTable(
@@ -182,7 +186,12 @@ export const contactParties = pgTable(
     otherName: text('other_name'),
     otherRole: text('other_role'),
   },
-  (t) => [check('contact_parties_who_check', sql`num_nonnulls(${t.legislatorId}, ${t.stakeholderId}, ${t.otherName}) = 1`)],
+  (t) => [
+    check('contact_parties_who_check', sql`num_nonnulls(${t.legislatorId}, ${t.stakeholderId}, ${t.otherName}) = 1`),
+    index('contact_parties_contact').on(t.contactId),
+    index('contact_parties_legislator').on(t.legislatorId),
+    index('contact_parties_stakeholder').on(t.stakeholderId),
+  ],
 )
 
 export const agendaItems = pgTable(
@@ -214,6 +223,8 @@ export const agendaItems = pgTable(
     check('agenda_items_house_check', BILL_HOUSE_CHECK(t.house)),
     check('agenda_items_source_check', sql`${t.source} in ('auto','manual')`),
     check('agenda_items_status_check', sql`${t.status} in ('scheduled','removed')`),
+    index('agenda_items_bill').on(t.billId),
+    index('agenda_items_starts_at').on(t.startsAt),
   ],
 )
 
@@ -250,6 +261,7 @@ export const votings = pgTable(
   (t) => [
     check('votings_orientation_check', sql`${t.orientation} in ('sim','nao','liberado')`),
     check('votings_result_check', sql`${t.result} in ('aprovado','rejeitado','sem_resultado')`),
+    index('votings_bill').on(t.billId),
   ],
 )
 
@@ -264,7 +276,11 @@ export const votes = pgTable(
       .references(() => legislators.id),
     vote: text('vote').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.votingId, t.legislatorId] }), check('votes_vote_check', sql`${t.vote} in ('sim','nao','abstencao','ausente')`)],
+  (t) => [
+    primaryKey({ columns: [t.votingId, t.legislatorId] }),
+    check('votes_vote_check', sql`${t.vote} in ('sim','nao','abstencao','ausente')`),
+    index('votes_legislator').on(t.legislatorId),
+  ],
 )
 
 export const noteVersions = pgTable(
@@ -299,16 +315,20 @@ export const noteVersions = pgTable(
   ],
 )
 
-export const noteArguments = pgTable('note_arguments', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  versionId: uuid('version_id')
-    .notNull()
-    .references(() => noteVersions.id, { onDelete: 'cascade' }),
-  ord: integer('ord').notNull(),
-  icon: text('icon').notNull(),
-  title: text('title').notNull(),
-  body: text('body').notNull(),
-})
+export const noteArguments = pgTable(
+  'note_arguments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => noteVersions.id, { onDelete: 'cascade' }),
+    ord: integer('ord').notNull(),
+    icon: text('icon').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+  },
+  (t) => [index('note_arguments_version_ord').on(t.versionId, t.ord)],
+)
 
 /** Pessoas de fora do Legislativo (secretários, ministros, governadores, prefeitos…), cadastradas à mão. */
 export const stakeholders = pgTable(
