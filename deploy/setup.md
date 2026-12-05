@@ -64,11 +64,31 @@ sudo -u relgov npm ci
 sudo -u relgov npm run build
 sudo -u relgov bash -c 'set -a; . /etc/relgov.env; set +a; node scripts/migrate.mjs --admin seu-email@fecomercio-rs.org.br --name "Seu Nome"'   # anote a senha provisória mostrada
 
+# Dados que já existem no computador de desenvolvimento (projetos importados do CMS, notas,
+# registros, datas de nascimento): veja "Levar os dados atuais", abaixo, antes de abrir para a equipe.
 cp deploy/relgov.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now relgov
 cp deploy/Caddyfile /etc/caddy/Caddyfile   # edite o domínio antes
 systemctl reload caddy
 crontab -u relgov deploy/crontab
 ```
+
+## Levar os dados atuais
+
+Os dados de hoje estão no banco embutido do computador de desenvolvimento (`.data/dev`). Para levá-los
+ao PostgreSQL do servidor, com o banco do servidor recém-criado e com as migrações aplicadas (passo 4):
+
+1. No computador, feche o aplicativo local e apague os contatos fictícios de teste, se ainda existirem.
+2. Abra um túnel para o banco do servidor (ele não fica exposto): `ssh -L 5433:127.0.0.1:5432 relgov@IP-DA-VPS`.
+3. Em outra janela, no computador:
+
+   ```bash
+   npm run migrar-para-postgres -- pglite:./.data/dev postgres://relgov:SENHA@127.0.0.1:5433/relgov
+   ```
+
+A cópia é feita numa transação só, recusa um destino que já tenha dados e confere a contagem de cada
+tabela; se algo falhar, nada fica gravado. As sessões de login não viajam: cada pessoa entra de novo.
+Para ensaiar antes, use outro banco embutido como destino: `pglite:./.data/ensaio` (depois de rodar
+`DATABASE_URL=pglite:./.data/ensaio node scripts/migrate.mjs`).
 
 ## 5. Conferir
 

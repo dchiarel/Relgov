@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "demo:seed": "node scripts/demo.mjs seed",
     "demo": "node scripts/demo.mjs",
-    "importar-cms": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-cms.mts"
+    "importar-cms": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-cms.mts",
+    "migrar-para-postgres": "tsx --tsconfig tsconfig.json scripts/migrar-para-postgres.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
