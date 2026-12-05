@@ -62,3 +62,37 @@ test("respostas trazem os cabeçalhos de proteção e não anunciam o Next.js", 
   expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(h["x-powered-by"]).toBeUndefined();
 });
+
+test("escolhe o projeto pela busca no servidor: no registro e na tarefa", async ({ page }) => {
+  await page.goto("/projetos/novo");
+  await page.getByLabel("Projeto").fill("PL 419/2026");
+  await page.getByRole("button", { name: "Acompanhar projeto" }).click();
+  await expect(page.getByRole("heading", { name: "PL 419/2026" })).toBeVisible();
+
+  // Registro: a tela não traz a lista de projetos; digitar busca no servidor (palavra da ementa).
+  await page.goto("/registros/novo");
+  await page.getByLabel("Projeto").fill("teste do PL 419");
+  await page.getByRole("button", { name: /PL 419\/2026 · ALRS/ }).click();
+  await expect(page.getByText("PL 419/2026 · ALRS")).toBeVisible();
+  await page.getByLabel("Com quem").fill("fulana");
+  await page.getByRole("button", { name: /Deputada Teste Fulana/ }).click();
+  await page.getByLabel("Assunto / conteúdo").fill("Registro com projeto achado pela busca.");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Registro salvo.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PL 419/2026" })).toBeVisible();
+
+  // Busca sem resultado diz que não achou.
+  await page.goto("/registros/novo");
+  await page.getByLabel("Projeto").fill("zzzz inexistente");
+  await expect(page.getByText("Nada encontrado com “zzzz inexistente”.")).toBeVisible();
+
+  // Tarefa: mesma busca no lugar da lista com todos os projetos; dá para trocar a escolha.
+  await page.goto("/tarefas/nova");
+  await page.getByLabel("O que fazer").fill("Tarefa com projeto achado pela busca");
+  await page.getByLabel("Projeto (opcional)").fill("419");
+  await page.getByRole("button", { name: /PL 419\/2026 · ALRS/ }).click();
+  await expect(page.getByRole("button", { name: "Trocar projeto" })).toBeVisible();
+  await page.getByRole("button", { name: "Criar tarefa" }).click();
+  await expect(page.getByRole("link", { name: "Tarefa com projeto achado pela busca" })).toBeVisible();
+  await expect(page.getByText(/PL 419\/2026/).first()).toBeVisible();
+});

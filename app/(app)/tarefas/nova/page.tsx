@@ -25,7 +25,7 @@ export default async function NovaTarefaPage({ searchParams }: { searchParams: P
         <TaskForm
           task={{ id: "", title: "", details: "", assigneeId: user.id, billId, dueDate: "" }}
           people={colleagues.map((c) => ({ id: c.id, label: c.id === user.id ? `${c.name} (você)` : c.name }))}
-          bills={picker.bills.map((b) => ({ id: b.id, label: b.label }))}
+          bills={picker.bills}
           today={todayInSaoPaulo()}
           back={back}
           isNew

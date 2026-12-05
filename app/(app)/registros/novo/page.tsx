@@ -13,7 +13,7 @@ export const metadata = { title: "Novo registro" };
 export default async function NewContactPage({ searchParams }: { searchParams: Promise<{ projeto?: string; parlamentar?: string; stakeholder?: string }> }) {
   const user = await requireUser();
   const { projeto, parlamentar, stakeholder } = await searchParams;
-  const data = await pickerData(getDb(), user);
+  const data = await pickerData(getDb(), user, projeto ? [projeto] : []);
   const today = todayInSaoPaulo();
   const billIds = projeto && data.bills.some((b) => b.id === projeto) ? [projeto] : [];
   const stk = stakeholder ? data.people.find((p) => p.kind === "stakeholder" && p.id === stakeholder) : undefined;
@@ -27,7 +27,7 @@ export default async function NewContactPage({ searchParams }: { searchParams: P
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Novo registro">Projeto, com quem você falou e o que foi conversado.</PageHeader>
-      {data.bills.length === 0 ? (
+      {!data.hasBills ? (
         <Panel flush>
           <EmptyState
             icon={<IconFileText stroke={1.75} />}

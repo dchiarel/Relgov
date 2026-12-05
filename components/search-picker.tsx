@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { inputClass } from "@/components/ui/field";
 import { LegislatorAvatar } from "@/components/legislator-avatar";
@@ -14,9 +14,17 @@ export const fold = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+/** Busca de projeto no servidor (os ~2.300 acompanhados não vão para o celular). */
+export async function searchBills(q: string, signal?: AbortSignal): Promise<PickerItem[]> {
+  const r = await fetch(`/api/projetos/opcoes?q=${encodeURIComponent(q)}`, { signal });
+  if (!r.ok) throw new Error(`busca de projeto: ${r.status}`);
+  return r.json();
+}
+
 /**
  * Campo de busca que acrescenta itens a uma seleção.
  * Vazio, mostra as sugestões (recentes); digitando, filtra sem diferenciar acento.
+ * Com `search`, quem filtra é o servidor: `items` traz só as sugestões e o que já foi escolhido.
  */
 export function SearchPicker({
   label,
@@ -26,14 +34,16 @@ export function SearchPicker({
   selectedIds,
   onAdd,
   error,
+  search,
 }: {
   label: string;
   placeholder: string;
   items: PickerItem[];
   suggestedIds: string[];
   selectedIds: string[];
-  onAdd: (id: string) => void;
+  onAdd: (id: string, item: PickerItem) => void;
   error?: string;
+  search?: (q: string, signal?: AbortSignal) => Promise<PickerItem[]>;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -43,8 +53,11 @@ export function SearchPicker({
 
   const selected = new Set(selectedIds);
   const q = fold(query.trim());
+  const remote = useRemote(search, query.trim());
   const matches = q
-    ? indexed
+    ? search
+      ? (remote.items ?? []).filter((it) => !selected.has(it.id)).slice(0, 8)
+      : indexed
         .filter((x) => !selected.has(x.it.id) && q.split(/\s+/).every((word) => x.key.includes(word)))
         .slice(0, 8)
         .map((x) => x.it)
@@ -87,7 +100,7 @@ export function SearchPicker({
               <button
                 type="button"
                 onClick={() => {
-                  onAdd(it.id);
+                  onAdd(it.id, it);
                   setQuery("");
                   setOpen(false);
                 }}
@@ -103,7 +116,11 @@ export function SearchPicker({
           ))}
         </ul>
       )}
-      {open && q && matches.length === 0 && <p className="px-1 text-[13px] text-ink-faint">Nada encontrado com “{query.trim()}”.</p>}
+      {open && q && search && remote.loading && matches.length === 0 && <p className="px-1 text-[13px] text-ink-faint">Buscando…</p>}
+      {open && q && search && remote.failed && <p className="px-1 text-[13px] text-danger">Não foi possível buscar agora. Confira a conexão e tente de novo.</p>}
+      {open && q && matches.length === 0 && (!search || (!remote.loading && !remote.failed && remote.items)) && (
+        <p className="px-1 text-[13px] text-ink-faint">Nada encontrado com “{query.trim()}”.</p>
+      )}
       {error && (
         <p role="alert" className="text-[13px] font-medium text-danger">
           {error}
@@ -111,4 +128,27 @@ export function SearchPicker({
       )}
     </div>
   );
+}
+
+/** Pergunta ao servidor 250 ms depois da última tecla; resposta de uma busca antiga é descartada. */
+function useRemote(search: ((q: string, signal?: AbortSignal) => Promise<PickerItem[]>) | undefined, q: string) {
+  const [state, setState] = useState<{ q: string; items: PickerItem[] | null; failed: boolean }>({ q: "", items: null, failed: false });
+  useEffect(() => {
+    if (!search || !q) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      search(q, ctrl.signal)
+        .then((items) => setState({ q, items, failed: false }))
+        .catch((e: unknown) => {
+          if (!ctrl.signal.aborted) setState({ q, items: null, failed: true });
+          void e;
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [search, q]);
+  const current = state.q === q;
+  return { items: current ? state.items : null, failed: current && state.failed, loading: !!search && !!q && !current };
 }

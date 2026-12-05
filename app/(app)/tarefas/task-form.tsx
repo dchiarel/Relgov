@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass, textareaClass } from "@/components/ui/field";
+import { BillChooser } from "@/components/bill-chooser";
+import type { PickerItem } from "@/components/search-picker";
 import { saveTaskAction } from "./actions";
 
 type Option = { id: string; label: string };
@@ -18,7 +20,8 @@ export function TaskForm({
 }: {
   task?: { id: string; title: string; details: string; assigneeId: string; billId: string; dueDate: string };
   people: Option[];
-  bills: Option[];
+  /** Sugestões e o projeto atual da tarefa; os demais vêm da busca. */
+  bills: PickerItem[];
   today: string;
   back: string;
   isNew?: boolean;
@@ -26,6 +29,10 @@ export function TaskForm({
   const [state, action, pending] = useActionState(saveTaskAction, null);
   const v = state?.values ?? task;
   const e = state?.errors ?? {};
+  // Projeto achado pela busca: guardado para continuar escolhido se o formulário voltar com erro.
+  const [picked, setPicked] = useState<PickerItem | null>(null);
+  const billId = v?.billId ?? "";
+  const initialBill = billId ? (picked?.id === billId ? picked : (bills.find((b) => b.id === billId) ?? null)) : null;
   return (
     <form action={action} key={JSON.stringify(state?.values ?? {})} className="flex flex-col gap-5">
       {task?.id && <input type="hidden" name="id" value={task.id} />}
@@ -48,16 +55,7 @@ export function TaskForm({
           <input type="date" name="dueDate" min={isNew ? today : undefined} defaultValue={v?.dueDate} className={inputClass} />
         </Field>
       </div>
-      <Field label="Projeto" optional error={e.billId}>
-        <select name="billId" defaultValue={v?.billId ?? ""} className={inputClass}>
-          <option value="">Nenhum</option>
-          {bills.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.label}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <BillChooser name="billId" label="Projeto (opcional)" initial={initialBill} suggestions={bills} error={e.billId} onChange={setPicked} />
       <Field label="Detalhes" optional error={e.details}>
         <textarea name="details" maxLength={5000} rows={4} defaultValue={v?.details} className={textareaClass} />
       </Field>

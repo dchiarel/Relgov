@@ -7,6 +7,7 @@ import { isUuid } from "@/lib/ids";
 import { listBoard } from "@/lib/data/tasks";
 import { activeColleagues } from "@/lib/data/comments";
 import { pickerData } from "@/lib/data/pickers";
+import { BillChooser } from "@/components/bill-chooser";
 import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/layout";
@@ -52,17 +53,9 @@ export default async function TarefasPage({ searchParams }: { searchParams: Prom
               ))}
           </select>
         </label>
-        <label className="flex min-w-40 flex-1 flex-col gap-1 text-[13px] font-medium text-ink-soft sm:max-w-80">
-          Projeto
-          <select name="projeto" defaultValue={billId ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {picker.bills.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex min-w-40 flex-1 flex-col sm:max-w-96">
+          <BillChooser name="projeto" label="Projeto (todos, se vazio)" initial={picker.bills.find((b) => b.id === billId) ?? null} suggestions={picker.bills} />
+        </div>
         <button type="submit" className="flex h-11 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-4 text-[15px] font-medium text-ink hover:bg-sunken">
           <IconFilter className="size-[18px]" stroke={1.75} aria-hidden />
           Filtrar

@@ -47,7 +47,7 @@ export default async function TarefaPage({ params }: { params: Promise<{ id: str
         <TaskForm
           task={{ id: task.id, title: task.title, details: task.details, assigneeId: task.assignee?.id ?? "", billId: task.bill?.id ?? "", dueDate: task.dueDate ?? "" }}
           people={people}
-          bills={picker.bills.map((b) => ({ id: b.id, label: b.label }))}
+          bills={picker.bills}
           today={today}
           back="/tarefas?quem=todas"
         />

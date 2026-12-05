@@ -3,7 +3,7 @@
 import { keepFormOnSubmit } from "@/components/keep-form";
 import { useActionState, useState } from "react";
 import { IconBriefcase, IconChevronDown, IconFileText, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
-import { SearchPicker, type PickerItem } from "@/components/search-picker";
+import { SearchPicker, type PickerItem, searchBills } from "@/components/search-picker";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -72,7 +72,8 @@ export function ContactForm({
   const errors = state?.errors ?? {};
   const hasDetails = initial.status !== "done" || !!initial.result || !!initial.nextAction || !!initial.dueDate;
 
-  const billById = new Map(bills.map((b) => [b.id, b]));
+  // Projetos conhecidos na tela: sugestões, os já escolhidos e o que veio da busca no servidor.
+  const [billById, setBillById] = useState(() => new Map(bills.map((b) => [b.id, b])));
   const legById = new Map(legislators.map((l) => [l.id, l]));
   const personById = new Map(people.map((p) => [p.id, p]));
   const partyId = (p: PartyState) => (p.kind === "legislator" ? p.legislatorId : p.kind === "stakeholder" ? p.stakeholderId : p.key);
@@ -133,8 +134,12 @@ export function ContactForm({
           items={bills}
           suggestedIds={suggestedBillIds}
           selectedIds={billIds}
-          onAdd={(id) => setBillIds((prev) => [...prev, id])}
+          onAdd={(id, item) => {
+            setBillById((prev) => new Map(prev).set(id, item));
+            setBillIds((prev) => [...prev, id]);
+          }}
           error={errors.billIds}
+          search={searchBills}
         />
         {billIds.length > 0 && (
           <ul className="flex flex-col gap-2">

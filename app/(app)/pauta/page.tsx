@@ -60,7 +60,7 @@ export default async function AgendaPage() {
         />
       </Panel>
 
-      <ManualAgendaForm bills={pickers.bills} suggestedBillIds={pickers.suggestedBillIds} today={today} />
+      <ManualAgendaForm suggestions={pickers.bills} today={today} />
     </div>
   );
 }
