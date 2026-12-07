@@ -9,18 +9,31 @@
 // Projetos sem Casa definida (CONGRESSO ou vazio) são procurados nas fontes oficiais; as respostas
 // ficam em .data/cms/casas.json para a próxima rodada não repetir as consultas.
 // O relatório vai para .data/cms/relatorio-<data>.txt.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+//
+// Projetos criados depois da exportação completa: no CMS, Projetos & Ações → Visão "Por Projeto" →
+// botão XLS (uma planilha por casa; filtre também o status se sair vazia) e junte com
+//   … --lista <pasta das planilhas>
+// Entram só os que o CSV não tem, sem nota (a lista não traz nota nem responsável).
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { getDb } from "@/lib/db";
 import { importCms, type ImportReport } from "@/lib/data/cms-import";
 import { parseCsv } from "@/lib/import/cms/csv";
 import { groupProjects, planFor, type CmsProject } from "@/lib/import/cms/projects";
+import { mergeProjectList, parseProjectList } from "@/lib/import/cms/project-list";
+import { readXlsxRows } from "@/lib/import/cms/xlsx";
 import { housesFor, resolveHouse, type Resolved } from "@/lib/import/cms/match";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor } from "@/lib/sources";
 
 const args = process.argv.slice(2);
-const file = args.find((a) => !a.startsWith("--"));
+const valueOf = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+const file = args.find((a, i) => !a.startsWith("--") && !["--data", "--lista"].includes(args[i - 1]));
+const listDir = valueOf("--lista");
+if (listDir !== undefined && !existsSync(listDir)) {
+  console.error(`Pasta da lista não encontrada: ${listDir}`);
+  process.exit(1);
+}
 const write = args.includes("--gravar");
 const dateArg = args[args.indexOf("--data") + 1];
 if (!file || !existsSync(file)) {
@@ -61,7 +74,14 @@ async function resolve(p: CmsProject): Promise<Resolved> {
   return r;
 }
 
-const projects = groupProjects(parseCsv(readFileSync(file, "utf8")));
+const fromCsv = groupProjects(parseCsv(readFileSync(file, "utf8")));
+const listed = listDir
+  ? readdirSync(listDir)
+      .filter((f) => f.toLowerCase().endsWith(".xlsx"))
+      .flatMap((f) => parseProjectList(readXlsxRows(readFileSync(join(listDir, f)))))
+  : [];
+const projects = mergeProjectList(fromCsv, listed);
+if (listDir) console.log(`Lista: ${listed.length} projetos, ${projects.length - fromCsv.length} que o CSV não tem.`);
 console.log(`${projects.length} projetos no arquivo. ${write ? "GRAVANDO" : "Simulando (nada será gravado)"}…`);
 
 // Antes de abrir o banco: procura nas fontes, 4 projetos por vez, os que não têm Casa definida.
