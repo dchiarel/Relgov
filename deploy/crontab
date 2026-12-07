@@ -9,5 +9,5 @@ SHELL=/bin/bash
 # Lista de parlamentares: toda segunda-feira às 5h.
 0 5 * * 1 /opt/relgov/deploy/cron.sh legislators 900 >> /var/log/relgov/cron.log 2>&1
 
-# Cópia diária do banco, guardada por 14 dias: todo dia às 3h30.
+# Cópia diária do banco (14 dias no servidor, 60 no OneDrive): todo dia às 3h30.
 30 3 * * * /opt/relgov/deploy/backup.sh >> /var/log/relgov/backup.log 2>&1

@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import { allowedEmails, collectorRuns } from "@/db/schema";
-import { healthStatus, ROUTINE_STALE_HOURS, reportRoutineFailure } from "@/lib/data/health";
+import { healthStatus, readLastBackup, ROUTINE_STALE_HOURS, reportRoutineFailure } from "@/lib/data/health";
 
 const NOW = new Date("2026-12-05T12:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3600_000);
@@ -13,7 +13,14 @@ beforeEach(async () => {
 
 test("banco no ar e rotina rodou há pouco: tudo certo", async () => {
   await db.insert(collectorRuns).values({ house: "camara", ok: true, ranAt: hoursAgo(5) });
-  expect(await healthStatus(db, NOW)).toEqual({ ok: true, database: true, routine: "ok", lastRoutineAt: hoursAgo(5).toISOString() });
+  expect(await healthStatus(db, NOW)).toEqual({
+    ok: true,
+    database: true,
+    routine: "ok",
+    lastRoutineAt: hoursAgo(5).toISOString(),
+    backup: "não configurada",
+    lastBackupAt: null,
+  });
 });
 
 test("rotina não roda há mais de 26 horas: atrasada", async () => {
@@ -28,7 +35,19 @@ test("instalação nova, rotina nunca rodou: avisa, sem derrubar", async () => {
 
 test("banco fora do ar: responde sem lançar erro", async () => {
   const broken = { select: () => { throw new Error("conexão recusada"); } } as unknown as Db;
-  expect(await healthStatus(broken, NOW)).toEqual({ ok: false, database: false, routine: "desconhecida", lastRoutineAt: null });
+  expect(await healthStatus(broken, NOW)).toMatchObject({ ok: false, database: false, routine: "desconhecida", lastRoutineAt: null });
+});
+
+test("cópia no OneDrive enviada há pouco: tudo certo; há mais de 26 horas ou nunca: avisa", async () => {
+  await db.insert(collectorRuns).values({ house: "camara", ok: true, ranAt: hoursAgo(5) });
+  expect(await healthStatus(db, NOW, hoursAgo(3))).toMatchObject({ ok: true, backup: "ok", lastBackupAt: hoursAgo(3).toISOString() });
+  expect(await healthStatus(db, NOW, hoursAgo(27))).toMatchObject({ ok: false, routine: "ok", backup: "atrasada" });
+  expect(await healthStatus(db, NOW, null)).toMatchObject({ ok: false, backup: "nunca enviada", lastBackupAt: null });
+});
+
+test("banco fora do ar não esconde a situação da cópia", async () => {
+  const broken = { select: () => { throw new Error("conexão recusada"); } } as unknown as Db;
+  expect(await healthStatus(broken, NOW, hoursAgo(3))).toMatchObject({ ok: false, database: false, backup: "ok" });
 });
 
 test("falha da rotina vai por e-mail aos administradores, sem detalhes técnicos no assunto", async () => {
@@ -49,4 +68,19 @@ test("se nem o e-mail sai, a falha original não se perde", async () => {
   await db.insert(allowedEmails).values({ email: "adm@x.org", role: "admin" });
   const sendMail = vi.fn(async () => { throw new Error("SMTP fora"); });
   await expect(reportRoutineFailure(db, { sendMail, appUrl: "x" }, "agenda", new Error("boom"))).resolves.toBeUndefined();
+});
+
+test("lê a data do último envio da cópia no arquivo que o backup.sh grava", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "relgov-"));
+  const file = join(dir, "ultimo-envio.txt");
+  expect(await readLastBackup(undefined)).toBeUndefined();
+  expect(await readLastBackup("")).toBeUndefined();
+  expect(await readLastBackup(file)).toBeNull();
+  writeFileSync(file, "2026-12-05T03:31:10-03:00\n");
+  expect((await readLastBackup(file))?.toISOString()).toBe("2026-12-05T06:31:10.000Z");
+  writeFileSync(file, "lixo");
+  expect(await readLastBackup(file)).toBeNull();
 });

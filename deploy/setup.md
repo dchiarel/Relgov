@@ -90,6 +90,65 @@ tabela; se algo falhar, nada fica gravado. As sessões de login não viajam: cad
 Para ensaiar antes, use outro banco embutido como destino: `pglite:./.data/ensaio` (depois de rodar
 `DATABASE_URL=pglite:./.data/ensaio node scripts/migrate.mjs`).
 
+## Cópia de segurança no OneDrive
+
+Todo dia às 3h30 o `deploy/backup.sh` faz a cópia do banco, guarda 14 dias no servidor e envia ao
+OneDrive, onde ela fica 60 dias. A cópia é **cifrada antes de sair do servidor** (cofre do
+`rclone`): no OneDrive ninguém lê o conteúdo, nem quem tem acesso à pasta.
+
+1. Instale o rclone: `sudo apt install rclone` (ou o instalador de https://rclone.org/install/).
+2. Autorize o OneDrive. O servidor não tem navegador: num computador com navegador e o rclone
+   instalado, rode `rclone authorize "onedrive"`, entre com a conta Microsoft que vai guardar as
+   cópias e copie o código que aparece. No servidor, como o usuário relgov:
+
+   ```bash
+   sudo -u relgov rclone config
+   ```
+
+   - `n` (novo) → nome `onedrive` → tipo `onedrive` → deixe `client_id` e `client_secret` vazios →
+     região `global` → "Edit advanced config?" `n` → "Use web browser?" `n` → cole o código →
+     escolha `OneDrive Personal or Business` e a unidade sugerida → confirme.
+   - Se a conta da empresa recusar o aplicativo do rclone, a TI precisa liberá-lo (ou registrar um
+     aplicativo próprio no Azure e informar `client_id`/`client_secret`).
+3. Crie o cofre cifrado por cima de uma pasta do OneDrive, ainda no `rclone config`:
+   - `n` → nome `relgov-cofre` → tipo `crypt` → remote `onedrive:RelGov/copias` →
+     cifrar nomes `standard` → cifrar pastas `true` → senha: `g` (gerar) → segunda senha: `g`.
+   - **Guarde as duas senhas geradas fora do servidor** (cofre de senhas da empresa). Sem elas,
+     as cópias do OneDrive não podem ser abertas — e se o servidor for perdido, são elas que
+     permitem restaurar.
+4. Em `/etc/relgov.env`, acrescente:
+
+   ```bash
+   BACKUP_REMOTE=relgov-cofre:
+   BACKUP_STATUS_FILE=/var/backups/relgov/ultimo-envio.txt
+   ```
+
+   e reinicie o aplicativo (`sudo systemctl restart relgov`), para a página de saúde ler o arquivo.
+5. Rode uma vez e confira:
+
+   ```bash
+   sudo -u relgov /opt/relgov/deploy/backup.sh
+   sudo -u relgov rclone ls relgov-cofre:        # a cópia de hoje, com o nome legível
+   sudo -u relgov rclone ls onedrive:RelGov/copias   # o mesmo arquivo, cifrado
+   curl -s https://relgov.seu-dominio.org.br/api/saude   # "backup": "ok"
+   ```
+
+**Restaurar a partir do OneDrive** (teste uma vez, e sempre que mudar a configuração):
+
+```bash
+sudo -u relgov rclone copy relgov-cofre:AAAA-MM-DD.sql.gz /tmp/restauracao/
+sudo -u postgres createdb teste_restauracao
+gzip -dc /tmp/restauracao/AAAA-MM-DD.sql.gz | sudo -u postgres psql -q teste_restauracao
+sudo -u postgres psql teste_restauracao -c "select count(*) from bills;"
+sudo -u postgres dropdb teste_restauracao && rm -r /tmp/restauracao
+```
+
+Num servidor novo (o antigo perdido): instale o rclone, refaça os passos 2 e 3 **usando as senhas
+guardadas** (em vez de `g`, digite `y` e cole cada senha) e restaure como acima.
+
+Se o envio falhar, o erro fica em `/var/log/relgov/backup.log`, a cópia continua no servidor e,
+passadas 26 horas sem envio, a página de saúde responde com erro — o monitor externo avisa.
+
 ## 5. Conferir
 
 - `https://relgov.seu-dominio.org.br` abre com cadeado e mostra o login.

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { desc, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { allowedEmails, collectorRuns } from "@/db/schema";
@@ -11,20 +12,43 @@ export type Health = {
   database: boolean;
   routine: "ok" | "atrasada" | "nunca rodou" | "desconhecida";
   lastRoutineAt: string | null;
+  /** Cópia de segurança fora do servidor (OneDrive). Roda todo dia às 3h30. */
+  backup: "ok" | "atrasada" | "nunca enviada" | "não configurada";
+  lastBackupAt: string | null;
 };
 
 /**
- * Para o monitor externo: o banco responde e a rotina diária está em dia?
- * Não expõe nada além disso (a página é pública). Nunca lança erro.
+ * Para o monitor externo: o banco responde, a rotina diária está em dia e a cópia de segurança
+ * chegou ao OneDrive? Não expõe nada além disso (a página é pública). Nunca lança erro.
+ * `lastBackupAt`: último envio da cópia (null = nunca); omitido quando a cópia não foi configurada.
  */
-export async function healthStatus(db: Db, now: Date): Promise<Health> {
+export async function healthStatus(db: Db, now: Date, lastBackupAt?: Date | null): Promise<Health> {
+  const stale = (at: Date) => now.getTime() - at.getTime() > ROUTINE_STALE_HOURS * 3600_000;
+  const backup: Health["backup"] =
+    lastBackupAt === undefined ? "não configurada" : lastBackupAt === null ? "nunca enviada" : stale(lastBackupAt) ? "atrasada" : "ok";
+  const backupPart = { backup, lastBackupAt: lastBackupAt ? lastBackupAt.toISOString() : null };
+  const backupOk = backup === "ok" || backup === "não configurada";
   try {
     const [last] = await db.select({ ranAt: collectorRuns.ranAt }).from(collectorRuns).orderBy(desc(collectorRuns.ranAt)).limit(1);
-    if (!last) return { ok: false, database: true, routine: "nunca rodou", lastRoutineAt: null };
-    const stale = now.getTime() - last.ranAt.getTime() > ROUTINE_STALE_HOURS * 3600_000;
-    return { ok: !stale, database: true, routine: stale ? "atrasada" : "ok", lastRoutineAt: last.ranAt.toISOString() };
+    if (!last) return { ok: false, database: true, routine: "nunca rodou", lastRoutineAt: null, ...backupPart };
+    const late = stale(last.ranAt);
+    return { ok: !late && backupOk, database: true, routine: late ? "atrasada" : "ok", lastRoutineAt: last.ranAt.toISOString(), ...backupPart };
   } catch {
-    return { ok: false, database: false, routine: "desconhecida", lastRoutineAt: null };
+    return { ok: false, database: false, routine: "desconhecida", lastRoutineAt: null, ...backupPart };
+  }
+}
+
+/**
+ * Data do último envio da cópia ao OneDrive, que o deploy/backup.sh grava em `BACKUP_STATUS_FILE`.
+ * undefined: cópia não configurada (sem caminho); null: nunca enviada ou arquivo ilegível.
+ */
+export async function readLastBackup(path: string | undefined): Promise<Date | null | undefined> {
+  if (!path) return undefined;
+  try {
+    const at = new Date((await readFile(path, "utf8")).trim());
+    return Number.isNaN(at.getTime()) ? null : at;
+  } catch {
+    return null;
   }
 }
 
