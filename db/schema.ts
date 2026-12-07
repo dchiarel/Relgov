@@ -468,3 +468,30 @@ export const notifications = pgTable(
     index('notifications_user_read').on(t.userId, t.readAt),
   ],
 )
+
+/**
+ * Ações registradas no CMS antigo (exportação "Por Ação"). Histórico só de leitura: a importação
+ * substitui tudo. Sem projeto quando o projeto não entrou no RelGov (eventos, reuniões).
+ */
+export const cmsActions = pgTable(
+  'cms_actions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    houseText: text('house_text').notNull(),
+    type: text('type').notNull(),
+    number: integer('number').notNull(),
+    year: integer('year').notNull(),
+    actionDate: date('action_date', { mode: 'string' }).notNull(),
+    description: text('description').notNull().default(''),
+    officialKind: text('official_kind').notNull().default(''),
+    officialName: text('official_name').notNull().default(''),
+    committee: text('committee').notNull().default(''),
+    // Contagens de parlamentares, como o CMS mostrava.
+    pending: integer('pending').notNull().default(0),
+    yes: integer('yes').notNull().default(0),
+    no: integer('no').notNull().default(0),
+    importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('cms_actions_bill').on(t.billId)],
+)

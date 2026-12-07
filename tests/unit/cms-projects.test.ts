@@ -62,10 +62,10 @@ test("posição: Apoia, Com Ressalvas, Não Apoia", () => {
 const p = (o: Partial<CmsProject> = {}): CmsProject => ({ ...groupProjects([row()])[0], ...o });
 const withNote = { position: "contra" as const };
 
-test("destino: tramitando acompanhado; arquivado só com nota e não acompanhado", () => {
+test("destino: tramitando acompanhado; encerrado, com ou sem nota, entra como arquivo (não acompanhado)", () => {
   expect(planFor(p())).toEqual({ kind: "bill", house: "camara", tracked: true });
   expect(planFor(p({ status: "ARQUIVADO", ...withNote }))).toEqual({ kind: "bill", house: "camara", tracked: false });
-  expect(planFor(p({ status: "APROVADO" }))).toEqual({ kind: "skip", reason: "encerrado sem nota" });
+  expect(planFor(p({ status: "APROVADO" }))).toEqual({ kind: "bill", house: "camara", tracked: false });
 });
 
 test("destino: Casa pelo texto; Congresso e vazio ficam para as fontes", () => {

@@ -86,7 +86,7 @@ function render(r: ImportReport): string {
     "",
     `Projetos no arquivo: ${projects.length}`,
     `Novos acompanhados: ${c.tracked}`,
-    `Novos não acompanhados (encerrados com nota): ${c.untracked}`,
+    `Novos não acompanhados (encerrados, como arquivo): ${c.untracked}`,
     `Novos projetos MAN: ${c.manual}`,
     `Já estavam no RelGov: ${c.alreadyThere}`,
     `Fora (pulados ou sem Casa): ${c.skipped}`,

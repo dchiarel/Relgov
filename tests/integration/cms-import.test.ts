@@ -57,15 +57,14 @@ test("projeto em tramitação entra acompanhado, com responsável, posição e n
   ]);
 });
 
-test("encerrado com nota entra não acompanhado; sem nota fica fora", async () => {
+test("encerrado entra não acompanhado, com ou sem nota (arquivo, para guardar as ações do CMS)", async () => {
   const r = await importCms(
     db,
     groupProjects([row({ STATUS: "ARQUIVADO", "PROJETO FECOMERCIO": "Apoia" }), row({ ID_PROJETO: "P2", NUMERO: "11", STATUS: "APROVADO" })]),
     opts(),
   );
-  expect(r.counts).toMatchObject({ tracked: 0, untracked: 1, skipped: 1 });
-  expect(r.lines).toContainEqual({ cmsId: "P2", label: "PL 11/2025", issue: "pulado: encerrado sem nota" });
-  expect((await db.select().from(bills)).map((b) => b.tracked)).toEqual([false]);
+  expect(r.counts).toMatchObject({ tracked: 0, untracked: 2, skipped: 0, notes: 1 });
+  expect((await db.select().from(bills)).map((b) => b.tracked)).toEqual([false, false]);
 });
 
 test("projetos manuais recebem MAN sequencial do ano e esfera presumida vai para o relatório", async () => {

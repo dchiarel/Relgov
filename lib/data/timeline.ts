@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { agendaItems, bills, noteVersions, users } from "@/db/schema";
+import { agendaItems, bills, cmsActions, noteVersions, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { isUuid } from "@/lib/ids";
 import { listContactsForBill, type ContactView } from "@/lib/data/contacts";
@@ -85,7 +85,7 @@ export async function refreshStaleHistories(
   return { updated, failed };
 }
 
-export type TimelineKind = "tramitacao" | "pauta" | "contato" | "votacao" | "nota" | "lembrete";
+export type TimelineKind = "tramitacao" | "pauta" | "contato" | "votacao" | "nota" | "lembrete" | "cms";
 export type TimelineEvent = { kind: TimelineKind; at: string; title: string; body?: string; text?: string; by?: string; href?: string };
 
 /** Data sem hora ("2026-11-11") vira meio-dia de Brasília, para ordenar junto com os instantes. */
@@ -142,6 +142,20 @@ export async function getTimeline(
       title: `Votação em ${v.body}: ${RESULT_LABEL[v.result as Result].toLowerCase()}`,
       text: v.subject || undefined,
       href: `/projetos/${billId}#votacoes`,
+    });
+  }
+
+  // Ações registradas no CMS antigo (importadas): o histórico de antes do RelGov.
+  for (const a of await db.select().from(cmsActions).where(eq(cmsActions.billId, billId))) {
+    const who = [a.officialKind, a.officialName].filter(Boolean).join(" ");
+    const result = [a.yes && `${a.yes} sim`, a.no && `${a.no} não`, a.pending && `${a.pending} pendente${a.pending > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const text = [clip(a.description), result && `Resultado: ${result}`].filter(Boolean).join("\n");
+    events.push({
+      kind: "cms",
+      at: noonOf(a.actionDate),
+      title: a.officialName ? `Ação com ${who}` : "Ação registrada no CMS antigo",
+      ...(a.committee ? { body: a.committee } : {}),
+      ...(text ? { text } : {}),
     });
   }
 

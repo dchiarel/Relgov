@@ -88,8 +88,8 @@ export function planFor(p: CmsProject): Plan {
   if (!type) return { kind: "skip", reason: "sem tipo" };
   if (type.startsWith("EVENTOS")) return { kind: "skip", reason: "evento ou reunião" };
   if (type === "INDICACAO") return { kind: "skip", reason: "indicação" };
+  // Encerrado entra como arquivo (não acompanhado), com ou sem nota: guarda as ações do CMS.
   const tracked = p.status === "TRAMITANDO";
-  if (!tracked && !hasNote(p)) return { kind: "skip", reason: "encerrado sem nota" };
 
   const house = fold(p.houseText);
   if (type === "INFRAESTRUTURA") return { kind: "manual", manualKind: "infraestrutura", sphere: null, sphereGuessed: false, tracked };

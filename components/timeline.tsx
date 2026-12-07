@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { IconBell, IconCalendarEvent, IconCheckbox, IconFileText, IconMessages, IconRoute } from "@tabler/icons-react";
+import { IconArchive, IconBell, IconCalendarEvent, IconCheckbox, IconFileText, IconMessages, IconRoute } from "@tabler/icons-react";
 import type { TimelineEvent, TimelineKind } from "@/lib/data/timeline";
 
 const KINDS: { kind: TimelineKind; label: string; icon: typeof IconRoute; tone: string }[] = [
@@ -12,6 +12,7 @@ const KINDS: { kind: TimelineKind; label: string; icon: typeof IconRoute; tone: 
   { kind: "votacao", label: "Votações", icon: IconCheckbox, tone: "bg-ok-soft text-ok" },
   { kind: "nota", label: "Notas", icon: IconFileText, tone: "bg-brand-soft text-brand-deep" },
   { kind: "lembrete", label: "Lembretes", icon: IconBell, tone: "bg-gold-soft text-gold-ink" },
+  { kind: "cms", label: "Ações no CMS", icon: IconArchive, tone: "bg-sunken text-ink-soft" },
 ];
 const BY_KIND = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<TimelineKind, (typeof KINDS)[number]>;
 
