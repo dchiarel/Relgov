@@ -25,6 +25,7 @@ import { readXlsxRows } from "@/lib/import/cms/xlsx";
 import { housesFor, resolveHouse, type Resolved } from "@/lib/import/cms/match";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { sourceFor } from "@/lib/sources";
+import { newestFirst } from "@/lib/sources/types";
 
 const args = process.argv.slice(2);
 const valueOf = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
@@ -60,11 +61,21 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let asked = 0;
 async function resolve(p: CmsProject): Promise<Resolved> {
   const key = `${p.houseText}|${p.type} ${p.number}/${p.year}`;
-  if (cache[key]) return cache[key];
-  const r = await resolveHouse(p, housesFor(p.houseText), async (house, ref) => {
-    await pause(300);
-    return sourceFor(house).fetchBill(ref);
-  });
+  // "Ambíguo" de rodadas antigas é consultado de novo: agora o último andamento desempata.
+  if (cache[key] && !(cache[key].ok === false && cache[key].reason === "ambíguo")) return cache[key];
+  const r = await resolveHouse(
+    p,
+    housesFor(p.houseText),
+    async (house, ref) => {
+      await pause(300);
+      return sourceFor(house).fetchBill(ref);
+    },
+    async (bill) => {
+      await pause(300);
+      const h = await sourceFor(bill.house).fetchHistory?.(bill, bill.officialId);
+      return h?.ok ? (newestFirst(h.data.events)[0]?.at ?? null) : null;
+    },
+  );
   // "Fonte indisponível" não é guardado: a próxima rodada tenta de novo.
   if (r.ok || r.reason !== "fonte indisponível") {
     cache[key] = r;

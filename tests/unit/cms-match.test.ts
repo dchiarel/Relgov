@@ -77,3 +77,21 @@ test("Casa: duas Casas sem ementa continuam ambíguas", async () => {
   const r = await resolveHouse(project("Qualquer coisa sobre comércio."), ["camara", "alrs"], fetcher({ camara: found("camara", ""), alrs: found("alrs", "") }));
   expect(r).toEqual({ ok: false, reason: "ambíguo" });
 });
+
+const activity = (m: Partial<Record<House, string | null>>) => async (b: SourceBill) => m[b.house] ?? null;
+
+test("Casa: o mesmo projeto na Câmara e no Senado (mesma ementa) fica na Casa onde andou por último", async () => {
+  const both = fetcher({ camara: found("camara", "Dispõe sobre bancos."), senado: found("senado", "Dispõe sobre bancos.") });
+  const later = activity({ camara: "2024-03-01T10:00:00-03:00", senado: "2025-06-10T10:00:00-03:00" });
+  expect(await resolveHouse(project("Dispõe sobre bancos."), ["camara", "senado"], both, later)).toMatchObject({ ok: true, house: "senado", officialId: "senado-5" });
+  // Sem ementa no CMS vale o mesmo, porque as duas ementas oficiais são do mesmo projeto.
+  expect(await resolveHouse(project(""), ["camara", "senado"], both, activity({ camara: "2025-01-01T00:00:00-03:00" }))).toMatchObject({ ok: true, house: "camara" });
+});
+
+test("Casa: ementas oficiais diferentes entre si, ou sem andamento conhecido, continuam ambíguas", async () => {
+  const different = fetcher({ camara: found("camara", "Institui o dia nacional do livro."), senado: found("senado", "Dispõe sobre bancos e cooperativas.") });
+  const dates = activity({ camara: "2024-01-01T00:00:00-03:00", senado: "2025-01-01T00:00:00-03:00" });
+  expect(await resolveHouse(project(""), ["camara", "senado"], different, dates)).toEqual({ ok: false, reason: "ambíguo" });
+  const same = fetcher({ camara: found("camara", "Dispõe sobre bancos."), senado: found("senado", "Dispõe sobre bancos.") });
+  expect(await resolveHouse(project("Dispõe sobre bancos."), ["camara", "senado"], same, activity({}))).toEqual({ ok: false, reason: "ambíguo" });
+});
