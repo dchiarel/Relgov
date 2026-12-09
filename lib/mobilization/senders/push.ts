@@ -25,7 +25,8 @@ export function pushSender(vapid: Vapid, sendFn: SendFn = sendNotification): Cha
       // Formato provisório: confirmar com a TI do Representa+ o que o service worker espera.
       const payload = JSON.stringify({ title: msg.subject ?? "Fecomércio-RS", body: msg.text, url: msg.url ?? "" });
       try {
-        await sendFn(sub, payload, { vapidDetails: vapid, TTL: 24 * 60 * 60 });
+        // timeout: prazo do socket, bem abaixo da trava da fila (5 min).
+        await sendFn(sub, payload, { vapidDetails: vapid, TTL: 24 * 60 * 60, timeout: 20_000 });
         return { ok: true };
       } catch (err) {
         return classifyPushError(err);

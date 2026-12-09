@@ -46,6 +46,10 @@ export function emailSenderFromEnv(env: NodeJS.ProcessEnv): ChannelSender | null
     host,
     port,
     secure: port === 465,
+    // Prazos bem abaixo da trava da fila (5 min): um servidor travado vira falha temporária.
+    connectionTimeout: 20_000,
+    greetingTimeout: 20_000,
+    socketTimeout: 30_000,
     auth: env.MOB_SMTP_USER ? { user: env.MOB_SMTP_USER, pass: env.MOB_SMTP_PASS } : undefined,
   });
   return emailSender(env.MOB_MAIL_FROM, transport as unknown as Transport);

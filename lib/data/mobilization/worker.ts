@@ -30,7 +30,8 @@ const DEFAULT_LIMITS: Record<Channel, number> = { email: 200, whatsapp: 60, push
 const CHANNELS: Channel[] = ["email", "whatsapp", "push"];
 const MAX_ATTEMPTS = 3;
 const DEFAULT_BUDGET_MS = 45_000;
-// A trava (5 min) é bem maior que o orçamento (45 s) e é renovada antes de cada envio.
+// A trava (5 min) precisa ser maior que o orçamento da execução (45 s) mais o prazo de um envio
+// (remetentes desistem em 20–30 s); é renovada antes de cada envio. Se mudar um, revise os outros.
 const LOCK_SQL = sql`date_trunc('milliseconds', clock_timestamp()) + interval '5 minutes'`;
 
 /** Trava até `limit` entregas do canal; outra execução ao mesmo tempo pula as travadas. */
@@ -71,12 +72,18 @@ async function release(db: Db, c: Claimed): Promise<void> {
     where id = ${c.row.id} and status = 'na_fila' and locked_until = ${c.lock}::timestamptz`);
 }
 
-/** Atualização final (exceto sucesso): só vale se a entrega ainda estiver na fila (um cancelamento vence). */
-async function finish(db: Db, id: string, values: Partial<typeof deliveries.$inferInsert>): Promise<boolean> {
+/** Entrega em processamento e a trava que esta execução detém (atualizada a cada renovação). */
+type Held = { id: string; lock: string };
+
+/**
+ * Atualização final (exceto sucesso): só vale se a entrega ainda estiver na fila (um cancelamento vence)
+ * e a trava ainda for desta execução (outra que a assumiu não é atropelada).
+ */
+async function finish(db: Db, h: Held, values: Partial<typeof deliveries.$inferInsert>): Promise<boolean> {
   const rows = await db
     .update(deliveries)
     .set({ ...values, lockedUntil: null })
-    .where(and(eq(deliveries.id, id), eq(deliveries.status, "na_fila")))
+    .where(and(eq(deliveries.id, h.id), eq(deliveries.status, "na_fila"), sql`${deliveries.lockedUntil} = ${h.lock}::timestamptz`))
     .returning({ id: deliveries.id });
   return rows.length > 0;
 }
@@ -125,16 +132,16 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
     return templates.get(id)!;
   };
 
-  const skip = async (id: string, error: string) => {
-    if (await finish(db, id, { status: "cancelado", error })) report.skipped++;
+  const skip = async (h: Held, error: string) => {
+    if (await finish(db, h, { status: "cancelado", error })) report.skipped++;
   };
-  const fail = async (id: string, attempts: number, error: string) => {
-    if (await finish(db, id, { status: "falhou", attempts, error })) report.failed++;
+  const fail = async (h: Held, attempts: number, error: string) => {
+    if (await finish(db, h, { status: "falhou", attempts, error })) report.failed++;
   };
-  const retryOrFail = async (id: string, attempts: number, error: string) => {
-    if (attempts >= MAX_ATTEMPTS) return fail(id, attempts, error);
+  const retryOrFail = async (h: Held, attempts: number, error: string) => {
+    if (attempts >= MAX_ATTEMPTS) return fail(h, attempts, error);
     const nextAttemptAt = new Date(now.getTime() + 2 ** attempts * 60_000);
-    if (await finish(db, id, { attempts, nextAttemptAt, error })) report.retried++;
+    if (await finish(db, h, { attempts, nextAttemptAt, error })) report.retried++;
   };
 
   /**
@@ -162,21 +169,21 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
   };
 
   /** Monta as mensagens de uma entrega; null = já resolvida sem enviar. */
-  const build = async (del: Delivery, channel: Channel, attempts: number): Promise<{ messages: OutboundMessage[]; subscriptionIds: string[]; personId: string } | null> => {
+  const build = async (del: Delivery, h: Held, channel: Channel, attempts: number): Promise<{ messages: OutboundMessage[]; subscriptionIds: string[]; personId: string } | null> => {
     // Relido a cada entrega: o disparo pode ter sido cancelado enquanto o lote estava travado.
     const [dispatch] = await db.select().from(dispatches).where(eq(dispatches.id, del.dispatchId));
     if (!dispatch || dispatch.status === "cancelado") {
-      await skip(del.id, "disparo cancelado");
+      await skip(h, "disparo cancelado");
       return null;
     }
     const [person] = await db.select().from(companyPeople).where(eq(companyPeople.id, del.personId));
     const [company] = await db.select().from(companies).where(eq(companies.id, del.companyId));
     if (!person || !company || company.status === "descadastrado") {
-      await skip(del.id, "empresa descadastrada");
+      await skip(h, "empresa descadastrada");
       return null;
     }
     if (!(await currentConsent(db, del.personId, channel))) {
-      await skip(del.id, "consentimento revogado");
+      await skip(h, "consentimento revogado");
       return null;
     }
 
@@ -187,7 +194,7 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
 
     if (channel === "email") {
       if (!person.email || person.invalidEmail) {
-        await skip(del.id, "e-mail inválido");
+        await skip(h, "e-mail inválido");
         return null;
       }
       const mail = renderEmail(dispatch.subject ?? "", dispatch.body, ctx, { click, unsubscribe });
@@ -208,12 +215,12 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
     }
     if (channel === "whatsapp") {
       if (!person.phone || person.invalidPhone) {
-        await skip(del.id, "telefone inválido");
+        await skip(h, "telefone inválido");
         return null;
       }
       const t = await templateFor(dispatch.templateId);
       if (!waApproved(t)) {
-        await fail(del.id, attempts, "modelo do WhatsApp não aprovado");
+        await fail(h, attempts, "modelo do WhatsApp não aprovado");
         return null;
       }
       return {
@@ -234,7 +241,7 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
       .from(pushSubscriptions)
       .where(and(eq(pushSubscriptions.companyId, del.companyId), eq(pushSubscriptions.active, true)));
     if (!subs.length) {
-      await skip(del.id, "nenhuma inscrição de notificação ativa");
+      await skip(h, "nenhuma inscrição de notificação ativa");
       return null;
     }
     const title = renderText(dispatch.subject || "Fecomércio-RS", filled).replace(/\s+/g, " ").trim();
@@ -254,12 +261,15 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
 
   const processOne = async (c: Claimed, channel: Channel, sender: ChannelSender) => {
     const del = c.row;
+    const h: Held = { id: del.id, lock: c.lock };
     const attempts = del.attempts + 1;
     let sent = false;
     try {
-      const built = await build(del, channel, attempts);
+      const built = await build(del, h, channel, attempts);
       if (!built) return;
-      if (!(await renew(db, c))) return; // outra execução assumiu a entrega, ou ela saiu da fila
+      const renewed = await renew(db, c);
+      if (!renewed) return; // outra execução assumiu a entrega, ou ela saiu da fila
+      h.lock = renewed;
 
       const results: SendResult[] = [];
       for (const m of built.messages) {
@@ -288,9 +298,9 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
 
       const failures = results.filter((r): r is Extract<SendResult, { ok: false }> => !r.ok);
       const temporary = failures.find((r) => !r.permanent);
-      if (temporary) return await retryOrFail(del.id, attempts, temporary.error);
+      if (temporary) return await retryOrFail(h, attempts, temporary.error);
       const first = failures[0];
-      await fail(del.id, attempts, first.error);
+      await fail(h, attempts, first.error);
       // Só a falha que é do endereço o invalida; um erro de conteúdo ou de conta não.
       if (first.invalidRecipient && channel === "email") await db.update(companyPeople).set({ invalidEmail: true }).where(eq(companyPeople.id, built.personId));
       if (first.invalidRecipient && channel === "whatsapp") await db.update(companyPeople).set({ invalidPhone: true }).where(eq(companyPeople.id, built.personId));
@@ -299,7 +309,7 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
       // Depois de um envio feito, nunca volta à fila por aqui (recordSent já tratou o registro).
       if (sent) return console.error(`Mobilização: erro depois do envio da entrega ${del.id}:`, err);
       try {
-        await retryOrFail(del.id, attempts, `erro interno: ${message(err)}`);
+        await retryOrFail(h, attempts, `erro interno: ${message(err)}`);
       } catch (inner) {
         console.error(`Mobilização: não foi possível registrar a falha da entrega ${del.id}:`, inner);
       }

@@ -63,6 +63,17 @@ test("WhatsApp: classificação dos erros, sem vazar o token", async () => {
   expect(JSON.stringify(net)).not.toContain("SEGREDO");
 });
 
+test("WhatsApp: cada chamada leva prazo; prazo esgotado é falha temporária", async () => {
+  const f = reply(200, { messages: [{ id: "w" }] });
+  await whatsappSender({ phoneNumberId: "1", token: "t" }, f as never).send(waMsg);
+  const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  expect(init.signal).toBeInstanceOf(AbortSignal);
+  const aborted = (async () => {
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  }) as never;
+  expect(await whatsappSender({ phoneNumberId: "1", token: "t" }, aborted).send(waMsg)).toEqual({ ok: false, permanent: false, error: "tempo esgotado" });
+});
+
 test("SMTP: 550/551/553 invalidam o endereço; outro 5xx é permanente; 4xx e rede, temporários", () => {
   for (const c of [550, 551, 553]) expect(classifySmtpError({ responseCode: c, message: "m" })).toMatchObject({ permanent: true, invalidRecipient: true });
   const r = classifySmtpError({ responseCode: 554, message: "m" });
@@ -88,6 +99,7 @@ test("push: carga {title, body, url}; 404/410 invalidam a inscrição", async ()
   expect(s).toEqual(sub);
   expect(JSON.parse(payload)).toEqual({ title: "T", body: "B", url: "https://u" });
   expect(opts.vapidDetails).toEqual(vapid);
+  expect((opts as { timeout?: number }).timeout).toBe(20_000);
   expect(classifyPushError({ statusCode: 410, message: "gone" })).toMatchObject({ permanent: true, invalidRecipient: true });
   expect(classifyPushError({ statusCode: 404, message: "nf" })).toMatchObject({ permanent: true, invalidRecipient: true });
   expect(classifyPushError({ statusCode: 400, message: "bad" })).toMatchObject({ permanent: true });

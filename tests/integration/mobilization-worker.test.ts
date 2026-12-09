@@ -284,6 +284,30 @@ test("trava vencida e tomada por outra execução: a primeira não envia de novo
   expect(new Set(all).size).toBe(all.length);
 });
 
+test("trava tomada por outra execução durante o envio: a primeira não reagenda a entrega", async () => {
+  await companiesWith(1);
+  await queued();
+  let release!: () => void;
+  const paused = new Promise<void>((r) => (release = r));
+  let started!: () => void;
+  const sending = new Promise<void>((r) => (started = r));
+  const a = fake(async () => {
+    started();
+    await paused;
+    return { ok: false, permanent: false, error: "timeout" };
+  });
+  const runA = runDeliveryWorker(db, { channels: { email: a.sender }, now: T0, appUrl: APP });
+  await sending;
+  // Outra execução assumiu a entrega (trava nova, dela).
+  const theirs = new Date(Date.now() + 10 * 60_000);
+  await db.update(deliveries).set({ lockedUntil: theirs });
+  release();
+  expect(await runA).toMatchObject({ retried: 0 });
+  const [d] = await rows();
+  expect(d).toMatchObject({ status: "na_fila", attempts: 0, error: null });
+  expect(d.lockedUntil!.getTime()).toBe(theirs.getTime());
+});
+
 test("orçamento de tempo esgotado: solta as travas do resto do lote", async () => {
   await companiesWith(5);
   await queued();

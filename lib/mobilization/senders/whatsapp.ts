@@ -1,6 +1,8 @@
 import type { ChannelSender, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
+/** Prazo de cada chamada à Meta, bem abaixo da trava da fila (5 min). Esgotado = falha temporária. */
+export const WA_TIMEOUT_MS = 20_000;
 /** Erros da Meta que não se resolvem tentando de novo. */
 const PERMANENT = new Set([131026, 131047, 100, 131030, 131021]);
 /** Desses, os que dizem respeito ao número (não é WhatsApp, inválido ou não permitido). */
@@ -29,10 +31,12 @@ export function whatsappSender(cfg: { phoneNumberId: string; token: string }, fe
           method: "POST",
           headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(WA_TIMEOUT_MS),
         });
       } catch (err) {
-        // Sem a resposta da Meta: rede. O token nunca entra na mensagem de erro.
-        return { ok: false, permanent: false, error: `falha de rede: ${err instanceof Error ? err.name : "erro"}` };
+        // Sem a resposta da Meta: rede ou prazo esgotado. O token nunca entra na mensagem de erro.
+        const name = err instanceof Error ? err.name : "erro";
+        return { ok: false, permanent: false, error: name === "TimeoutError" || name === "AbortError" ? "tempo esgotado" : `falha de rede: ${name}` };
       }
       const json = (await res.json().catch(() => null)) as {
         messages?: { id: string }[];
