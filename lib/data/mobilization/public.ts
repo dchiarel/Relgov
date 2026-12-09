@@ -10,7 +10,7 @@ export const HOME_URL = "https://representa.fecomercio-rs.org.br";
 export const TEST_TOKEN = "teste";
 
 /** Grava o primeiro clique e devolve para onde redirecionar. Nunca falha por token desconhecido. */
-export async function recordClick(db: Db, token: string, now: Date): Promise<string> {
+export async function recordClick(db: Db, token: string, now: Date, record = true): Promise<string> {
   if (token === TEST_TOKEN) return HOME_URL;
   const [row] = await db
     .select({ id: deliveries.id, cmsId: bills.cmsId })
@@ -19,10 +19,11 @@ export async function recordClick(db: Db, token: string, now: Date): Promise<str
     .leftJoin(bills, eq(bills.id, dispatches.billId))
     .where(eq(deliveries.token, token));
   if (!row) return HOME_URL;
-  await db
-    .update(deliveries)
-    .set({ clickedAt: sql`coalesce(${deliveries.clickedAt}, ${now})` })
-    .where(eq(deliveries.id, row.id));
+  if (record)
+    await db
+      .update(deliveries)
+      .set({ clickedAt: sql`coalesce(${deliveries.clickedAt}, ${now})` })
+      .where(eq(deliveries.id, row.id));
   return representaUrl(row.cmsId) ?? HOME_URL;
 }
 

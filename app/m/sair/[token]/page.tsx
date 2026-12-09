@@ -32,7 +32,7 @@ export default async function UnsubscribePage({ params, searchParams }: { params
   }
 
   const channel = BY_CHANNEL[view.channel] ?? "deste canal";
-  if (feito === "todos" || feito === "canal") {
+  if (view.done && (feito === "todos" || feito === "canal")) {
     return (
       <AuthFrame title="Pronto" intro="Seu pedido foi registrado.">
         <Notice tone="ok">{feito === "todos" ? "Você não receberá mais mensagens da Fecomércio-RS sobre mobilização." : `Você não receberá mais mensagens ${channel}.`}</Notice>

@@ -17,8 +17,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const secret = process.env.WA_APP_SECRET;
   if (!secret) return new Response("Webhook não configurado.", { status: 503 });
+  const MAX = 1_000_000;
+  if (Number(request.headers.get("content-length") ?? 0) > MAX) return new Response("Corpo grande demais.", { status: 413 });
   // A assinatura vale sobre o corpo cru: lê o texto antes de interpretar o JSON.
   const raw = await request.text();
+  if (Buffer.byteLength(raw) > MAX) return new Response("Corpo grande demais.", { status: 413 });
   if (!verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"), secret)) {
     return new Response("Assinatura inválida.", { status: 401 });
   }

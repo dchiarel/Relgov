@@ -97,3 +97,13 @@ test("webhook GET: devolve o desafio só com modo e token certos", async () => {
   vi.stubEnv("WA_VERIFY_TOKEN", "");
   expect((await GET(url("hub.mode=subscribe&hub.verify_token=&hub.challenge=1"))).status).toBe(403);
 });
+
+test("webhook POST: corpo acima de 1 MB é 413, com ou sem content-length", async () => {
+  vi.stubEnv("WA_APP_SECRET", SECRET);
+  const big = "x".repeat(1_000_001);
+  const withLength = await POST(new Request("http://x/w", { method: "POST", body: big, headers: { "content-length": String(big.length), "x-hub-signature-256": sign(big) } }));
+  expect(withLength.status).toBe(413);
+  const noLength = new Request("http://x/w", { method: "POST", body: big, headers: { "x-hub-signature-256": sign(big) } });
+  noLength.headers.delete("content-length");
+  expect((await POST(noLength)).status).toBe(413);
+});
