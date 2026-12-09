@@ -83,3 +83,12 @@ test("sem BACKUP_REMOTE a cópia fica só no servidor, com aviso no registro", (
   expect(rcloneCalls()).toEqual([]);
   expect(r.stdout + r.stderr).toContain("AVISO");
 });
+
+test("pg_dump que falha não deixa arquivo vazio no servidor nem chama o envio", () => {
+  writeFileSync(`${dir}/bin/pg_dump`, "#!/usr/bin/env bash\necho 'conexão recusada' >&2\nexit 1\n");
+  const r = run({ BACKUP_REMOTE: "relgov-cofre:", BACKUP_STATUS_FILE: status });
+  expect(r.status).not.toBe(0);
+  expect(existsSync(local) ? readdirSync(local).filter((f) => f.endsWith(".sql.gz")) : []).toEqual([]);
+  expect(rcloneCalls()).toEqual([]);
+  expect(r.stderr).toContain("ERRO");
+});

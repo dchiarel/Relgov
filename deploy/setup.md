@@ -146,6 +146,10 @@ sudo -u postgres dropdb teste_restauracao && rm -r /tmp/restauracao
 Num servidor novo (o antigo perdido): instale o rclone, refaça os passos 2 e 3 **usando as senhas
 guardadas** (em vez de `g`, digite `y` e cole cada senha) e restaure como acima.
 
+No `/var/log/relgov/backup.log`, a linha `ERROR : No common hash found - not using a hash for checks`
+é esperada: o cofre cifrado não guarda o resumo do arquivo, e a conferência é feita pelo tamanho
+(a linha seguinte deve dizer `0 differences found`).
+
 Se o envio falhar, o erro fica em `/var/log/relgov/backup.log`, a cópia continua no servidor e,
 passadas 26 horas sem envio, a página de saúde responde com erro — o monitor externo avisa.
 

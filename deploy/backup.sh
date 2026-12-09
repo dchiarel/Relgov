@@ -27,9 +27,15 @@ chmod 700 "$DIR"
 chmod 600 "$DIR"/*.sql.gz 2>/dev/null || true
 NAME="$(date +%F).sql.gz"
 FILE="$DIR/$NAME"
-pg_dump "$URL" | gzip > "$FILE"
+# Cópia que falhou ou saiu vazia é apagada: não pode ocupar o lugar de uma boa nem ir ao OneDrive.
+if ! pg_dump "$URL" | gzip > "$FILE"; then
+  rm -f "$FILE"
+  echo "$(date -Is) ERRO: o pg_dump falhou; nenhuma cópia foi feita hoje." >&2
+  exit 1
+fi
 if [ "$(gzip -dc "$FILE" | head -c 100 | wc -c)" -lt 100 ]; then
-  echo "$(date -Is) ERRO: cópia vazia em $FILE" >&2
+  rm -f "$FILE"
+  echo "$(date -Is) ERRO: cópia vazia; nenhuma cópia foi feita hoje." >&2
   exit 1
 fi
 find "$DIR" -name '*.sql.gz' -mtime +14 -delete
