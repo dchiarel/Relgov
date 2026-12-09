@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { bills, cmsActions } from "@/db/schema";
 import { fold, type CmsProject } from "@/lib/import/cms/projects";
 import type { CmsAction } from "@/lib/import/cms/actions";
+import { linkCmsRequests } from "@/lib/data/requests";
 
 export type ActionsReport = { total: number; linked: number; unlinked: { label: string; count: number }[] };
 
@@ -103,7 +104,11 @@ export async function importCmsActions(db: Db, actions: CmsAction[], projects: C
   } catch (e) {
     if (!(e instanceof DryRun)) throw e;
   }
-  if (opts.write) await db.execute(sql`analyze cms_actions`);
+  if (opts.write) {
+    await db.execute(sql`analyze cms_actions`);
+    // Tipo de pedido e parlamentar de cada ação, para a taxa de pedidos atendidos.
+    await linkCmsRequests(db);
+  }
 
   return {
     total: rows.length,

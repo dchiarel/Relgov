@@ -16,6 +16,7 @@
     "demo:mobilizacao": "node scripts/demo.mjs mobilizacao",
     "importar-cms": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-cms.mts",
     "importar-acoes-cms": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-acoes-cms.mts",
+    "cms:pedidos": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/cms-pedidos.mts",
     "importar-empresas": "tsx --env-file=.env.local --tsconfig tsconfig.json scripts/importar-empresas.mts",
     "migrar-para-postgres": "tsx --tsconfig tsconfig.json scripts/migrar-para-postgres.mts"
   },
