@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 import { parseWebhook, verifyMetaSignature } from "@/lib/mobilization/meta";
 import { applyStatuses, recordInbound } from "@/lib/data/mobilization/public";
-import { handleInboundBatch } from "@/lib/data/mobilization/bot";
+import { botRuntime, handleInboundBatch } from "@/lib/data/mobilization/bot";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +59,7 @@ export async function POST(request: Request) {
   // Só as mensagens novas: a Meta repete entregas, e a repetida não pode gerar uma segunda resposta.
   const fresh = await recordInbound(db, messages);
   await applyStatuses(db, statuses, new Date());
-  await handleInboundBatch(db, fresh);
+  // O robô responde depois do 200: a Meta reenvia o que demora, e as respostas podem levar segundos.
+  if (fresh.length) botRuntime.schedule(() => handleInboundBatch(db, fresh));
   return new Response("ok", { status: 200 });
 }

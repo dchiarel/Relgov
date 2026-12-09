@@ -236,3 +236,33 @@ test("listCompanies filtra por tema", async () => {
   await db.insert(companyTopics).values({ companyId: a.id, topicId: t.id });
   expect((await listCompanies(db, { topicId: t.id })).rows.map((r) => r.id)).toEqual([a.id]);
 });
+
+test("addPerson com matchBy phone: só o telefone identifica; e-mail de outra pessoa não é gravado nem mexe nela", async () => {
+  const c = await company(0);
+  const outra = await addPerson(db, c.id, { name: "Outra", email: "x@loja.com", phone: "51999990001", origin: "representa" });
+  const nova = await addPerson(db, c.id, { name: "Nova", email: "X@loja.com", phone: "51999990002", origin: "whatsapp" }, { matchBy: "phone" });
+  expect(nova).not.toBe(outra);
+  const { people } = (await getCompany(db, c.id))!;
+  expect(people.find((p) => p.id === outra)).toMatchObject({ name: "Outra", email: "x@loja.com", phone: "5551999990001" });
+  expect(people.find((p) => p.id === nova)).toMatchObject({ name: "Nova", email: null, phone: "5551999990002" });
+  // Mesmo telefone: atualiza a mesma pessoa.
+  expect(await addPerson(db, c.id, { name: "Nova Silva", email: "nova@loja.com", phone: "5551999990002", origin: "whatsapp" }, { matchBy: "phone" })).toBe(nova);
+});
+
+test("confirmCompany com review: fica em conferência e sem data de confirmação", async () => {
+  const { id } = await company(0);
+  await confirmCompany(db, id, { phone: "5551999990001" }, NOW, { review: true });
+  const [row] = await db.select().from(companies).where(eq(companies.id, id));
+  expect(row.status).toBe("em_conferencia");
+  expect(row.confirmedAt).toBeNull();
+});
+
+test("reviewCompany aprovar marca pendingRepresentaSync só para origem whatsapp", async () => {
+  const wa = await company(0, { origin: "whatsapp" });
+  const rp = await company(1);
+  await reviewCompany(db, wa.id, "aprovar", ana);
+  await reviewCompany(db, rp.id, "aprovar", ana);
+  const flag = async (id: string) => (await db.select().from(companies).where(eq(companies.id, id)))[0].pendingRepresentaSync;
+  expect(await flag(wa.id)).toBe(true);
+  expect(await flag(rp.id)).toBe(false);
+});

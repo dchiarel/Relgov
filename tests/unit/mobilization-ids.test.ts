@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { formatCnpj, normalizeCnpj, normalizePhone } from "@/lib/mobilization/ids";
-import { lookupCnpj } from "@/lib/mobilization/receita";
+import { lookupCnpj, lookupCnpjDetailed } from "@/lib/mobilization/receita";
 import { fakeFetch } from "../helpers/fake-fetch";
 
 describe("normalizeCnpj", () => {
@@ -70,5 +70,17 @@ describe("lookupCnpj", () => {
   test("erro de rede ou JSON inválido devolve null, sem lançar", async () => {
     expect(await lookupCnpj(cnpj, fakeFetch([]))).toBeNull();
     expect(await lookupCnpj(cnpj, fakeFetch([{ match: "brasilapi", body: "<html>" }]))).toBeNull();
+  });
+});
+
+describe("lookupCnpjDetailed", () => {
+  const cnpj = "11222333000181";
+  test("distingue encontrado, não encontrado (404) e indisponível, sem lançar", async () => {
+    const ok = await lookupCnpjDetailed(cnpj, fakeFetch([{ match: "brasilapi", body: JSON.stringify({ razao_social: "X LTDA" }) }]));
+    expect(ok).toEqual({ kind: "ok", info: { legalName: "X LTDA" } });
+    expect(await lookupCnpjDetailed(cnpj, fakeFetch([{ match: "brasilapi", status: 404 }]))).toEqual({ kind: "not_found" });
+    expect(await lookupCnpjDetailed(cnpj, fakeFetch([{ match: "brasilapi", status: 500 }]))).toEqual({ kind: "unavailable" });
+    expect(await lookupCnpjDetailed(cnpj, fakeFetch([]))).toEqual({ kind: "unavailable" });
+    expect(await lookupCnpjDetailed(cnpj, fakeFetch([{ match: "brasilapi", body: "<html>" }]))).toEqual({ kind: "unavailable" });
   });
 });

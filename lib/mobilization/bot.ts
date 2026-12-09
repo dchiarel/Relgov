@@ -15,6 +15,7 @@ export const TEXT = {
   confirmCompany: (legalName: string, city: string | undefined, cnpj: string) =>
     `É esta empresa?\n${legalName}${city ? ` (${city})` : ""}\nCNPJ ${formatCnpj(cnpj)}\n\nResponda 1 para sim ou 2 para não.`,
   lookupFailed: "Não consegui consultar esse CNPJ agora. Qual é a razão social da empresa?",
+  notFound: "Não encontrei esse CNPJ na Receita. Qual é a razão social da empresa?",
   askLegalName: "Qual é a razão social da empresa?",
   askName: "Qual é o seu nome?",
   askRole: "Qual é o seu cargo na empresa? Se preferir não informar, responda PULAR.",
@@ -34,6 +35,9 @@ export const TEXT = {
   help:
     "Este canal cadastra sua empresa para receber alertas da Fecomércio-RS sobre projetos de lei. " +
     "Responda às perguntas para concluir o cadastro. Para deixar de receber mensagens, responda SAIR.",
+  contact: (c: string) => `Contato da equipe: ${c}`,
+  emailTaken: "O e-mail informado já está no cadastro de outra pessoa da empresa, por isso não foi usado no seu.",
+  doneNoChannel: "Pronto, cadastro registrado, mas sem um canal para os alertas. Para recebê-los pelo WhatsApp, escreva aqui de novo.",
   human: "Não consegui entender. Uma pessoa da nossa equipe vai responder aqui em breve.",
   humanWaiting: "Uma pessoa da nossa equipe vai responder aqui em breve. Para deixar de receber mensagens, responda SAIR.",
   bye: "Pronto, você não vai mais receber nossas mensagens. Se mudar de ideia, é só escrever aqui de novo.",
@@ -55,6 +59,8 @@ export type BotState = {
     email?: string;
     topicIds?: string[];
     consents?: Channel[];
+    /** A Receita não confirmou o CNPJ (não encontrado ou fora do ar): empresa nova vai para conferência. */
+    unverified?: boolean;
   };
   failedTries: number;
 };
@@ -69,6 +75,10 @@ export type TurnContext = {
   lookup?: BotCompany | null;
   /** O CNPJ já está na nossa base. */
   known?: boolean;
+  /** Com `lookup: null`: a Receita respondeu que não conhece o CNPJ (senão, estava fora do ar). */
+  notFound?: boolean;
+  /** Contato da equipe mostrado no AJUDA. */
+  helpContact?: string;
 };
 
 export type Turn = { state: BotState; replies: string[]; effects: BotEffect[] };
@@ -163,13 +173,21 @@ const CONSENT_DONE: Record<string, string> = {
   email: "por e-mail",
 };
 
+/** Mensagem final conforme os canais que de fato valeram. */
+export function doneText(consents: Channel[]): string {
+  return consents.length ? TEXT.done(CONSENT_DONE[consents.join(",")] ?? "pelos canais escolhidos") : TEXT.doneNoChannel;
+}
+
+export const helpText = (contact?: string) => (contact ? `${TEXT.help}\n\n${TEXT.contact(contact)}` : TEXT.help);
+
 // --- Turno ----------------------------------------------------------------------------------
 export function nextTurn(state: BotState, text: string, ctx: TurnContext): Turn {
   const cmd = parseCommand(text);
   if (cmd === "sair") return { state: { step: "fim", data: {}, failedTries: 0 }, replies: [TEXT.bye], effects: [{ kind: "unsubscribe" }] };
   if (cmd === "ajuda") {
-    if (state.step === "inicio" || state.step === "fim") return go("cnpj", {}, ctx, [TEXT.help]);
-    return { state, replies: [`${TEXT.help}\n\n${question(state, ctx)}`], effects: [] };
+    const help = helpText(ctx.helpContact);
+    if (state.step === "inicio" || state.step === "fim") return go("cnpj", {}, ctx, [help]);
+    return { state, replies: [`${help}\n\n${question(state, ctx)}`], effects: [] };
   }
 
   const raw = text.trim();
@@ -185,7 +203,7 @@ export function nextTurn(state: BotState, text: string, ctx: TurnContext): Turn 
       const cnpj = normalizeCnpj(raw);
       if (!cnpj) return notUnderstood(state, ctx, TEXT.cnpjInvalid);
       if (ctx.lookup === undefined) return { state: { ...state, data: { cnpj } }, replies: [], effects: [{ kind: "lookup", cnpj }] };
-      if (ctx.lookup === null) return reply("razao_social", { cnpj, known: false }, TEXT.lookupFailed);
+      if (ctx.lookup === null) return reply("razao_social", { cnpj, known: false, unverified: true }, ctx.notFound ? TEXT.notFound : TEXT.lookupFailed);
       return go("confirma_empresa", { cnpj, company: ctx.lookup, known: !!ctx.known }, ctx);
     }
 
@@ -227,7 +245,7 @@ export function nextTurn(state: BotState, text: string, ctx: TurnContext): Turn 
       if (!consents) return notUnderstood(state, ctx);
       return {
         state: { step: "fim", data: { ...d, consents }, failedTries: 0 },
-        replies: [TEXT.done(CONSENT_DONE[consents.join(",")])],
+        replies: [doneText(consents)],
         effects: [{ kind: "save" }],
       };
     }

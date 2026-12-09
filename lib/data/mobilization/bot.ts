@@ -1,4 +1,5 @@
-import { count, eq } from "drizzle-orm";
+import { after } from "next/server";
+import { count, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, companyTopics, consentTexts, topics, waConversations, waMessages } from "@/db/schema";
 import {
@@ -12,14 +13,13 @@ import {
   addPerson,
   type Channel,
 } from "@/lib/data/mobilization/companies";
-import { initialState, nextTurn, parseCommand, TEXT, type BotCompany, type BotState, type BotStep, type Turn, type TurnContext } from "@/lib/mobilization/bot";
+import { doneText, initialState, nextTurn, parseCommand, TEXT, type BotCompany, type BotState, type BotStep, type Turn, type TurnContext } from "@/lib/mobilization/bot";
 import { normalizePhone } from "@/lib/mobilization/ids";
-import { lookupCnpj, type CnpjInfo } from "@/lib/mobilization/receita";
+import { lookupCnpjDetailed, type CnpjLookup } from "@/lib/mobilization/receita";
 import { sendWhatsappText } from "@/lib/mobilization/senders/whatsapp";
 
 /** Janela em que a Meta permite responder com texto livre, contada da última mensagem da pessoa. */
 export const WINDOW_MS = 24 * 3600_000;
-const CHANNELS: Channel[] = ["whatsapp", "email", "push"];
 
 export const DEFAULT_TOPICS = ["Tributos", "Trabalho e emprego", "Turismo", "Varejo", "Serviços", "Meio ambiente", "Infraestrutura", "Saúde"];
 
@@ -36,18 +36,22 @@ export async function ensureDefaultTopics(db: Db): Promise<void> {
 export type InboundText = { from: string; id: string; text: string; at: Date };
 export type BotDeps = {
   send: (phone: string, text: string) => Promise<void>;
-  lookup: (cnpj: string) => Promise<CnpjInfo | null>;
+  lookup: (cnpj: string) => Promise<CnpjLookup>;
   now: Date;
 };
 
-/** Dependências da rota do webhook; os testes trocam `send` e `lookup`. */
+/** Dependências da rota do webhook; os testes trocam `send`, `lookup` e `schedule`. */
 export const botRuntime = {
+  /** Roda o trabalho depois de a resposta sair (a Meta quer o 200 logo). */
+  schedule(task: () => Promise<unknown>): void {
+    after(task);
+  },
   async send(phone: string, text: string): Promise<void> {
     const r = await sendWhatsappText(phone, text);
     if (!r.ok) throw new Error(r.error);
   },
-  lookup(cnpj: string): Promise<CnpjInfo | null> {
-    return lookupCnpj(cnpj);
+  lookup(cnpj: string): Promise<CnpjLookup> {
+    return lookupCnpjDetailed(cnpj);
   },
   now(): Date {
     return new Date();
@@ -61,85 +65,114 @@ async function activeTopics(db: Db): Promise<{ id: string; name: string }[]> {
   return rows.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
-/** Empresa já na base (`known`) ou, senão, a consulta à Receita (null se falhar). */
-async function findCompany(db: Db, cnpj: string, deps: BotDeps): Promise<{ lookup: BotCompany | null; known: boolean }> {
+/** Empresa já na base (`known`) ou, senão, a consulta à Receita (null se não encontrou ou falhou). */
+async function findCompany(db: Db, cnpj: string, deps: BotDeps): Promise<{ lookup: BotCompany | null; known: boolean; notFound?: boolean }> {
   const [row] = await db.select({ legalName: companies.legalName, city: companies.city }).from(companies).where(eq(companies.cnpj, cnpj));
   if (row) return { lookup: { legalName: row.legalName, ...(row.city && { city: row.city }) }, known: true };
-  const info = await deps.lookup(cnpj);
-  if (!info) return { lookup: null, known: false };
-  const { legalName, tradeName, city, uf, cnae } = info;
+  const r = await deps.lookup(cnpj);
+  if (r.kind !== "ok") return { lookup: null, known: false, notFound: r.kind === "not_found" };
+  const { legalName, tradeName, city, uf, cnae } = r.info;
   return { lookup: { legalName, ...(tradeName && { tradeName }), ...(city && { city }), ...(uf && { uf }), ...(cnae && { cnae }) }, known: false };
 }
 
-/** Grava o cadastro concluído: empresa, pessoa, temas, consentimentos e confirmação. */
-async function save(db: Db, phone: string, state: BotState, topicIds: Set<string>, now: Date): Promise<void> {
+/** Situações em que o robô não confirma sozinho: a equipe decide. */
+const HELD = new Set(["em_conferencia", "descadastrado"]);
+
+/**
+ * Grava o cadastro concluído: empresa, pessoa, temas, consentimentos e confirmação.
+ * Devolve os canais que de fato valeram e se o e-mail digitado foi descartado (era de outra pessoa).
+ */
+async function save(db: Db, phone: string, state: BotState, topicIds: Set<string>, now: Date): Promise<{ consents: Channel[]; emailDropped: boolean }> {
   const d = state.data;
   if (!d.cnpj || !d.company || !d.name || !d.consents) throw new Error("cadastro incompleto");
-  const chosen = new Set(d.consents);
-  await db.transaction(async (tx) => {
-    const t = tx as unknown as Db;
-    const { id: companyId } = await upsertCompany(t, { cnpj: d.cnpj!, ...d.company!, origin: "whatsapp" });
-    await t.update(companies).set({ pendingRepresentaSync: true }).where(eq(companies.id, companyId));
-    // A pessoa (com telefone e e-mail) antes da confirmação: a regra de "contato em empresas demais" conta as pessoas.
-    const personId = await addPerson(t, companyId, { name: d.name!, role: d.role, email: d.email, phone, origin: "whatsapp" });
-    const ids = (d.topicIds ?? []).filter((id) => topicIds.has(id));
-    if (ids.length) await t.insert(companyTopics).values(ids.map((topicId) => ({ companyId, topicId }))).onConflictDoNothing();
-    for (const ch of CHANNELS) {
-      if (chosen.has(ch)) await setConsent(t, personId, ch, true, "robo", CONSENT_TEXT_VERSION);
-      // A escolha mais recente vale: canal que ficou de fora deixa de valer.
-      else if (await currentConsent(t, personId, ch)) await setConsent(t, personId, ch, false, "robo", CONSENT_TEXT_VERSION);
-    }
-    await confirmCompany(t, companyId, { phone, ...(d.email && { email: d.email }) }, now);
-  });
+  const [prior] = await db.select({ status: companies.status, origin: companies.origin }).from(companies).where(eq(companies.cnpj, d.cnpj));
+  const { id: companyId, created } = await upsertCompany(db, { cnpj: d.cnpj, ...d.company, origin: "whatsapp" });
+  // Empresa nova sem confirmação da Receita, ou que a equipe já tinha posto em conferência/descadastrado: conferência.
+  const review = (created && !!d.unverified) || (!!prior && HELD.has(prior.status));
+  const origin = prior?.origin ?? "whatsapp";
+  // Empresa do robô em conferência só vai ao Representa+ quando a equipe aprovar (reviewCompany).
+  if (!(review && origin === "whatsapp")) await db.update(companies).set({ pendingRepresentaSync: true }).where(eq(companies.id, companyId));
+
+  // A pessoa (com telefone e e-mail) antes da confirmação: a regra de "contato em empresas demais" conta as pessoas.
+  // Só o telefone (verificado pela Meta) identifica a pessoa; e-mail de outra pessoa da empresa não é usado.
+  const personId = await addPerson(db, companyId, { name: d.name, role: d.role, email: d.email, phone, origin: "whatsapp" }, { matchBy: "phone" });
+  const [person] = await db.select({ email: companyPeople.email }).from(companyPeople).where(eq(companyPeople.id, personId));
+  const emailOk = !!d.email && person.email === d.email;
+
+  const ids = (d.topicIds ?? []).filter((id) => topicIds.has(id));
+  if (ids.length) await db.insert(companyTopics).values(ids.map((topicId) => ({ companyId, topicId }))).onConflictDoNothing();
+
+  // Só mexe nos canais oferecidos nesta conversa: o e-mail só entra se foi informado e gravado.
+  const offered: Channel[] = emailOk ? ["whatsapp", "email", "push"] : ["whatsapp", "push"];
+  const chosen = d.consents.filter((ch) => offered.includes(ch));
+  for (const ch of offered) {
+    if (chosen.includes(ch)) await setConsent(db, personId, ch, true, "robo", CONSENT_TEXT_VERSION);
+    // A escolha mais recente vale: canal oferecido e não escolhido deixa de valer.
+    else if (await currentConsent(db, personId, ch)) await setConsent(db, personId, ch, false, "robo", CONSENT_TEXT_VERSION);
+  }
+  await confirmCompany(db, companyId, { phone, ...(emailOk && { email: d.email }) }, now, { review });
+  return { consents: chosen, emailDropped: !!d.email && !emailOk };
 }
 
 /**
  * Trata uma mensagem recebida: grava, abre a janela de 24 h, roda um turno do robô, aplica os efeitos
- * e responde (só com a janela aberta). Falha no envio fica no log e não desfaz o turno.
+ * e responde (só com a janela aberta). O turno corre numa transação com trava por telefone; os envios,
+ * fora dela. Falha no envio fica no log e não desfaz o turno.
  */
 export async function handleInbound(db: Db, msg: InboundText, deps: BotDeps): Promise<void> {
   const phone = msg.from;
   const now = deps.now;
   await db.insert(waMessages).values({ phone, direction: "in", waMessageId: msg.id, body: msg.text, at: msg.at }).onConflictDoNothing({ target: waMessages.waMessageId });
-
-  const [conv] = await db.select().from(waConversations).where(eq(waConversations.phone, phone));
-  const state: BotState = conv ? { step: conv.step as BotStep, data: (conv.data ?? {}) as BotState["data"], failedTries: conv.failedTries } : initialState();
-  const opened = new Date(msg.at.getTime() + WINDOW_MS);
-  const windowUntil = conv && conv.windowUntil > opened ? conv.windowUntil : opened;
-  let needsHuman = conv?.needsHuman ?? false;
-
   await ensureDefaultTopics(db);
   await ensureConsentText(db);
-  const topicList = await activeTopics(db);
-  const [consent] = await db.select({ body: consentTexts.body }).from(consentTexts).where(eq(consentTexts.version, CONSENT_TEXT_VERSION));
-  const ctx: TurnContext = { topics: topicList, consentText: consent.body };
+  const helpContact = process.env.MOB_HELP_CONTACT?.trim() || undefined;
 
-  let turn: Turn;
-  const cmd = parseCommand(msg.text);
-  if (needsHuman && cmd !== "sair") {
-    // A equipe responde pela tela de conversas; o robô só atende AJUDA e SAIR.
-    turn = { state, replies: cmd === "ajuda" ? [TEXT.humanWaiting] : [], effects: [] };
-  } else {
-    turn = nextTurn(state, msg.text, ctx);
-    const lookup = turn.effects.find((e) => e.kind === "lookup");
-    if (lookup) turn = nextTurn(state, msg.text, { ...ctx, ...(await findCompany(db, lookup.cnpj, deps)) });
-  }
+  const { replies, windowUntil } = await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    // Uma conversa por vez para o mesmo telefone (até o fim da transação).
+    await t.execute(sql`select pg_advisory_xact_lock(hashtext(${phone}))`);
+    const [conv] = await t.select().from(waConversations).where(eq(waConversations.phone, phone));
+    const state: BotState = conv ? { step: conv.step as BotStep, data: (conv.data ?? {}) as BotState["data"], failedTries: conv.failedTries } : initialState();
+    const opened = new Date(msg.at.getTime() + WINDOW_MS);
+    const windowUntil = conv && conv.windowUntil > opened ? conv.windowUntil : opened;
+    let needsHuman = conv?.needsHuman ?? false;
 
-  for (const effect of turn.effects) {
-    if (effect.kind === "save") await save(db, phone, turn.state, new Set(topicList.map((t) => t.id)), now);
-    else if (effect.kind === "human") needsHuman = true;
-    else if (effect.kind === "unsubscribe") {
-      needsHuman = false;
-      const people = await db.select({ id: companyPeople.id }).from(companyPeople).where(samePhone(phone));
-      for (const p of people) await unsubscribe(db, p.id, "todos", "descadastro");
+    const topicList = await activeTopics(t);
+    const [consent] = await t.select({ body: consentTexts.body }).from(consentTexts).where(eq(consentTexts.version, CONSENT_TEXT_VERSION));
+    const ctx: TurnContext = { topics: topicList, consentText: consent.body, helpContact };
+
+    let turn: Turn;
+    const cmd = parseCommand(msg.text);
+    if (needsHuman && cmd !== "sair") {
+      // A equipe responde pela tela de conversas; o robô só atende AJUDA e SAIR.
+      const waiting = helpContact ? `${TEXT.humanWaiting}\n\n${TEXT.contact(helpContact)}` : TEXT.humanWaiting;
+      turn = { state, replies: cmd === "ajuda" ? [waiting] : [], effects: [] };
+    } else {
+      turn = nextTurn(state, msg.text, ctx);
+      const lookup = turn.effects.find((e) => e.kind === "lookup");
+      if (lookup) turn = nextTurn(state, msg.text, { ...ctx, ...(await findCompany(t, lookup.cnpj, deps)) });
     }
-  }
 
-  const row = { step: turn.state.step, data: turn.state.data, windowUntil, failedTries: turn.state.failedTries, needsHuman, updatedAt: now };
-  await db.insert(waConversations).values({ phone, ...row }).onConflictDoUpdate({ target: waConversations.phone, set: row });
+    let replies = turn.replies;
+    for (const effect of turn.effects) {
+      if (effect.kind === "save") {
+        const saved = await save(t, phone, turn.state, new Set(topicList.map((x) => x.id)), now);
+        if (saved.emailDropped) replies = [`${TEXT.emailTaken}\n\n${doneText(saved.consents)}`];
+      } else if (effect.kind === "human") needsHuman = true;
+      else if (effect.kind === "unsubscribe") {
+        needsHuman = false;
+        const people = await t.select({ id: companyPeople.id }).from(companyPeople).where(samePhone(phone));
+        for (const p of people) await unsubscribe(t, p.id, "todos", "descadastro");
+      }
+    }
+
+    const row = { step: turn.state.step, data: turn.state.data, windowUntil, failedTries: turn.state.failedTries, needsHuman, updatedAt: now };
+    await t.insert(waConversations).values({ phone, ...row }).onConflictDoUpdate({ target: waConversations.phone, set: row });
+    return { replies, windowUntil };
+  });
 
   if (now >= windowUntil) return; // mensagem atrasada: a janela já fechou; o robô nunca escreve primeiro.
-  for (const [i, text] of turn.replies.entries()) {
+  for (const [i, text] of replies.entries()) {
     try {
       await deps.send(phone, text);
     } catch (err) {

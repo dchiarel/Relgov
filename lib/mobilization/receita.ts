@@ -11,26 +11,37 @@ export type CnpjInfo = {
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
 
-export async function lookupCnpj(
+export type CnpjLookup = { kind: "ok"; info: CnpjInfo } | { kind: "not_found" } | { kind: "unavailable" };
+
+/** Como `lookupCnpj`, mas separa "a Receita não conhece o CNPJ" (404) de "não deu para consultar". */
+export async function lookupCnpjDetailed(
   cnpj: string,
   fetchFn: typeof fetch = fetch,
-): Promise<CnpjInfo | null> {
+): Promise<CnpjLookup> {
   try {
     const res = await fetchFn(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return { kind: "not_found" };
+    if (!res.ok) return { kind: "unavailable" };
     const j = (await res.json()) as Record<string, unknown>;
     const legalName = str(j.razao_social);
-    if (!legalName) return null;
-    return {
-      legalName,
-      tradeName: str(j.nome_fantasia),
-      city: str(j.municipio),
-      uf: str(j.uf),
-      cnae: str(j.cnae_fiscal_descricao),
-    };
+    if (!legalName) return { kind: "unavailable" };
+    const info: CnpjInfo = { legalName };
+    for (const [key, field] of [["tradeName", "nome_fantasia"], ["city", "municipio"], ["uf", "uf"], ["cnae", "cnae_fiscal_descricao"]] as const) {
+      const v = str(j[field]);
+      if (v) info[key] = v;
+    }
+    return { kind: "ok", info };
   } catch {
-    return null; // rede, timeout ou JSON inválido
+    return { kind: "unavailable" }; // rede, timeout ou JSON inválido
   }
+}
+
+export async function lookupCnpj(
+  cnpj: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<CnpjInfo | null> {
+  const r = await lookupCnpjDetailed(cnpj, fetchFn);
+  return r.kind === "ok" ? r.info : null;
 }

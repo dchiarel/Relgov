@@ -83,32 +83,43 @@ export async function addPerson(
   db: Db,
   companyId: string,
   p: { name: string; role?: string; email?: string; phone?: string; origin: Origin; representaUserId?: string },
+  opts: { matchBy?: "any" | "phone" } = {},
 ): Promise<string> {
-  const email = clean(p.email)?.toLowerCase() ?? null;
+  let email = clean(p.email)?.toLowerCase() ?? null;
   const rawPhone = clean(p.phone);
   const phone = rawPhone ? normalizePhone(rawPhone) : null;
+  const byPhone = opts.matchBy === "phone";
   const same: SQL[] = [];
-  if (email) same.push(sql`lower(${companyPeople.email}) = ${email}`);
+  if (email && !byPhone) same.push(sql`lower(${companyPeople.email}) = ${email}`);
   if (phone) same.push(eq(companyPeople.phone, phone));
-  if (same.length) {
-    const [found] = await db
+  const [found] = same.length
+    ? await db
+        .select({ id: companyPeople.id })
+        .from(companyPeople)
+        .where(and(eq(companyPeople.companyId, companyId), or(...same)))
+        .orderBy(asc(companyPeople.createdAt))
+        .limit(1)
+    : [];
+  // Só pelo telefone (verificado pela Meta): um e-mail que já é de outra pessoa da empresa não é gravado.
+  if (byPhone && email) {
+    const [owner] = await db
       .select({ id: companyPeople.id })
       .from(companyPeople)
-      .where(and(eq(companyPeople.companyId, companyId), or(...same)))
-      .orderBy(asc(companyPeople.createdAt))
+      .where(and(eq(companyPeople.companyId, companyId), sql`lower(${companyPeople.email}) = ${email}`))
       .limit(1);
-    if (found) {
-      await db
-        .update(companyPeople)
-        .set({
-          name: p.name.trim(),
-          ...(clean(p.role) && { role: clean(p.role) }),
-          ...(email && { email }),
-          ...(phone && { phone }),
-        })
-        .where(eq(companyPeople.id, found.id));
-      return found.id;
-    }
+    if (owner && owner.id !== found?.id) email = null;
+  }
+  if (found) {
+    await db
+      .update(companyPeople)
+      .set({
+        name: p.name.trim(),
+        ...(clean(p.role) && { role: clean(p.role) }),
+        ...(email && { email }),
+        ...(phone && { phone }),
+      })
+      .where(eq(companyPeople.id, found.id));
+    return found.id;
   }
   const [row] = await db
     .insert(companyPeople)
@@ -163,8 +174,18 @@ async function currentConsents(db: Db, personIds: string[]): Promise<Map<string,
   return out;
 }
 
-export async function confirmCompany(db: Db, companyId: string, by: { phone?: string; email?: string }, now: Date): Promise<void> {
-  await db.update(companies).set({ status: "confirmado", confirmedAt: now }).where(eq(companies.id, companyId));
+/** `review`: a empresa fica em conferência (a equipe decide) em vez de confirmada. */
+export async function confirmCompany(
+  db: Db,
+  companyId: string,
+  by: { phone?: string; email?: string },
+  now: Date,
+  opts: { review?: boolean } = {},
+): Promise<void> {
+  await db
+    .update(companies)
+    .set(opts.review ? { status: "em_conferencia" } : { status: "confirmado", confirmedAt: now })
+    .where(eq(companies.id, companyId));
   const phone = by.phone ? (normalizePhone(by.phone) ?? by.phone.replace(/\D/g, "")) : null;
   const email = clean(by.email)?.toLowerCase() ?? null;
   // Mesmo telefone ou e-mail em empresas demais: todas passam por conferência.
@@ -184,7 +205,12 @@ export async function reviewCompany(db: Db, companyId: string, decision: "aprova
   if (decision === "aprovar") {
     await db
       .update(companies)
-      .set({ status: "confirmado", confirmedAt: sql`coalesce(${companies.confirmedAt}, now())` })
+      .set({
+        status: "confirmado",
+        confirmedAt: sql`coalesce(${companies.confirmedAt}, now())`,
+        // Empresa que veio do robô só volta ao Representa+ depois que a equipe aprova.
+        pendingRepresentaSync: sql`${companies.pendingRepresentaSync} or ${companies.origin} = 'whatsapp'`,
+      })
       .where(eq(companies.id, companyId));
   } else {
     await db.update(companies).set({ status: "descadastrado" }).where(eq(companies.id, companyId));

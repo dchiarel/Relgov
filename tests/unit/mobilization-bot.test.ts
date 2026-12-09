@@ -84,6 +84,22 @@ describe("roteiro", () => {
     expect(r2.state.data.company).toEqual({ legalName: "Loja Exemplo Ltda" });
   });
 
+  test("CNPJ que a Receita não conhece: diz isso, pede a razão social e marca como não verificado", () => {
+    const r = nextTurn(at("cnpj"), "11222333000181", ctx({ lookup: null, notFound: true, known: false }));
+    expect(r.state.step).toBe("razao_social");
+    expect(r.replies[0]).toMatch(/^Não encontrei esse CNPJ na Receita/);
+    expect(r.state.data.unverified).toBe(true);
+    const down = nextTurn(at("cnpj"), "11222333000181", ctx({ lookup: null, known: false }));
+    expect(down.replies[0]).toMatch(/^Não consegui consultar esse CNPJ agora/);
+    expect(down.state.data.unverified).toBe(true);
+    expect(nextTurn(down.state, "Loja X", ctx()).state.data.unverified).toBe(true);
+  });
+
+  test("AJUDA mostra o contato da equipe quando configurado", () => {
+    expect(nextTurn(at("nome"), "ajuda", ctx({ helpContact: "(51) 3000-0000" })).replies[0]).toMatch(/Contato da equipe: \(51\) 3000-0000/);
+    expect(nextTurn(at("nome"), "ajuda", ctx()).replies[0]).not.toMatch(/Contato da equipe/);
+  });
+
   test("não é a empresa: volta a pedir o CNPJ", () => {
     const r = nextTurn(at("confirma_empresa", COMPANY), "não", ctx());
     expect(r.state).toEqual({ step: "cnpj", data: {}, failedTries: 0 });

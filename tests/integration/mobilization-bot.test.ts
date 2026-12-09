@@ -4,9 +4,9 @@ import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, companyTopics, consents, topics, waConversations, waMessages } from "@/db/schema";
-import { CONSENT_TEXT_VERSION, currentConsent, setConsent } from "@/lib/data/mobilization/companies";
+import { CONSENT_TEXT_VERSION, addPerson, currentConsent, setConsent } from "@/lib/data/mobilization/companies";
 import { botRuntime, ensureDefaultTopics, handleInbound } from "@/lib/data/mobilization/bot";
-import type { CnpjInfo } from "@/lib/mobilization/receita";
+import type { CnpjInfo, CnpjLookup } from "@/lib/mobilization/receita";
 
 const ctl = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/db", () => ({ getDb: () => ctl.db }));
@@ -26,7 +26,7 @@ beforeEach(async () => {
   db = await createTestDb();
   ctl.db = db;
   sent = [];
-  lookup = vi.fn(async () => RECEITA);
+  lookup = vi.fn(async (): Promise<CnpjLookup> => ({ kind: "ok", info: RECEITA }));
 });
 
 const deps = (now = T0) => ({
@@ -113,16 +113,84 @@ test("CNPJ com dígito errado é recusado e a conversa continua em cnpj", async 
   expect(lookup).not.toHaveBeenCalled();
 });
 
-test("Receita fora do ar: pede a razão social e grava com ela", async () => {
-  lookup.mockResolvedValue(null);
+test("Receita fora do ar: pede a razão social; empresa nova fica em conferência, sem ir ao Representa+", async () => {
+  lookup.mockResolvedValue({ kind: "unavailable" });
   await say("Oi");
-  expect(await say(CNPJ)).toMatch(/razão social/);
+  expect(await say(CNPJ)).toMatch(/^Não consegui consultar esse CNPJ agora/);
   for (const t of ["Comércio Sem Receita Ltda", "Carla", "Gerente", "carla@x.com.br", "1", "3"]) await say(t);
   const c = await company();
-  expect(c).toMatchObject({ legalName: "Comércio Sem Receita Ltda", origin: "whatsapp", status: "confirmado" });
+  expect(c).toMatchObject({ legalName: "Comércio Sem Receita Ltda", origin: "whatsapp", status: "em_conferencia", pendingRepresentaSync: false, confirmedAt: null });
   const [p] = await db.select().from(companyPeople).where(eq(companyPeople.companyId, c.id));
   // Escolha 3 = só e-mail: nenhum consentimento de WhatsApp gravado.
   expect((await consentRows(p.id)).map((r) => r.channel)).toEqual(["email"]);
+});
+
+test("CNPJ que a Receita não conhece: mensagem própria e empresa nova em conferência", async () => {
+  lookup.mockResolvedValue({ kind: "not_found" });
+  await say("Oi");
+  expect(await say(CNPJ)).toMatch(/^Não encontrei esse CNPJ na Receita/);
+  for (const t of ["Loja Fantasma Ltda", "Davi", "pular", "pular", "1", "2"]) await say(t);
+  expect(await company()).toMatchObject({ status: "em_conferencia", pendingRepresentaSync: false });
+});
+
+test("empresa em conferência ou descadastrada que passa pelo robô fica em conferência", async () => {
+  for (const [i, prior] of (["em_conferencia", "descadastrado"] as const).entries()) {
+    const cnpj = ["11222333000181", "11444777000161"][i];
+    await db.insert(companies).values({ cnpj, legalName: `Empresa ${i}`, origin: "representa", status: prior });
+    const from = `555199999000${i + 1}`;
+    for (const t of ["Oi", cnpj, "1", "Eva", "pular", "pular", "1", "2"]) await say(t, { from });
+    const [row] = await db.select().from(companies).where(eq(companies.cnpj, cnpj));
+    expect(row.status).toBe("em_conferencia");
+    expect(row.confirmedAt).toBeNull();
+  }
+});
+
+test("e-mail digitado que já é de outra pessoa da empresa: não junta, não altera a outra, e sem canal de e-mail", async () => {
+  const [c] = await db.insert(companies).values({ cnpj: CNPJ, legalName: "Loja da Base", origin: "representa", status: "confirmado" }).returning();
+  const outra = await addPerson(db, c.id, { name: "Outra Pessoa", email: "x@loja.com", phone: "5551988887777", origin: "representa" });
+  await setConsent(db, outra, "email", true, "representa");
+  await setConsent(db, outra, "whatsapp", true, "representa");
+  for (const t of ["Oi", CNPJ, "1", "Intruso", "pular", "X@Loja.com", "1"]) await say(t);
+  const done = await say("1");
+  expect(done).toContain("já está no cadastro de outra pessoa");
+  expect(done).toMatch(/por WhatsApp e notificação/);
+  const people = await db.select().from(companyPeople).where(eq(companyPeople.companyId, c.id));
+  expect(people.find((p) => p.id === outra)).toMatchObject({ name: "Outra Pessoa", email: "x@loja.com", phone: "5551988887777" });
+  expect(await currentConsent(db, outra, "email")).toBe(true);
+  expect(await currentConsent(db, outra, "whatsapp")).toBe(true);
+  const nova = people.find((p) => p.id !== outra)!;
+  expect(nova).toMatchObject({ name: "Intruso", email: null, phone: PHONE });
+  expect((await consentRows(nova.id)).map((r) => r.channel).sort()).toEqual(["push", "whatsapp"]);
+});
+
+test("só revoga canal oferecido e não escolhido: sem e-mail na conversa, o consentimento de e-mail fica", async () => {
+  const [c] = await db.insert(companies).values({ cnpj: CNPJ, legalName: "Loja", origin: "representa", status: "confirmado" }).returning();
+  const p = await addPerson(db, c.id, { name: "Ana", email: "ana@loja.com", phone: PHONE, origin: "representa" });
+  await setConsent(db, p, "email", true, "representa");
+  await setConsent(db, p, "push", true, "representa");
+  for (const t of ["Oi", CNPJ, "1", "Ana", "pular", "pular", "1"]) await say(t);
+  await say("2");
+  expect(await currentConsent(db, p, "email")).toBe(true);
+  expect(await currentConsent(db, p, "whatsapp")).toBe(true);
+  // push foi oferecido (opção 1) e não escolhido (opção 2): deixa de valer.
+  expect(await currentConsent(db, p, "push")).toBe(false);
+});
+
+test("AJUDA mostra MOB_HELP_CONTACT quando configurado", async () => {
+  vi.stubEnv("MOB_HELP_CONTACT", "relgov@fecomercio-rs.org.br");
+  await say("Oi");
+  expect(await say("ajuda")).toContain("Contato da equipe: relgov@fecomercio-rs.org.br");
+});
+
+test("duas mensagens simultâneas do mesmo telefone são tratadas uma depois da outra", async () => {
+  await Promise.all([
+    handleInbound(db, { from: PHONE, id: "wamid.a", text: "Oi", at: T0 }, deps()),
+    handleInbound(db, { from: PHONE, id: "wamid.b", text: "Oi", at: T0 }, deps()),
+  ]);
+  const texts = sent.map((s) => s.text);
+  expect(texts).toHaveLength(2);
+  expect(texts.filter((t) => t.includes("Olá!"))).toHaveLength(1);
+  expect(texts.filter((t) => t.startsWith("Esse CNPJ não parece válido"))).toHaveLength(1);
 });
 
 test("três respostas sem sentido: needsHuman, silêncio depois, mas AJUDA e SAIR ainda respondem", async () => {
@@ -208,12 +276,22 @@ test("webhook: a mesma mensagem entregue duas vezes recebe uma só resposta", as
   const send = vi.fn(async () => {});
   vi.spyOn(botRuntime, "send").mockImplementation(send);
   vi.spyOn(botRuntime, "lookup").mockImplementation(lookup as never);
+  // Em produção é o after() do Next (responde 200 antes); aqui guardamos o trabalho para esperar por ele.
+  const pending: Promise<unknown>[] = [];
+  vi.spyOn(botRuntime, "schedule").mockImplementation((task) => {
+    pending.push(task());
+  });
   const body = webhook("wamid.route-1", "Oi");
   const post = () => POST(new Request("http://x/api/whatsapp/webhook", { method: "POST", body, headers: { "x-hub-signature-256": sign(body) } }));
   expect((await post()).status).toBe(200);
+  expect(pending).toHaveLength(1);
+  // A resposta à Meta saiu antes do turno do robô.
+  expect(send).not.toHaveBeenCalled();
+  await Promise.all(pending);
   const once = send.mock.calls.length;
   expect(once).toBe(1);
   expect((await post()).status).toBe(200);
+  await Promise.all(pending);
   expect(send).toHaveBeenCalledTimes(once);
   expect(send.mock.calls[0]).toEqual([PHONE, expect.stringMatching(/Fecomércio-RS/)]);
   expect((await conversation()).step).toBe("cnpj");
