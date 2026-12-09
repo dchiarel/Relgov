@@ -32,13 +32,13 @@ test("escreve a nota técnica, outra pessoa aprova e o documento sai para impres
   const novo = page.locator("#novo-argumento");
   await novo.getByRole("button", { name: "Alta", exact: true }).click();
   await novo.getByLabel("Título do argumento").fill("Aumento de custos");
-  await novo.getByLabel("Texto").fill("A mudança eleva o custo de cada empregado.");
+  await novo.getByLabel("Texto", { exact: true }).fill("A mudança eleva o custo de cada empregado.");
   await novo.getByRole("button", { name: "Incluir argumento" }).click();
   await expect(novo.getByText("Argumento incluído no fim da lista.")).toBeVisible();
 
   await novo.getByRole("button", { name: "Prazo", exact: true }).click();
   await novo.getByLabel("Título do argumento").fill("Transição curta");
-  await novo.getByLabel("Texto").fill("O prazo de adaptação não é suficiente.");
+  await novo.getByLabel("Texto", { exact: true }).fill("O prazo de adaptação não é suficiente.");
   await novo.getByRole("button", { name: "Incluir argumento" }).click();
 
   const args = page.locator("#argumentos h3");

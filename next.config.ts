@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // Figuras das notas técnicas vão até 5 MB; o padrão das ações de servidor é 1 MB.
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

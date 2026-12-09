@@ -1,3 +1,5 @@
+import { NoteFigure } from "@/components/note-figure";
+import { figureNumbers } from "@/lib/notes/figure";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
@@ -40,6 +42,7 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
   const note = await getVersion(getDb(), user, id);
   if (!note || !note.bill) notFound();
   const bill = note.bill;
+  const numbers = figureNumbers(note.arguments);
   const isDraft = note.status === "draft";
   const isOld = note.status === "superseded";
   const mark = isDraft ? "RASCUNHO" : isOld ? "SUBSTITUÍDA" : isDemo() ? "EXEMPLO" : null;
@@ -113,17 +116,22 @@ export default async function PrintNotePage({ params }: { params: Promise<{ id: 
           <h2 className="border-b border-line pb-1.5 text-[17px] font-semibold text-brand">Análise</h2>
           <div className="mt-4 flex flex-col gap-5">
             {note.arguments.length === 0 && <p className="text-[14px] text-ink-faint">Nenhum argumento incluído.</p>}
-            {note.arguments.map((a) => (
-              <div key={a.id} className="keep flex gap-3.5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-gold text-brand">
-                  <NoteIcon name={a.icon} className="size-[22px]" stroke={1.75} />
-                </span>
-                <div className="min-w-0 pt-1">
-                  <h3 className="text-[15px] font-semibold text-ink">{a.title}</h3>
-                  <p className="mt-1 text-[14px] leading-relaxed whitespace-pre-line text-ink-soft">{a.body}</p>
+            {note.arguments.map((a) => {
+              const fig = a.figure && <NoteFigure figure={a.figure} number={numbers.get(a.id)!} print />;
+              return (
+                <div key={a.id} className="keep flex gap-3.5">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-gold text-brand">
+                    <NoteIcon name={a.icon} className="size-[22px]" stroke={1.75} />
+                  </span>
+                  <div className="min-w-0 flex-1 pt-1">
+                    <h3 className="text-[15px] font-semibold text-ink">{a.title}</h3>
+                    {a.figure?.position === "antes" && fig}
+                    <p className="mt-1 text-[14px] leading-relaxed whitespace-pre-line text-ink-soft">{a.body}</p>
+                    {a.figure?.position === "depois" && fig}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 

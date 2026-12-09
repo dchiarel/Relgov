@@ -1,6 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
+import { MAX_CAPTION, MAX_FIGURE_BYTES, type FigurePosition } from "@/lib/notes/figure";
+import type { NoteFigureRef } from "@/lib/data/notes";
 import { IconPlus } from "@tabler/icons-react";
 import { IconPicker } from "@/components/note-icon";
 import { Button } from "@/components/ui/button";
@@ -62,7 +64,7 @@ export function ArgumentForm({
 }: {
   ids: Ids;
   argId?: string;
-  initial?: { icon: string; title: string; body: string };
+  initial?: { icon: string; title: string; body: string; figure?: NoteFigureRef | null };
   submitLabel: string;
 }) {
   const [state, action, pending] = useActionState(argId ? updateArgumentAction : addArgumentAction, null);
@@ -82,12 +84,72 @@ export function ArgumentForm({
       <Field label="Texto" error={errors.body}>
         <textarea name="body" defaultValue={initial?.body} rows={6} maxLength={4000} required className={textareaClass} />
       </Field>
+      <FigureFields saved={initial?.figure ?? null} errors={errors} />
       {errors._ && <Notice tone="danger">{errors._}</Notice>}
       {!argId && state?.saved && !pending && <Notice tone="ok">Argumento incluído no fim da lista.</Notice>}
       <Button type="submit" disabled={pending} icon={argId ? undefined : <IconPlus stroke={2} />} className="sm:self-start">
         {pending ? "Salvando…" : submitLabel}
       </Button>
     </form>
+  );
+}
+
+/** Figura opcional do argumento: arquivo com prévia, legenda, posição e, se já houver, remover. */
+function FigureFields({ saved, errors }: { saved: NoteFigureRef | null; errors: Record<string, string> }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [tooBig, setTooBig] = useState(false);
+  const [remove, setRemove] = useState(false);
+  const [position, setPosition] = useState<FigurePosition>(saved?.position ?? "depois");
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  const shown = preview ?? (saved && !remove ? `/notas/figuras/${saved.id}` : null);
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-control border border-line p-3.5">
+      <legend className="px-1 text-sm font-medium text-ink">Figura</legend>
+      <Field
+        label="Figura (opcional)"
+        error={tooBig ? "A figura passa de 5 MB." : errors.figure}
+        hint="Gráfico, fluxograma ou outra imagem que ajude a entender o argumento. PNG, JPG ou WebP, até 5 MB."
+      >
+        <input
+          type="file"
+          name="figure"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            const big = !!file && file.size > MAX_FIGURE_BYTES;
+            setTooBig(big);
+            if (big) e.currentTarget.value = "";
+            setPreview(file && !big ? URL.createObjectURL(file) : null);
+            if (file && !big) setRemove(false);
+          }}
+          className="block w-full text-sm text-ink-soft file:mr-3 file:min-h-10 file:rounded-control file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:border-brand"
+        />
+      </Field>
+      {shown && (
+        // eslint-disable-next-line @next/next/no-img-element -- prévia local ou rota autenticada
+        <img src={shown} alt="Prévia da figura" className="max-h-48 w-fit max-w-full rounded-control border border-line object-contain" />
+      )}
+      <Field label="Legenda" error={errors.figureCaption} hint="Aparece abaixo da figura, como “Figura 1 — legenda”.">
+        <input name="figureCaption" defaultValue={saved?.caption} maxLength={MAX_CAPTION} className={inputClass} />
+      </Field>
+      <div role="radiogroup" aria-label="Posição da figura" className="grid grid-cols-2 gap-1.5 sm:max-w-sm">
+        {(["antes", "depois"] as const).map((p) => (
+          <label
+            key={p}
+            className={`flex min-h-10 cursor-pointer items-center justify-center rounded-control border px-2 text-[13px] font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${position === p ? "border-brand bg-brand-soft text-brand" : "border-line text-ink-soft hover:border-brand"}`}
+          >
+            <input type="radio" name="figurePosition" value={p} checked={position === p} onChange={() => setPosition(p)} className="sr-only" />
+            {p === "antes" ? "Antes do texto" : "Depois do texto"}
+          </label>
+        ))}
+      </div>
+      {saved && (
+        <label className="flex min-h-10 items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" name="figureRemove" value="1" checked={remove} onChange={(e) => setRemove(e.currentTarget.checked)} className="size-4" />
+          Remover figura
+        </label>
+      )}
+    </fieldset>
   );
 }
 

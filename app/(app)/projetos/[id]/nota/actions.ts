@@ -17,6 +17,8 @@ import {
   updateDraftHeader,
 } from "@/lib/data/notes";
 import type { Position } from "@/lib/votes/position";
+import type { ArgumentInput } from "@/lib/notes/validate";
+import { isFigurePosition } from "@/lib/notes/figure";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 const notePath = (billId: string) => `/projetos/${billId}/nota`;
@@ -50,10 +52,23 @@ export async function saveHeaderAction(_prev: NoteFormState, formData: FormData)
   return { saved: true, n: Date.now() };
 }
 
+/** Campos do argumento, com a figura: o arquivo só conta quando veio com conteúdo. */
+async function argumentInput(f: FormData): Promise<ArgumentInput> {
+  const file = f.get("figure");
+  const upload = file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : undefined;
+  const position = f.get("figurePosition");
+  return {
+    icon: s(f, "icon"),
+    title: s(f, "title"),
+    body: s(f, "body"),
+    figure: { upload, caption: s(f, "figureCaption"), position: isFigurePosition(position) ? position : "depois", remove: f.get("figureRemove") === "1" },
+  };
+}
+
 export async function addArgumentAction(_prev: NoteFormState, formData: FormData): Promise<NoteFormState> {
   const user = await requireUser();
   const { billId, versionId } = ids(formData);
-  const r = await addArgument(getDb(), user, versionId, { icon: s(formData, "icon"), title: s(formData, "title"), body: s(formData, "body") });
+  const r = await addArgument(getDb(), user, versionId, await argumentInput(formData));
   if (!r.ok) return { errors: r.errors };
   revalidatePath(notePath(billId));
   return { saved: true, n: Date.now() };
@@ -62,7 +77,7 @@ export async function addArgumentAction(_prev: NoteFormState, formData: FormData
 export async function updateArgumentAction(_prev: NoteFormState, formData: FormData): Promise<NoteFormState> {
   const user = await requireUser();
   const { billId, argId } = ids(formData);
-  const r = await updateArgument(getDb(), user, argId, { icon: s(formData, "icon"), title: s(formData, "title"), body: s(formData, "body") });
+  const r = await updateArgument(getDb(), user, argId, await argumentInput(formData));
   if (!r.ok) return { errors: r.errors };
   revalidatePath(notePath(billId));
   redirect(`${notePath(billId)}#arg-${argId}`);

@@ -1,3 +1,5 @@
+import { NoteFigure } from "@/components/note-figure";
+import { figureNumbers } from "@/lib/notes/figure";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IconArrowDown, IconArrowUp, IconCopy, IconFileText, IconPencil, IconPrinter, IconSearch, IconTrash } from "@tabler/icons-react";
@@ -34,6 +36,7 @@ function Hidden({ billId, versionId, argId }: { billId: string; versionId?: stri
 
 /** Corpo da nota, só leitura: o mesmo conteúdo que vai para a impressão. */
 function NoteReading({ note }: { note: NoteView }) {
+  const numbers = figureNumbers(note.arguments);
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -46,17 +49,22 @@ function NoteReading({ note }: { note: NoteView }) {
       </div>
       <div className="flex flex-col gap-5">
         <p className="text-[13px] font-medium text-ink-faint">Análise</p>
-        {note.arguments.map((a) => (
+        {note.arguments.map((a) => {
+          const fig = a.figure && <NoteFigure figure={a.figure} number={numbers.get(a.id)!} />;
+          return (
           <article key={a.id} className="flex gap-3.5">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand">
               <NoteIcon name={a.icon} className="size-[22px]" />
             </span>
             <div className="min-w-0">
               <h3 className="text-[15px] font-semibold text-ink">{a.title}</h3>
+              {a.figure?.position === "antes" && fig}
               <p className="mt-1 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-soft">{a.body}</p>
+              {a.figure?.position === "depois" && fig}
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -156,6 +164,7 @@ export default async function NotePage({
   }
 
   const d = draft!;
+  const draftNumbers = figureNumbers(d.arguments);
   const ids = { billId: id, versionId: d.id };
   const isAuthor = d.createdBy === user.id || d.updatedBy === user.id;
   return (
@@ -206,7 +215,9 @@ export default async function NotePage({
                         <span className="tabular mr-1.5 text-ink-faint">{i + 1}.</span>
                         {a.title}
                       </h3>
+                      {a.figure?.position === "antes" && <NoteFigure figure={a.figure} number={draftNumbers.get(a.id)!} />}
                       <p className="mt-1 line-clamp-3 text-sm leading-relaxed whitespace-pre-line text-ink-soft">{a.body}</p>
+                      {a.figure?.position === "depois" && <NoteFigure figure={a.figure} number={draftNumbers.get(a.id)!} />}
                     </div>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-0.5 pl-[52px]">
