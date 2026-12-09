@@ -1,11 +1,11 @@
 // Importação da base do Representa+ (CSV da TI) e o caminho de volta: as empresas criadas aqui que a TI
 // ainda precisa criar lá. Importar junta, não substitui: o que foi decidido no RelGov nunca é desfeito.
-import { and, asc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { billInterests, bills, companies, companyPeople, consents } from "@/db/schema";
-import { CONSENT_TEXT_VERSION, addPerson, ensureConsentText, upsertCompany, type Channel, type Origin } from "@/lib/data/mobilization/companies";
+import { REPRESENTA_TERMS_VERSION, addPerson, ensureRepresentaTermsText, upsertCompany, type Channel, type Origin } from "@/lib/data/mobilization/companies";
 import type { CompanyCsvRow, CsvIssue } from "@/lib/import/companies-csv";
-import { formatCnpj, normalizeCnpj, normalizePhone } from "@/lib/mobilization/ids";
+import { formatCnpj, normalizeCnpj } from "@/lib/mobilization/ids";
 import { toCsv } from "@/lib/export/csv";
 
 export type ImportCompaniesReport = {
@@ -21,39 +21,26 @@ export type ImportCompaniesReport = {
   errors: CsvIssue[];
 };
 
-/** Nome já gravado da pessoa que addPerson casaria (mesmo e-mail ou telefone na empresa). */
-async function existingName(db: Db, companyId: string, email?: string, phone?: string): Promise<string | null> {
-  const same: SQL[] = [];
-  if (email) same.push(sql`lower(${companyPeople.email}) = ${email.toLowerCase()}`);
-  const p = phone ? normalizePhone(phone) : null;
-  if (p) same.push(eq(companyPeople.phone, p));
-  if (!same.length) return null;
-  const [row] = await db
-    .select({ name: companyPeople.name })
-    .from(companyPeople)
-    .where(and(eq(companyPeople.companyId, companyId), or(...same)))
-    .orderBy(asc(companyPeople.createdAt))
-    .limit(1);
-  return row?.name ?? null;
-}
-
 /**
  * Grava as linhas já validadas por parseCompaniesCsv. Pode rodar de novo com um arquivo mais novo:
  * - situação e origem da empresa ficam como estão (upsertCompany só completa os dados cadastrais);
- * - consentimento só entra onde a pessoa não tem registro algum naquele canal (nunca passa por cima de uma revogação);
+ * - pessoa é casada pelo e-mail ou pelo telefone; se os dois mudaram, entra como pessoa nova. O nome do arquivo só vale
+ *   para pessoa nova (correções feitas aqui ficam);
+ * - consentimento (versão REPRESENTA_TERMS_VERSION) só entra onde a pessoa não tem registro algum naquele canal: nunca
+ *   passa por cima de uma revogação, e um aceite já registrado não ganha data nova;
  * - projeto acompanhado só entra onde a empresa ainda não tem interesse registrado;
  * - nada é apagado. A empresa que está no arquivo já existe no Representa+, então sai da fila de envio para lá.
  */
 export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Origin): Promise<ImportCompaniesReport> {
   const report: ImportCompaniesReport = { created: 0, updated: 0, people: 0, consents: 0, interests: 0, warnings: [], errors: [] };
-  await ensureConsentText(db);
+  await ensureRepresentaTermsText(db);
   const billByCms = new Map(
     (await db.select({ id: bills.id, cmsId: bills.cmsId }).from(bills).where(isNotNull(bills.cmsId))).map((b) => [b.cmsId!.toLowerCase(), b.id]),
   );
 
   for (const row of rows) {
     try {
-      await db.transaction(async (tx) => {
+      const done = await db.transaction(async (tx) => {
         const t = tx as unknown as Db;
         const { id, created } = await upsertCompany(t, {
           cnpj: row.cnpj,
@@ -64,12 +51,12 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
           origin,
         });
         await t.update(companies).set({ pendingRepresentaSync: false }).where(eq(companies.id, id));
-        const counts = { people: 0, consents: 0, interests: 0 };
+        const counts = { created, people: 0, consents: 0, interests: 0, unknown: [] as string[] };
 
         if (row.name || row.email || row.phone) {
-          // Sem nome no arquivo, mantém o nome que a pessoa já tem aqui (ou usa o e-mail, se for nova).
-          const name = row.name ?? (await existingName(t, id, row.email, row.phone)) ?? row.email ?? `Contato de ${row.legalName}`;
-          const personId = await addPerson(t, id, { name, role: row.role, email: row.email, phone: row.phone, origin });
+          // O nome do arquivo só vale para pessoa nova: quem já existe mantém o nome que tem aqui.
+          const name = row.name ?? row.email ?? `Contato de ${row.legalName}`;
+          const personId = await addPerson(t, id, { name, role: row.role, email: row.email, phone: row.phone, origin }, { keepName: true });
           counts.people++;
           if (row.acceptedAt) {
             const channels: Channel[] = row.email ? ["email", "push"] : ["push"];
@@ -79,17 +66,16 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
               ),
             );
             for (const channel of channels.filter((c) => !had.has(c))) {
-              await t.insert(consents).values({ personId, channel, granted: true, source: "representa", textVersion: CONSENT_TEXT_VERSION, at: row.acceptedAt });
+              await t.insert(consents).values({ personId, channel, granted: true, source: "representa", textVersion: REPRESENTA_TERMS_VERSION, at: row.acceptedAt });
               counts.consents++;
             }
           }
         }
 
-        const unknown: string[] = [];
         for (const code of new Set(row.projects)) {
           const billId = billByCms.get(code.toLowerCase());
           if (!billId) {
-            unknown.push(code);
+            counts.unknown.push(code);
             continue;
           }
           const added = await t
@@ -99,14 +85,15 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
             .returning({ billId: billInterests.billId });
           counts.interests += added.length;
         }
-        if (unknown.length) report.warnings.push({ line: row.line, message: `Projeto não encontrado no RelGov (código do CMS): ${unknown.join(", ")}.` });
-
-        if (created) report.created++;
-        else report.updated++;
-        report.people += counts.people;
-        report.consents += counts.consents;
-        report.interests += counts.interests;
+        return counts;
       });
+      // Só depois de a linha estar gravada.
+      if (done.unknown.length) report.warnings.push({ line: row.line, message: `Projeto não encontrado no RelGov (código do CMS): ${done.unknown.join(", ")}.` });
+      if (done.created) report.created++;
+      else report.updated++;
+      report.people += done.people;
+      report.consents += done.consents;
+      report.interests += done.interests;
     } catch (e) {
       report.errors.push({ line: row.line, message: `Não foi gravada: ${e instanceof Error ? e.message : String(e)}` });
     }

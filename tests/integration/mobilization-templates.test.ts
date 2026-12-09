@@ -11,6 +11,7 @@ import {
   listTemplates,
   previewContext,
   saveTemplate,
+  ensureDefaultTemplates,
   seedDefaultTemplates,
   setWhatsappParams,
   syncWhatsappTemplates,
@@ -158,4 +159,16 @@ test("previewContext prefere o projeto acompanhado com a próxima pauta e comple
   expect(ctx).toMatchObject({ projeto: "Em pauta", numero: "PL 2/2026", pauta_comissao: "CTRAB", empresa: "Empresa Exemplo Ltda" });
   // Sem cmsId o projeto não tem link: fica o de exemplo.
   expect(ctx.link).toMatch(/^https:/);
+});
+
+test("ensureDefaultTemplates: só com modelo do WhatsApp, cria os 3 livres; arquivados não voltam", async () => {
+  await saveTemplate(db, ana, { name: "alerta_pauta", kind: "whatsapp", channels: ["whatsapp"], body: "Olá {{1}}", waName: "alerta_pauta", waLanguage: "pt_BR", waStatus: "aprovado" });
+  await ensureDefaultTemplates(db, ana);
+  const free = (await listTemplates(db)).filter((t) => t.kind === "livre");
+  expect(free.map((t) => t.name).sort()).toEqual(["Fale com os deputados", "Projeto em pauta", "Receba os alertas no WhatsApp"]);
+
+  for (const t of free) await archiveTemplate(db, t.id);
+  await ensureDefaultTemplates(db, ana);
+  expect((await listTemplates(db)).filter((t) => t.kind === "livre")).toEqual([]);
+  expect(await listTemplates(db, { includeArchived: true })).toHaveLength(4);
 });

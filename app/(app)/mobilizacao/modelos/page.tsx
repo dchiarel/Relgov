@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IconBrandWhatsapp, IconChevronRight, IconFileText, IconPlus, IconRefresh } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
-import { listTemplates, seedDefaultTemplates, type Template } from "@/lib/data/mobilization/templates";
+import { ensureDefaultTemplates, listTemplates, type Template } from "@/lib/data/mobilization/templates";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel } from "@/components/ui/layout";
@@ -26,11 +26,8 @@ export default async function ModelosPage({ searchParams }: { searchParams: Prom
   const user = await requireUser();
   const { feito, erro, n } = await searchParams;
   const db = getDb();
-  let templates = await listTemplates(db);
-  if (!templates.length) {
-    await seedDefaultTemplates(db, user);
-    templates = await listTemplates(db);
-  }
+  await ensureDefaultTemplates(db, user);
+  const templates = await listTemplates(db);
   const free = templates.filter((t) => t.kind === "livre");
   const wa = templates.filter((t) => t.kind === "whatsapp");
   const configured = whatsappConfigured();

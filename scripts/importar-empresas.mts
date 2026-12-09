@@ -12,11 +12,18 @@
 //   obrigatórias: CNPJ e Razão social. Projetos acompanhados: códigos do CMS separados por "|". Aceite: DD/MM/AAAA.
 //
 // Pode rodar de novo com um arquivo mais novo: junta, não substitui, e não desfaz o que foi decidido no RelGov.
+//   - situação e origem da empresa nunca mudam; nada é apagado;
+//   - a pessoa é reconhecida pelo e-mail OU pelo telefone; se os dois mudaram no arquivo, entra como pessoa nova;
+//   - o Nome do arquivo só vale para pessoa nova (nome corrigido aqui fica);
+//   - o Aceite só vira consentimento onde a pessoa não tem registro naquele canal: revogação vale, e um aceite já
+//     registrado não ganha data nova; versão do texto: "representa-termos";
+//   - projeto acompanhado só entra onde a empresa não tem interesse registrado.
+// CNPJ que o Excel encurtou para 13 dígitos (zero à esquerda) é recuperado; em notação científica, vira erro.
 // O relatório completo vai para .data/empresas/relatorio-<data>.txt.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { getDb, type Db } from "@/lib/db";
-import { parseCompaniesCsv, type CsvIssue } from "@/lib/import/companies-csv";
+import { cnpjFromCell, parseCompaniesCsv, type CsvIssue } from "@/lib/import/companies-csv";
 import { importCompanies, markRepresentaSynced } from "@/lib/data/mobilization/import";
 import { isOrigin } from "@/lib/data/mobilization/companies";
 
@@ -73,7 +80,10 @@ if (synced) {
     .map((l) => l.split(/[;,]/)[0].replace(/"/g, "").trim())
     // Cabeçalho e linhas sem número nenhum ficam de fora.
     .filter((c) => /\d/.test(c));
-  const r = await run((db) => markRepresentaSynced(db, cnpjs));
+  // Excel: zero à esquerda perdido é recuperado; notação científica, não.
+  const cells = cnpjs.map((c) => ({ raw: c, read: cnpjFromCell(c) }));
+  const unreadable = cells.flatMap((c) => ("error" in c.read ? [c.read.error] : []));
+  const r = await run((db) => markRepresentaSynced(db, cells.flatMap((c) => ("cnpj" in c.read ? [c.read.cnpj] : []))));
   lines = [
     `Empresas criadas no Representa+ — ${mode}`,
     `Arquivo: ${basename(file)}`,
@@ -81,9 +91,9 @@ if (synced) {
     `CNPJs no arquivo: ${cnpjs.length}`,
     `Saíram da fila: ${r.matched}`,
     `Não encontrados no RelGov: ${r.notFound.length}`,
-    `Inválidos: ${r.invalid.length}`,
+    `Inválidos: ${unreadable.length}`,
     ...(r.notFound.length ? ["", "Não encontrados:", ...r.notFound.map((c) => `  ${c}`)] : []),
-    ...(r.invalid.length ? ["", "Inválidos:", ...r.invalid.map((c) => `  ${c}`)] : []),
+    ...(unreadable.length ? ["", "Inválidos:", ...unreadable.map((c) => `  ${c}`)] : []),
   ];
 } else {
   const parsed = parseCompaniesCsv(readText(file));

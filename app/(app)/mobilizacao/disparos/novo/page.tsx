@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth/guard";
 import { isUuid } from "@/lib/ids";
 import type { AudienceFilter, Channel } from "@/lib/data/mobilization/audience";
 import { listCompanyCities, listTopics } from "@/lib/data/mobilization/companies";
-import { dispatchPreviewContext, listTemplates } from "@/lib/data/mobilization/templates";
+import { dispatchPreviewContext, ensureDefaultTemplates, listTemplates } from "@/lib/data/mobilization/templates";
 import { billOptions } from "@/lib/data/pickers";
 import { channelStatus } from "@/lib/mobilization/channels";
 import { PageHeader } from "@/components/ui/layout";
@@ -18,7 +18,7 @@ export const metadata = { title: "Novo disparo" };
 const one = (v: unknown) => (typeof v === "string" ? v : "");
 
 export default async function NovoDisparoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireUser();
+  const user = await requireUser();
   const sp = await searchParams;
   const rascunho = one(sp.rascunho);
   const projeto = one(sp.projeto);
@@ -56,6 +56,7 @@ export default async function NovoDisparoPage({ searchParams }: { searchParams: 
   const status = channelStatus();
   // Canal sem configuração não fica marcado (nem num rascunho antigo).
   initial.channels = initial.channels.filter((c: Channel) => status[c] === "pronto");
+  await ensureDefaultTemplates(db, user);
   const [templates, topics, cities, ctx] = await Promise.all([
     listTemplates(db),
     listTopics(db),

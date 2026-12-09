@@ -39,6 +39,17 @@ export async function ensureConsentText(db: Db): Promise<void> {
   await db.insert(consentTexts).values({ version: CONSENT_TEXT_VERSION, body: CONSENT_TEXT_BODY }).onConflictDoNothing();
 }
 
+/** Aceite dos termos do Representa+, trazido pela importação (não é o texto do RelGov). */
+export const REPRESENTA_TERMS_VERSION = "representa-termos";
+const REPRESENTA_TERMS_BODY =
+  "Aceite dos termos de uso do Representa+, registrado no Representa+ e trazido pela importação da base. " +
+  "O texto exato dos termos aceitos ainda será fornecido pela TI.";
+
+/** Grava o registro dos termos do Representa+, se ainda não existir. */
+export async function ensureRepresentaTermsText(db: Db): Promise<void> {
+  await db.insert(consentTexts).values({ version: REPRESENTA_TERMS_VERSION, body: REPRESENTA_TERMS_BODY }).onConflictDoNothing();
+}
+
 // Sem acento e em minúsculas, nos dois lados da comparação (funciona sem a extensão unaccent).
 const ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñ";
 const PLAIN = "aaaaaeeeeiiiiooooouuuucn";
@@ -87,7 +98,8 @@ export async function addPerson(
   db: Db,
   companyId: string,
   p: { name: string; role?: string; email?: string; phone?: string; origin: Origin; representaUserId?: string },
-  opts: { matchBy?: "any" | "phone" } = {},
+  /** keepName: pessoa já existente mantém o nome que tem aqui (a importação não desfaz correções feitas no RelGov). */
+  opts: { matchBy?: "any" | "phone"; keepName?: boolean } = {},
 ): Promise<string> {
   let email = clean(p.email)?.toLowerCase() ?? null;
   const rawPhone = clean(p.phone);
@@ -117,7 +129,7 @@ export async function addPerson(
     await db
       .update(companyPeople)
       .set({
-        name: p.name.trim(),
+        ...(!opts.keepName && { name: p.name.trim() }),
         ...(clean(p.role) && { role: clean(p.role) }),
         ...(email && { email }),
         ...(phone && { phone }),

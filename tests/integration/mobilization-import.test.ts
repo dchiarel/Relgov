@@ -2,9 +2,9 @@ import { beforeEach, expect, test } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
-import { billInterests, bills, companies, companyPeople, consents, users } from "@/db/schema";
+import { billInterests, bills, companies, companyPeople, consentTexts, consents, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { addPerson, confirmCompany, currentConsent, reviewCompany, setConsent, upsertCompany } from "@/lib/data/mobilization/companies";
+import { REPRESENTA_TERMS_VERSION, addPerson, confirmCompany, currentConsent, reviewCompany, setConsent, upsertCompany } from "@/lib/data/mobilization/companies";
 import { parseCompaniesCsv } from "@/lib/import/companies-csv";
 import { importCompanies, markRepresentaSynced, pendingRepresentaCsv } from "@/lib/data/mobilization/import";
 
@@ -43,6 +43,11 @@ test("importa empresas, pessoas, aceite como consentimento de e-mail e notifica�
   const cs = await db.select().from(consents).where(eq(consents.personId, ana.id));
   expect(cs.map((c) => c.channel).sort()).toEqual(["email", "push"]);
   expect(cs.every((c) => c.granted && c.source === "representa" && c.at.toISOString() === "2025-05-10T15:00:00.000Z")).toBe(true);
+  // O aceite foi dos termos do Representa+, não do texto do RelGov.
+  expect(REPRESENTA_TERMS_VERSION).toBe("representa-termos");
+  expect(cs.every((c) => c.textVersion === "representa-termos")).toBe(true);
+  const [terms] = await db.select().from(consentTexts).where(eq(consentTexts.version, "representa-termos"));
+  expect(terms.body).toMatch(/Representa\+/);
   expect(await currentConsent(db, ana.id, "whatsapp")).toBe(false);
 
   const interests = await db.select().from(billInterests).where(eq(billInterests.companyId, um.id));
@@ -148,4 +153,26 @@ test("aprovação da equipe depois da importação continua valendo (fluxo compl
   expect(await reviewCompany(db, c.id, "aprovar", admin)).toBe(true);
   await importCompanies(db, rowsOf(), "representa");
   expect((await byCnpj("11444777000161")).status).toBe("confirmado");
+});
+
+test("na reimportação, o Nome do arquivo não desfaz o nome corrigido no RelGov; pessoa nova usa o nome do arquivo", async () => {
+  await importCompanies(db, rowsOf(), "representa");
+  const um = await byCnpj("11222333000181");
+  await db.update(companyPeople).set({ name: "Ana Maria Souza" }).where(eq(companyPeople.companyId, um.id));
+  await importCompanies(db, rowsOf(), "representa");
+  const people = await db.select().from(companyPeople).where(eq(companyPeople.companyId, um.id));
+  expect(people.map((p) => p.name)).toEqual(["Ana Maria Souza"]);
+
+  // E-mail e telefone novos ao mesmo tempo: não há como saber que é a mesma pessoa, entra uma nova.
+  await importCompanies(db, rowsOf(CSV.replace("ana@um.com.br;51999990001", "ana@novo.com.br;51999990009")), "representa");
+  const after = await db.select().from(companyPeople).where(eq(companyPeople.companyId, um.id));
+  expect(after.map((p) => p.name).sort()).toEqual(["Ana", "Ana Maria Souza"]);
+});
+
+test("aceite já registrado não ganha data nova numa importação com outra data", async () => {
+  await importCompanies(db, rowsOf(), "representa");
+  await importCompanies(db, rowsOf(CSV.replace("10/05/2025", "01/12/2026")), "representa");
+  const all = await db.select().from(consents);
+  expect(all).toHaveLength(2);
+  expect(all.every((c) => c.at.toISOString() === "2025-05-10T15:00:00.000Z")).toBe(true);
 });

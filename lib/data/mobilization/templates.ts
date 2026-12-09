@@ -92,6 +92,15 @@ export async function seedDefaultTemplates(db: Db, user: User): Promise<void> {
   }
 }
 
+/**
+ * Cria os modelos iniciais na primeira vez em que alguém abre Modelos ou Novo disparo: só quando não existe
+ * nenhum modelo livre, nem arquivado (modelos do WhatsApp não contam; arquivar todos não os faz voltar).
+ */
+export async function ensureDefaultTemplates(db: Db, user: User): Promise<void> {
+  const [free] = await db.select({ id: messageTemplates.id }).from(messageTemplates).where(eq(messageTemplates.kind, "livre")).limit(1);
+  if (!free) await seedDefaultTemplates(db, user);
+}
+
 const WA_STATUS: Record<string, "aprovado" | "em_analise" | "recusado"> = {
   APPROVED: "aprovado",
   PENDING: "em_analise",

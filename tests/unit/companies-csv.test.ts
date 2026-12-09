@@ -69,3 +69,28 @@ test("campo entre aspas com quebra de linha não confunde o número das linhas s
   expect(rows[0].legalName).toBe("Loja de duas linhas");
   expect(errors).toEqual([{ line: 4, message: expect.any(String) }]);
 });
+
+test("CNPJ que o Excel encurtou para 13 dígitos ganha o zero à esquerda; DV errado continua recusado", () => {
+  const csv = ["CNPJ;Razão social", "1234567000195;Zero à esquerda", "1.234.567/0001-95;Com pontuação", "1234567000196;DV errado"].join("\n");
+  const { rows, errors } = parseCompaniesCsv(csv);
+  expect(rows.map((r) => r.cnpj)).toEqual(["01234567000195", "01234567000195"]);
+  expect(errors).toEqual([{ line: 4, message: expect.stringMatching(/CNPJ inválido/) }]);
+});
+
+test("CNPJ em notação científica vira erro explicando como corrigir no Excel", () => {
+  const { rows, errors } = parseCompaniesCsv("CNPJ;Razão social\n1,12223E+13;Loja\n11222333000181;Outra\n");
+  expect(rows).toHaveLength(1);
+  expect(errors).toEqual([{ line: 2, message: expect.stringMatching(/notação científica.*formate a coluna como texto/) }]);
+});
+
+test("linha só com separadores é ignorada, sem erro", () => {
+  const { rows, errors } = parseCompaniesCsv("CNPJ;Razão social;E-mail\n;;\n11222333000181;Loja;\n ; ; \n");
+  expect(errors).toEqual([]);
+  expect(rows.map((r) => r.line)).toEqual([3]);
+});
+
+test("aspas nunca fechadas: erro na linha onde o registro começa; o que veio antes entra", () => {
+  const { rows, errors } = parseCompaniesCsv('CNPJ;Razão social\n11222333000181;Loja\n11444777000161;"Sem fim\n45997418000153;Outra\n');
+  expect(rows.map((r) => r.cnpj)).toEqual(["11222333000181"]);
+  expect(errors).toEqual([{ line: 3, message: expect.stringMatching(/Aspas/) }]);
+});

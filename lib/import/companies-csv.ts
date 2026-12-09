@@ -44,7 +44,7 @@ const FIELDS = {
 type Field = keyof typeof FIELDS;
 
 /** Registros com a linha em que cada um começa. Campos entre aspas podem ter separador, aspas dobradas e quebras de linha. */
-function records(src: string, sep: string): { line: number; cells: string[] }[] {
+function records(src: string, sep: string): { records: { line: number; cells: string[] }[]; unclosedAt: number | null } {
   const out: { line: number; cells: string[] }[] = [];
   let row: string[] = [];
   let field = "";
@@ -53,7 +53,8 @@ function records(src: string, sep: string): { line: number; cells: string[] }[] 
   let start = 1;
   const push = () => {
     row.push(field);
-    if (!(row.length === 1 && row[0].trim() === "")) out.push({ line: start, cells: row });
+    // Linha vazia ou só com separadores (";;;;") não é registro.
+    if (row.some((c) => c.trim() !== "")) out.push({ line: start, cells: row });
     row = [];
     field = "";
   };
@@ -80,8 +81,22 @@ function records(src: string, sep: string): { line: number; cells: string[] }[] 
       start = line;
     } else field += ch;
   }
+  // Aspas abertas que nunca fecham engoliriam o resto do arquivo num campo só: o registro fica de fora.
+  if (quoted) return { records: out, unclosedAt: start };
   if (field || row.length) push();
-  return out;
+  return { records: out, unclosedAt: null };
+}
+
+/**
+ * CNPJ de uma célula de planilha. O Excel tira o zero à esquerda (13 dígitos: completa com "0"; o dígito
+ * verificador continua conferindo) e pode mostrar o número em notação científica (aí não há como recuperar).
+ */
+export function cnpjFromCell(raw: string): { cnpj: string } | { error: string } {
+  if (/\d[.,]?\d*e\+?\d+/i.test(raw.trim())) return { error: `CNPJ em notação científica (${raw}); formate a coluna como texto no Excel.` };
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length === 13) digits = `0${digits}`;
+  const cnpj = normalizeCnpj(digits);
+  return cnpj ? { cnpj } : { error: `CNPJ inválido: ${raw}.` };
 }
 
 const tidy = (s: string | undefined) => s?.replace(/\s+/g, " ").trim() || undefined;
@@ -111,10 +126,14 @@ export function parseCompaniesCsv(text: string): { rows: CompanyCsvRow[]; errors
   const src = text.replace(/^﻿/, "");
   const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
   const sep = firstLine.includes(";") ? ";" : ",";
-  const [header, ...body] = records(src, sep);
+  const parsed = records(src, sep);
+  const [header, ...body] = parsed.records;
   const errors: CsvIssue[] = [];
+  if (parsed.unclosedAt !== null) {
+    errors.push({ line: parsed.unclosedAt, message: "Aspas abertas e nunca fechadas a partir desta linha; o resto do arquivo não foi lido." });
+  }
   const warnings: CsvIssue[] = [];
-  if (!header) return { rows: [], errors: [{ line: 1, message: "Arquivo vazio." }], warnings };
+  if (!header) return { rows: [], errors: errors.length ? errors : [{ line: 1, message: "Arquivo vazio." }], warnings };
 
   const col = {} as Record<Field, number>;
   header.cells.forEach((h, i) => {
@@ -122,18 +141,19 @@ export function parseCompaniesCsv(text: string): { rows: CompanyCsvRow[]; errors
     for (const [f, names] of Object.entries(FIELDS) as [Field, readonly string[]][]) if (names.includes(k) && col[f] === undefined) col[f] = i;
   });
   if (col.cnpj === undefined || col.legalName === undefined) {
-    return { rows: [], errors: [{ line: header.line, message: "O cabeçalho precisa ter as colunas CNPJ e Razão social." }], warnings };
+    return { rows: [], errors: [{ line: header.line, message: "O cabeçalho precisa ter as colunas CNPJ e Razão social." }, ...errors], warnings };
   }
 
   const rows: CompanyCsvRow[] = [];
   for (const { line, cells } of body) {
     const get = (f: Field) => (col[f] === undefined ? undefined : tidy(cells[col[f]]));
     const rawCnpj = get("cnpj");
-    const cnpj = rawCnpj ? normalizeCnpj(rawCnpj) : null;
-    if (!cnpj) {
-      errors.push({ line, message: rawCnpj ? `CNPJ inválido: ${rawCnpj}.` : "CNPJ em branco." });
+    const read = rawCnpj ? cnpjFromCell(rawCnpj) : { error: "CNPJ em branco." };
+    if ("error" in read) {
+      errors.push({ line, message: read.error });
       continue;
     }
+    const { cnpj } = read;
     const legalName = get("legalName");
     if (!legalName) {
       errors.push({ line, message: "Razão social em branco." });
@@ -168,5 +188,5 @@ export function parseCompaniesCsv(text: string): { rows: CompanyCsvRow[]; errors
       acceptedAt,
     });
   }
-  return { rows, errors, warnings };
+  return { rows, errors: errors.sort((a, b) => a.line - b.line), warnings };
 }

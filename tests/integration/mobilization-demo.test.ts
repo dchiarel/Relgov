@@ -93,6 +93,10 @@ test("monta a demonstração com todas as situações, só com dados fictícios"
   const report = await getDispatchReport(db, ds[0].id);
   expect(report.dispatch.counts).toMatchObject({ total: expect.any(Number) });
 
+  // Os 3 modelos livres padrão, para o "Modelo" do Novo disparo.
+  const free = await db.select({ name: messageTemplates.name }).from(messageTemplates).where(eq(messageTemplates.kind, "livre"));
+  expect(free.map((t) => t.name).sort()).toEqual(["Fale com os deputados", "Projeto em pauta", "Receba os alertas no WhatsApp"]);
+
   // Uma conversa à espera da equipe, dentro da janela de 24 h.
   const waiting = await listWaitingConversations(db);
   expect(waiting).toHaveLength(1);

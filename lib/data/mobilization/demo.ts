@@ -18,8 +18,10 @@ import {
   waConversations,
   waMessages,
 } from "@/db/schema";
-import { CONSENT_TEXT_VERSION, addPerson, ensureConsentText, upsertCompany, type Channel, type ConsentSource, type Status } from "@/lib/data/mobilization/companies";
+import { CONSENT_TEXT_VERSION, REPRESENTA_TERMS_VERSION, addPerson, ensureConsentText, ensureRepresentaTermsText, upsertCompany, type Channel, type ConsentSource, type Status } from "@/lib/data/mobilization/companies";
 import { normalizeCnpj } from "@/lib/mobilization/ids";
+import { seedDefaultTemplates } from "@/lib/data/mobilization/templates";
+import type { User } from "@/lib/auth/types";
 
 export const DEMO_DB_URL = "pglite:./.data/demo";
 
@@ -111,6 +113,8 @@ function plan(): PlanCompany[] {
 }
 
 const sourceFor = (ch: Channel): ConsentSource => (ch === "whatsapp" ? "robo" : "representa");
+// WhatsApp simula o robô (texto do RelGov); e-mail e notificação simulam o aceite importado do Representa+.
+const versionFor = (ch: Channel) => (ch === "whatsapp" ? CONSENT_TEXT_VERSION : REPRESENTA_TERMS_VERSION);
 const token = (...parts: string[]) => createHash("sha256").update(["demo", ...parts].join("|")).digest("base64url");
 
 /** Situação de uma entrega de exemplo (status, motivo, clique, descadastro), variando pela posição. */
@@ -151,6 +155,7 @@ export type DemoReport = { companies: number; people: number; consents: number; 
 
 export async function seedMobilizationDemo(db: Db, now: Date = new Date()): Promise<DemoReport> {
   await ensureConsentText(db);
+  await ensureRepresentaTermsText(db);
   const userId = await demoUser(db);
   const ago = (days: number, hours = 0) => new Date(now.getTime() - days * DAY - hours * 3_600_000);
 
@@ -181,7 +186,7 @@ export async function seedMobilizationDemo(db: Db, now: Date = new Date()): Prom
       const had = new Set((await db.selectDistinct({ ch: consents.channel }).from(consents).where(eq(consents.personId, personId))).map((r) => r.ch));
       for (const ch of p.channels) {
         if (had.has(ch)) continue;
-        await db.insert(consents).values({ personId, channel: ch, granted: true, source: sourceFor(ch), textVersion: CONSENT_TEXT_VERSION, at: ago(150 - c.i * 3) });
+        await db.insert(consents).values({ personId, channel: ch, granted: true, source: sourceFor(ch), textVersion: versionFor(ch), at: ago(150 - c.i * 3) });
         // A descadastrada saiu pelo link do primeiro disparo.
         if (c.status === "descadastrado") {
           await db.insert(consents).values({ personId, channel: ch, granted: false, source: "descadastro", textVersion: CONSENT_TEXT_VERSION, at: ago(12, -2) });
@@ -219,7 +224,9 @@ export async function seedMobilizationDemo(db: Db, now: Date = new Date()): Prom
     }
   }
 
-  // ---------- Modelo de WhatsApp e dois disparos já concluídos ----------
+  // ---------- Modelos livres padrão, modelo de WhatsApp e dois disparos já concluídos ----------
+  const [author] = await db.select().from(users).where(eq(users.id, userId));
+  await seedDefaultTemplates(db, { id: author.id, email: author.email, name: author.name, role: author.role as User["role"], mustChangePassword: false });
   const TEMPLATE = "[DEMO] Projeto em pauta (WhatsApp)";
   let [tpl] = await db.select({ id: messageTemplates.id }).from(messageTemplates).where(eq(messageTemplates.name, TEMPLATE));
   if (!tpl) {
