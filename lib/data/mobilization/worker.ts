@@ -28,7 +28,7 @@ export type WorkerDeps = {
 export type WorkerReport = { sent: number; failed: number; retried: number; skipped: number };
 
 /** Por execução (uma por minuto): o WhatsApp tem limite de vazão da Meta, o e-mail do SMTP. */
-const DEFAULT_LIMITS: Record<Channel, number> = { email: 200, whatsapp: 60, push: 300 };
+export const DEFAULT_LIMITS: Record<Channel, number> = { email: 200, whatsapp: 60, push: 300 };
 const CHANNELS: Channel[] = ["email", "whatsapp", "push"];
 const MAX_ATTEMPTS = 3;
 const DEFAULT_BUDGET_MS = 45_000;

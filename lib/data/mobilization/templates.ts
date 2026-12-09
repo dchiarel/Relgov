@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db";
 import { agendaItems, bills, messageTemplates, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { isUuid } from "@/lib/ids";
-import { FIELDS, billContext, type RenderContext } from "@/lib/mobilization/render";
+import { FIELDS, billContext, whatsappLink, type RenderContext } from "@/lib/mobilization/render";
 
 export type Template = typeof messageTemplates.$inferSelect;
 export type TemplateInput = {
@@ -208,4 +208,22 @@ export async function previewContext(db: Db, now: Date = new Date()): Promise<{ 
     if (v) ctx[k] = v;
   }
   return { ctx, billId: any?.id ?? null };
+}
+
+/**
+ * Contexto da prévia de um disparo: os dados reais do projeto escolhido (campo sem dado fica vazio,
+ * como sairá no envio) e empresa e pessoa de exemplo. Sem projeto, só os campos que não dependem dele.
+ */
+export async function dispatchPreviewContext(db: Db, billId: string | null, now: Date = new Date()): Promise<RenderContext> {
+  const fromBill = billId && isUuid(billId) ? await billContext(db, billId, now) : {};
+  const base = process.env.APP_URL ?? "http://localhost:3000";
+  return {
+    ...Object.fromEntries(FIELDS.map((k) => [k, ""])),
+    ...fromBill,
+    empresa: SAMPLE.empresa,
+    pessoa: SAMPLE.pessoa,
+    // No envio, {{link}} vira o endereço de clique de cada pessoa.
+    link: `${base}/m/c/…`,
+    link_whatsapp: whatsappLink(),
+  };
 }

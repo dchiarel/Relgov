@@ -22,9 +22,9 @@ export async function reviewCompanyAction(fd: FormData) {
   const id = String(fd.get("id") ?? "");
   const decision = String(fd.get("decisao") ?? "");
   if (!isUuid(id) || (decision !== "aprovar" && decision !== "descadastrar")) redirect("/mobilizacao/empresas");
-  await reviewCompany(getDb(), id, decision, user);
+  const applied = await reviewCompany(getDb(), id, decision, user);
   revalidatePath("/mobilizacao/empresas");
-  redirect(backTo(fd, decision === "aprovar" ? "aprovada" : "descadastrada"));
+  redirect(backTo(fd, !applied ? "desatualizada" : decision === "aprovar" ? "aprovada" : "descadastrada"));
 }
 
 /** Descadastra a empresa inteira (ninguém dela recebe mais nada). Só administradores. */

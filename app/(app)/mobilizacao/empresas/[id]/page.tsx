@@ -177,7 +177,12 @@ export default async function EmpresaPage({
                       {" · "}
                       <time className="tabular">{formatDateTime(d.sentAt ?? d.nextAttemptAt)}</time>
                     </p>
-                    {d.status === "falhou" && d.error && <p className="mt-0.5 text-[13px] text-danger">{d.error}</p>}
+                    {d.status === "falhou" && (
+                      <>
+                        <p className="mt-0.5 text-[13px] text-danger">Falha no envio</p>
+                        {isAdmin && d.error && <p className="text-[12px] break-words text-ink-faint">{d.error}</p>}
+                      </>
+                    )}
                   </div>
                   <StatusText tone={st.tone}>{st.label}</StatusText>
                 </li>

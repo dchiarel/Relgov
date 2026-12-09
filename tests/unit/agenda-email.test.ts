@@ -77,3 +77,14 @@ test("escapa HTML do conteúdo", () => {
 test("assunto não quebra em linhas mesmo com colegiado de nome estranho", () => {
   expect(buildAlertEmail({ ...base, body: "Comissão\r\nBcc: x@y" }).subject).not.toMatch(/[\r\n]/);
 });
+
+test("aviso de pauta traz o link para preparar o disparo às empresas", () => {
+  const url = "https://app.exemplo/mobilizacao/disparos/novo?projeto=1";
+  const m = buildAlertEmail(base);
+  expect(m.text).toContain(`Preparar disparo às empresas: ${url}`);
+  expect(m.html).toContain(`href="${url}"`);
+  expect(buildAlertEmail({ ...base, kind: "changed" }).text).toContain("Preparar disparo às empresas:");
+});
+test("projeto que saiu da pauta não traz o link de disparo", () => {
+  expect(buildAlertEmail({ ...base, kind: "removed" }).text).not.toContain("Preparar disparo");
+});

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { IconBell, IconCheckbox, IconChecklist, IconFileText, IconMapPin, IconMessageCircle, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute } from "@tabler/icons-react";
+import { IconBell, IconCheckbox, IconChecklist, IconFileText, IconMapPin, IconMessageCircle, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute, IconSend, IconSpeakerphone } from "@tabler/icons-react";
 import { getTimeline } from "@/lib/data/timeline";
 import { Timeline } from "@/components/timeline";
 import { isManual, originLabel } from "@/lib/manual";
@@ -27,6 +27,7 @@ import { todayInSaoPaulo } from "@/lib/dates";
 import { TaskRow } from "@/components/task-row";
 import { Conversa } from "./conversa";
 import { Lembretes } from "./lembrete-form";
+import { billMobilization } from "@/lib/data/mobilization/dispatches";
 
 export const metadata = { title: "Projeto" };
 
@@ -44,11 +45,12 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const note = await getNoteState(db, user, id);
   const timeline = await getTimeline(db, user, id, { votings: votingList });
   const today = todayInSaoPaulo();
-  const [taskList, conversa, colleagues, myReminders] = await Promise.all([
+  const [taskList, conversa, colleagues, myReminders, mobilization] = await Promise.all([
     listTasksForBill(db, user, id, today),
     listComments(db, user, id),
     activeColleagues(db),
     listMyRemindersForBill(db, user, id, today),
+    billMobilization(db, id),
   ]);
   const openTasks = taskList.filter((t) => t.status !== "done");
   const position = bill.position as Position;
@@ -221,6 +223,59 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           <EmptyState icon={<IconChecklist stroke={1.75} />} title="Nenhuma tarefa neste projeto">
             Crie uma tarefa aqui ou, na conversa abaixo, mencione um colega com @ e marque “Criar como tarefa”.
           </EmptyState>
+        )}
+      </Panel>
+
+      <Panel
+        id="mobilizacao"
+        title="Mobilização"
+        icon={<IconSpeakerphone stroke={1.75} />}
+        description="Empresas cadastradas e disparos sobre este projeto"
+        actions={
+          <ButtonLink href={`/mobilizacao/disparos/novo?projeto=${bill.id}`} variant="ghost" size="sm" icon={<IconSend stroke={1.75} />}>
+            Preparar disparo
+          </ButtonLink>
+        }
+      >
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[15px] sm:grid-cols-4">
+          <div>
+            <dt className="text-[13px] text-ink-faint">Acompanham</dt>
+            <dd className="tabular text-ink">{mobilization.following.toLocaleString("pt-BR")}</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-ink-faint">Apoiam</dt>
+            <dd className="tabular text-ink">{mobilization.apoia.toLocaleString("pt-BR")}</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-ink-faint">Não apoiam</dt>
+            <dd className="tabular text-ink">{mobilization.naoApoia.toLocaleString("pt-BR")}</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-ink-faint">Relevância média</dt>
+            <dd className="tabular text-ink">{mobilization.relevanciaMedia === null ? "—" : `${mobilization.relevanciaMedia.toLocaleString("pt-BR")} de 5`}</dd>
+          </div>
+        </dl>
+        {mobilization.dispatches.length ? (
+          <ul className="mt-4 flex flex-col gap-1 border-t border-line pt-3 text-sm">
+            {mobilization.dispatches.slice(0, 5).map((d) => (
+              <li key={d.id}>
+                <Link href={`/mobilizacao/disparos/${d.id}`} className="flex min-h-9 items-center text-ink-soft hover:text-brand">
+                  {d.sentAt ? formatDateTime(d.sentAt) : "Sem data"}
+                  {d.sentBy && ` · ${d.sentBy}`}
+                  {` · ${d.channels.map((c) => ({ email: "E-mail", whatsapp: "WhatsApp", push: "Notificação" })[c] ?? c).join(", ")}`}
+                </Link>
+              </li>
+            ))}
+            {mobilization.dispatches.length > 5 && (
+              <li>
+                <Link href={`/mobilizacao/disparos?projeto=${bill.id}`} className="flex min-h-9 items-center font-medium text-brand hover:underline">
+                  Ver os {mobilization.dispatches.length} disparos
+                </Link>
+              </li>
+            )}
+          </ul>
+        ) : (
+          <p className="mt-4 border-t border-line pt-3 text-sm text-ink-soft">Nenhum disparo sobre este projeto ainda.</p>
         )}
       </Panel>
 

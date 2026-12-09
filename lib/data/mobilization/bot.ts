@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { count, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, companyTopics, consentTexts, topics, waConversations, waMessages } from "@/db/schema";
 import {
@@ -17,6 +17,8 @@ import { doneText, initialState, nextTurn, parseCommand, TEXT, type BotCompany, 
 import { normalizePhone } from "@/lib/mobilization/ids";
 import { lookupCnpjDetailed, type CnpjLookup } from "@/lib/mobilization/receita";
 import { sendWhatsappText } from "@/lib/mobilization/senders/whatsapp";
+import type { SendResult } from "@/lib/mobilization/channels";
+import type { User } from "@/lib/auth/types";
 
 /** Janela em que a Meta permite responder com texto livre, contada da última mensagem da pessoa. */
 export const WINDOW_MS = 24 * 3600_000;
@@ -194,4 +196,92 @@ export async function handleInboundBatch(db: Db, messages: InboundText[]): Promi
       console.error("Robô do WhatsApp: falha ao tratar a mensagem.", err instanceof Error ? err.message : String(err));
     }
   }
+}
+
+export type ReplyDeps = {
+  send: (to: string, body: string) => Promise<SendResult>;
+  now: () => Date;
+};
+export type ReplyResult = { ok: true } | { ok: false; reason: "janela_fechada" | "falha" | "vazia" };
+
+/** Tamanho máximo da resposta da equipe (o WhatsApp aceita 4096 caracteres de texto). */
+export const MAX_REPLY = 4000;
+
+/**
+ * Resposta da equipe a uma conversa, em texto livre. Só sai com a janela de 24 h aberta
+ * (a Meta não aceita texto livre fora dela). Falha do envio volta como "falha", sem o texto da Meta.
+ */
+export async function replyInWindow(
+  db: Db,
+  phone: string,
+  text: string,
+  user: User,
+  deps: ReplyDeps = { send: (to, body) => sendWhatsappText(to, body), now: () => new Date() },
+): Promise<ReplyResult> {
+  const body = text.replace(/\r\n/g, "\n").trim();
+  if (!body || body.length > MAX_REPLY) return { ok: false, reason: "vazia" };
+  const [conv] = await db.select({ windowUntil: waConversations.windowUntil }).from(waConversations).where(eq(waConversations.phone, phone));
+  const now = deps.now();
+  if (!conv || conv.windowUntil <= now) return { ok: false, reason: "janela_fechada" };
+  let res: SendResult;
+  try {
+    res = await deps.send(phone, body);
+  } catch (err) {
+    res = { ok: false, permanent: false, error: err instanceof Error ? err.message : String(err) };
+  }
+  if (!res.ok) {
+    // O detalhe fica só no log do servidor; a tela mostra uma mensagem simples.
+    console.error(`WhatsApp: a resposta de ${user.email} não saiu.`, res.error);
+    return { ok: false, reason: "falha" };
+  }
+  await db.insert(waMessages).values({ phone, direction: "out", body, at: now });
+  await db.update(waConversations).set({ updatedAt: now }).where(eq(waConversations.phone, phone));
+  return { ok: true };
+}
+
+/** A equipe deu a conversa por resolvida: o robô volta a atender e as tentativas zeram. */
+export async function resolveConversation(db: Db, phone: string): Promise<void> {
+  await db.update(waConversations).set({ needsHuman: false, failedTries: 0 }).where(eq(waConversations.phone, phone));
+}
+
+export type WaitingConversation = {
+  phone: string;
+  windowUntil: Date;
+  updatedAt: Date;
+  personName: string | null;
+  companyName: string | null;
+  messages: { id: string; direction: "in" | "out"; body: string; at: Date }[];
+};
+
+/** Conversas que pedem a equipe, da mais antiga para a mais recente, com as últimas mensagens de cada uma. */
+export async function listWaitingConversations(db: Db, opts: { limit?: number; messages?: number } = {}): Promise<WaitingConversation[]> {
+  const convs = await db
+    .select({ phone: waConversations.phone, windowUntil: waConversations.windowUntil, updatedAt: waConversations.updatedAt })
+    .from(waConversations)
+    .where(eq(waConversations.needsHuman, true))
+    .orderBy(asc(waConversations.updatedAt))
+    .limit(opts.limit ?? 20);
+  const out: WaitingConversation[] = [];
+  for (const c of convs) {
+    const msgs = await db
+      .select({ id: waMessages.id, direction: waMessages.direction, body: waMessages.body, at: waMessages.at })
+      .from(waMessages)
+      .where(eq(waMessages.phone, c.phone))
+      .orderBy(desc(waMessages.at), desc(waMessages.id))
+      .limit(opts.messages ?? 6);
+    const [who] = await db
+      .select({ name: companyPeople.name, company: companies.legalName })
+      .from(companyPeople)
+      .innerJoin(companies, eq(companies.id, companyPeople.companyId))
+      .where(samePhone(c.phone))
+      .orderBy(asc(companyPeople.createdAt))
+      .limit(1);
+    out.push({
+      ...c,
+      personName: who?.name ?? null,
+      companyName: who?.company ?? null,
+      messages: msgs.reverse().map((m) => ({ ...m, direction: m.direction as "in" | "out" })),
+    });
+  }
+  return out;
 }

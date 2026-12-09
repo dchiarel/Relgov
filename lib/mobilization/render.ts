@@ -4,34 +4,12 @@ import { agendaItems, bills, legislators } from "@/db/schema";
 import type { Mail } from "@/lib/mail";
 import { escapeHtml } from "@/lib/agenda/email";
 import { billLabel, formatDateTime } from "@/lib/labels";
+import { renderText, type RenderContext } from "@/lib/mobilization/text";
 
-export const FIELDS = [
-  "empresa",
-  "pessoa",
-  "projeto",
-  "numero",
-  "situacao",
-  "pauta_data",
-  "pauta_comissao",
-  "link",
-  "parlamentares",
-  "link_whatsapp",
-] as const;
-
-export type RenderContext = Partial<Record<(typeof FIELDS)[number], string>>;
-
-const FIELD_RX = /\{\{(\w+)\}\}/g;
-
-/** Troca {{campo}} pelo valor. Campo conhecido sem valor vira ""; campo desconhecido fica como está. */
-export function renderText(body: string, ctx: RenderContext): string {
-  return body.replace(FIELD_RX, (whole, name: string) => {
-    if (!(FIELDS as readonly string[]).includes(name)) return whole;
-    return ctx[name as (typeof FIELDS)[number]] ?? "";
-  });
-}
+export { FIELDS, renderText, renderWhatsappTemplate, type RenderContext } from "@/lib/mobilization/text";
 
 const LINK_MARK = "\u0001LINK\u0001";
-const FOOTER = "Você recebe este aviso porque se cadastrou no Representa+. Para não receber mais:";
+export const EMAIL_FOOTER = "Você recebe este aviso porque se cadastrou no Representa+. Para não receber mais:";
 
 export function renderEmail(
   subject: string,
@@ -52,8 +30,8 @@ export function renderEmail(
   const unsub = escapeHtml(links.unsubscribe);
   return {
     subject: renderText(subject, filled).replace(/\s+/g, " ").trim(),
-    text: `${text}\n\n--\n${FOOTER} ${links.unsubscribe}`,
-    html: `${paragraphs}\n<p style="color:#666;font-size:12px">${escapeHtml(FOOTER)} <a href="${unsub}">${unsub}</a></p>`,
+    text: `${text}\n\n--\n${EMAIL_FOOTER} ${links.unsubscribe}`,
+    html: `${paragraphs}\n<p style="color:#666;font-size:12px">${escapeHtml(EMAIL_FOOTER)} <a href="${unsub}">${unsub}</a></p>`,
   };
 }
 
@@ -65,8 +43,13 @@ export function representaUrl(cmsId: string | null): string | null {
 
 /** Endereço de conversa com o número público do WhatsApp; "" sem WA_PUBLIC_NUMBER. */
 export function whatsappLink(): string {
-  const n = process.env.WA_PUBLIC_NUMBER;
+  const n = publicWhatsappNumber();
   return n ? `https://wa.me/${n}?text=Quero%20receber%20os%20alertas` : "";
+}
+
+/** Número público do WhatsApp (WA_PUBLIC_NUMBER), só os dígitos; "" quando não configurado. */
+export function publicWhatsappNumber(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.WA_PUBLIC_NUMBER ?? "").replace(/\D/g, "");
 }
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();

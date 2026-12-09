@@ -28,6 +28,12 @@ const LEAD: Record<AlertKind, string> = {
 };
 const MAX_CONTACTS = 3;
 
+/** Do endereço do projeto (".../projetos/<id>") ao da tela de novo disparo já com o projeto. */
+export function dispatchUrlFor(projectUrl: string): string | null {
+  const m = projectUrl.match(/^(.*)\/projetos\/([^/?#]+)$/);
+  return m ? `${m[1]}/mobilizacao/disparos/novo?projeto=${m[2]}` : null;
+}
+
 export function escapeHtml(s: string): string {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
@@ -39,6 +45,8 @@ export function buildAlertEmail(input: AlertEmailInput): Mail {
   const subject = oneLine(`${PREFIX[input.kind]}: ${input.billLabel}, ${input.body}, ${input.startsAtLocal}`);
   const contacts = input.lastContacts.slice(0, MAX_CONTACTS);
   const failureLines = input.failures.map((f) => `Atenção: a leitura da pauta ${ofHouse(f.houseLabel)} falhou hoje.`);
+  // Projeto que saiu da pauta não pede disparo.
+  const dispatchUrl = input.kind === "removed" ? null : dispatchUrlFor(input.appUrl);
 
   const facts = [
     `Projeto: ${input.billLabel} (${input.houseLabel})`,
@@ -59,6 +67,7 @@ export function buildAlertEmail(input: AlertEmailInput): Mail {
       : ["Nenhum contato registrado sobre este projeto."]),
     "",
     `Abrir o projeto: ${input.appUrl}`,
+    ...(dispatchUrl ? [`Preparar disparo às empresas: ${dispatchUrl}`] : []),
     ...(failureLines.length ? ["", ...failureLines] : []),
   ].join("\n");
 
@@ -70,6 +79,7 @@ export function buildAlertEmail(input: AlertEmailInput): Mail {
       ? `<ul>${contacts.map((c) => `<li>${escapeHtml(c.date)} · ${escapeHtml(c.who)}: ${escapeHtml(oneLine(c.excerpt))}</li>`).join("")}</ul>`
       : "<p>Nenhum contato registrado sobre este projeto.</p>",
     `<p><a href="${escapeHtml(input.appUrl)}">Abrir o projeto</a><br><span style="color:#666;font-size:12px">${escapeHtml(input.appUrl)}</span></p>`,
+    ...(dispatchUrl ? [`<p>Preparar disparo às empresas: <a href="${escapeHtml(dispatchUrl)}">${escapeHtml(dispatchUrl)}</a></p>`] : []),
     ...failureLines.map((l) => `<p style="color:#92400e"><strong>${escapeHtml(l)}</strong></p>`),
   ].join("\n");
 

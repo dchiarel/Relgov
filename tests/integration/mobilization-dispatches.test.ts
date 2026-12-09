@@ -10,6 +10,7 @@ import type { ChannelSet, OutboundMessage } from "@/lib/mobilization/channels";
 import {
   billMobilization,
   cancelDispatch,
+  dispatchBills,
   confirmDispatch,
   getDispatchReport,
   listDispatches,
@@ -204,4 +205,29 @@ test("billMobilization e listDispatches; nada é removido", async () => {
   expect(list.total).toBe(1);
   expect(list.rows[0].id).toBe(id);
   expect(await db.select().from(dispatches)).toHaveLength(1);
+});
+
+test("listDispatches filtra por projeto e traz projeto, autor e quem enviou; dispatchBills lista só projetos com disparo", async () => {
+  const [other] = await db.insert(bills).values({ house: "camara", type: "PL", number: 2, year: 2026, nickname: "Escala" }).returning();
+  await db.insert(bills).values({ house: "camara", type: "PL", number: 3, year: 2026 });
+  const [bia] = await db.insert(users).values({ email: "bia@x.org", name: "Bia", role: "team" }).returning();
+  const a = await draft();
+  const b = await draft({ billId: other.id });
+  const c = await draft({ billId: null });
+  await confirmDispatch(db, { ...ana, id: bia.id, name: "Bia", email: bia.email }, b, new Date("2026-12-08T12:00:00Z"));
+
+  const all = await listDispatches(db, {});
+  expect(all.total).toBe(3);
+  expect(all.rows.map((r) => r.id).sort()).toEqual([a, b, c].sort());
+
+  const only = await listDispatches(db, { billId: other.id });
+  expect(only.total).toBe(1);
+  expect(only.rows[0]).toMatchObject({ id: b, billNickname: "Escala", billNumber: 2, createdByName: "Ana", sentByName: "Bia", status: "concluido" });
+  expect((await listDispatches(db, { billId })).rows.map((r) => r.id)).toEqual([a]);
+
+  const limited = await listDispatches(db, { limit: 2 });
+  expect(limited.rows).toHaveLength(2);
+  expect(limited.pageSize).toBe(2);
+
+  expect((await dispatchBills(db)).map((x) => x.number)).toEqual([1, 2]);
 });

@@ -26,6 +26,7 @@ import { companyFilters, companySearch, withSearch } from "./filters";
 export const metadata = { title: "Empresas" };
 
 const DONE: Record<string, string> = {
+  desatualizada: "A empresa já não estava em conferência; nada mudou. Confira a situação atual na lista.",
   aprovada: "Empresa aprovada. Ela passa a receber os avisos.",
   descadastrada: "Empresa descadastrada. Ninguém dela recebe mais avisos.",
 };
@@ -69,7 +70,7 @@ export default async function EmpresasPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="flex flex-col gap-5">
-      {feito && <Notice tone="ok">{feito}</Notice>}
+      {feito && <Notice tone={sp.feito === "desatualizada" ? "warn" : "ok"}>{feito}</Notice>}
 
       <PageHeader
         title="Empresas"

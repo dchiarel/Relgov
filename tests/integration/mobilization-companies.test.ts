@@ -136,12 +136,32 @@ test("confirmCompany confirma empresa descadastrada que voltou por conta própri
   expect(row.confirmedAt).toEqual(NOW);
 });
 
-test("reviewCompany aprova ou descadastra", async () => {
+const toReview = (id: string) => db.update(companies).set({ status: "em_conferencia" }).where(eq(companies.id, id));
+
+test("reviewCompany aprova ou descadastra uma empresa em conferência", async () => {
   const a = await company(0);
-  await reviewCompany(db, a.id, "aprovar", ana);
+  await toReview(a.id);
+  expect(await reviewCompany(db, a.id, "aprovar", ana)).toBe(true);
   expect(await statusOf(a.id)).toBe("confirmado");
-  await reviewCompany(db, a.id, "descadastrar", ana);
+  const b = await company(1);
+  await toReview(b.id);
+  expect(await reviewCompany(db, b.id, "descadastrar", ana)).toBe(true);
+  expect(await statusOf(b.id)).toBe("descadastrado");
+});
+
+test("reviewCompany só vale em conferência: Aprovar atrasado não reconfirma empresa descadastrada", async () => {
+  const a = await company(0);
+  await toReview(a.id);
+  await markCompanyUnsubscribed(db, a.id, ana);
+  expect(await reviewCompany(db, a.id, "aprovar", ana)).toBe(false);
   expect(await statusOf(a.id)).toBe("descadastrado");
+  const b = await company(1);
+  await confirmCompany(db, b.id, {}, NOW);
+  expect(await reviewCompany(db, b.id, "descadastrar", ana)).toBe(false);
+  expect(await statusOf(b.id)).toBe("confirmado");
+  const c = await company(2);
+  expect(await reviewCompany(db, c.id, "aprovar", ana)).toBe(false);
+  expect(await statusOf(c.id)).toBe("nao_confirmado");
 });
 
 test("unsubscribe: única pessoa em todos os canais descadastra a empresa; com outra consentindo, segue", async () => {
@@ -149,7 +169,7 @@ test("unsubscribe: única pessoa em todos os canais descadastra a empresa; com o
   const p = await addPerson(db, solo.id, { name: "Solo", phone: "51999990001", email: "s@x.com", origin: "whatsapp" });
   await setConsent(db, p, "whatsapp", true, "robo");
   await setConsent(db, p, "email", true, "robo");
-  await reviewCompany(db, solo.id, "aprovar", ana);
+  await confirmCompany(db, solo.id, {}, NOW);
   await unsubscribe(db, p, "whatsapp");
   expect(await statusOf(solo.id)).toBe("confirmado");
   await unsubscribe(db, p, "todos");
@@ -163,7 +183,7 @@ test("unsubscribe: única pessoa em todos os canais descadastra a empresa; com o
   const b = await addPerson(db, duo.id, { name: "B", phone: "51999990003", origin: "whatsapp" });
   await setConsent(db, a, "whatsapp", true, "robo");
   await setConsent(db, b, "whatsapp", true, "robo");
-  await reviewCompany(db, duo.id, "aprovar", ana);
+  await confirmCompany(db, duo.id, {}, NOW);
   await unsubscribe(db, a, "todos");
   expect(await statusOf(duo.id)).toBe("confirmado");
   await unsubscribe(db, b, "todos");
@@ -262,6 +282,8 @@ test("confirmCompany com review: fica em conferência e sem data de confirmaçã
 test("reviewCompany aprovar marca pendingRepresentaSync só para origem whatsapp", async () => {
   const wa = await company(0, { origin: "whatsapp" });
   const rp = await company(1);
+  await toReview(wa.id);
+  await toReview(rp.id);
   await reviewCompany(db, wa.id, "aprovar", ana);
   await reviewCompany(db, rp.id, "aprovar", ana);
   const flag = async (id: string) => (await db.select().from(companies).where(eq(companies.id, id)))[0].pendingRepresentaSync;

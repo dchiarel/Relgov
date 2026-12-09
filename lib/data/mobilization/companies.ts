@@ -205,20 +205,27 @@ export async function confirmCompany(
   }
 }
 
-export async function reviewCompany(db: Db, companyId: string, decision: "aprovar" | "descadastrar", _user: User): Promise<void> {
-  if (decision === "aprovar") {
-    await db
-      .update(companies)
-      .set({
-        status: "confirmado",
-        confirmedAt: sql`coalesce(${companies.confirmedAt}, now())`,
-        // Empresa que veio do robô só volta ao Representa+ depois que a equipe aprova.
-        pendingRepresentaSync: sql`${companies.pendingRepresentaSync} or ${companies.origin} = 'whatsapp'`,
-      })
-      .where(eq(companies.id, companyId));
-  } else {
-    await db.update(companies).set({ status: "descadastrado" }).where(eq(companies.id, companyId));
-  }
+/**
+ * Decisão da equipe sobre uma empresa em conferência. Só vale enquanto ela ainda está em conferência:
+ * um "Aprovar" de uma tela desatualizada não reconfirma empresa que já foi descadastrada.
+ * Devolve false quando a empresa não estava mais em conferência (nada mudou).
+ */
+export async function reviewCompany(db: Db, companyId: string, decision: "aprovar" | "descadastrar", _user: User): Promise<boolean> {
+  const where = and(eq(companies.id, companyId), eq(companies.status, "em_conferencia"));
+  const rows =
+    decision === "aprovar"
+      ? await db
+          .update(companies)
+          .set({
+            status: "confirmado",
+            confirmedAt: sql`coalesce(${companies.confirmedAt}, now())`,
+            // Empresa que veio do robô só volta ao Representa+ depois que a equipe aprova.
+            pendingRepresentaSync: sql`${companies.pendingRepresentaSync} or ${companies.origin} = 'whatsapp'`,
+          })
+          .where(where)
+          .returning({ id: companies.id })
+      : await db.update(companies).set({ status: "descadastrado" }).where(where).returning({ id: companies.id });
+  return rows.length > 0;
 }
 
 export async function markCompanyUnsubscribed(db: Db, companyId: string, _user: User): Promise<void> {

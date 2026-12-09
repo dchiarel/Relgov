@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconChevronRight, IconFileImport, IconUsers } from "@tabler/icons-react";
+import { IconChevronRight, IconFileImport, IconSpeakerphone, IconUsers } from "@tabler/icons-react";
 import { requireAdmin } from "@/lib/auth/guard";
 import { PageHeader, Panel, RowList } from "@/components/ui/layout";
 
@@ -8,6 +8,7 @@ export const metadata = { title: "Administração" };
 const ITEMS = [
   { href: "/admin/acessos", icon: IconUsers, title: "Acessos", body: "Quem pode entrar, perfis e senhas provisórias." },
   { href: "/admin/importar", icon: IconFileImport, title: "Importar projetos", body: "Carga inicial da lista de projetos acompanhados por planilha." },
+  { href: "/admin/mobilizacao", icon: IconSpeakerphone, title: "Mobilização", body: "Canais de envio, número público do WhatsApp e textos de consentimento." },
 ];
 
 export default async function AdminPage() {

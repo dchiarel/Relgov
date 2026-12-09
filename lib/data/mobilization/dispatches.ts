@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { billInterests, deliveries, dispatches, messageTemplates, users } from "@/db/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { billInterests, bills, deliveries, dispatches, messageTemplates, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { resolveAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
 import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
@@ -175,8 +176,13 @@ export async function sendTest(
   return { sent, skipped };
 }
 
-export async function listDispatches(db: Db, { page = 1 }: { page?: number }) {
+export type DispatchRow = Awaited<ReturnType<typeof listDispatches>>["rows"][number];
+
+/** Histórico, do mais recente ao mais antigo; `billId` filtra pelo projeto. */
+export async function listDispatches(db: Db, { page = 1, billId, limit = PAGE_SIZE }: { page?: number; billId?: string; limit?: number }) {
   const p = Math.max(1, page);
+  const creator = alias(users, "creator");
+  const where = billId ? eq(dispatches.billId, billId) : undefined;
   const rows = await db
     .select({
       id: dispatches.id,
@@ -187,15 +193,32 @@ export async function listDispatches(db: Db, { page = 1 }: { page?: number }) {
       createdAt: dispatches.createdAt,
       sentAt: dispatches.sentAt,
       sentByName: users.name,
+      createdByName: creator.name,
       counts: dispatches.counts,
+      billType: bills.type,
+      billNumber: bills.number,
+      billYear: bills.year,
+      billNickname: bills.nickname,
     })
     .from(dispatches)
     .leftJoin(users, eq(users.id, dispatches.sentBy))
+    .leftJoin(creator, eq(creator.id, dispatches.createdBy))
+    .leftJoin(bills, eq(bills.id, dispatches.billId))
+    .where(where)
     .orderBy(desc(dispatches.createdAt), desc(dispatches.id))
-    .limit(PAGE_SIZE)
-    .offset((p - 1) * PAGE_SIZE);
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(dispatches);
-  return { rows, total: n, pageSize: PAGE_SIZE };
+    .limit(limit)
+    .offset((p - 1) * limit);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(dispatches).where(where);
+  return { rows, total: n, pageSize: limit };
+}
+
+/** Projetos que já têm disparo, para o filtro do histórico. */
+export async function dispatchBills(db: Db) {
+  return db
+    .selectDistinct({ id: bills.id, type: bills.type, number: bills.number, year: bills.year, nickname: bills.nickname })
+    .from(dispatches)
+    .innerJoin(bills, eq(bills.id, dispatches.billId))
+    .orderBy(bills.year, bills.type, bills.number);
 }
 
 export type ChannelReport = {
