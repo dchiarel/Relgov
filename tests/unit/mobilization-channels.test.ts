@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { channelStatus, channelsFromEnv } from "@/lib/mobilization/channels";
-import { whatsappSender } from "@/lib/mobilization/senders/whatsapp";
+import { sendWhatsappText, whatsappSender } from "@/lib/mobilization/senders/whatsapp";
 import { classifySmtpError, emailSender } from "@/lib/mobilization/senders/email";
 import { classifyPushError, pushSender } from "@/lib/mobilization/senders/push";
 
@@ -105,4 +105,28 @@ test("push: carga {title, body, url}; 404/410 invalidam a inscrição", async ()
   expect(classifyPushError({ statusCode: 400, message: "bad" })).toMatchObject({ permanent: true });
   expect(classifyPushError({ statusCode: 429, message: "x" })).toMatchObject({ permanent: false });
   expect(classifyPushError(new Error("rede"))).toMatchObject({ permanent: false });
+});
+
+test("WhatsApp texto livre: POST type text com as variáveis; erro sem o token; sem configuração não chama", async () => {
+  vi.stubEnv("WA_PHONE_NUMBER_ID", "123");
+  vi.stubEnv("WA_TOKEN", "SEGREDO");
+  try {
+    const f = reply(200, { messages: [{ id: "wamid.T" }] });
+    expect(await sendWhatsappText("5551999990000", "Olá", f as never)).toEqual({ ok: true, providerId: "wamid.T" });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://graph.facebook.com/v21.0/123/messages");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer SEGREDO");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(JSON.parse(init.body as string)).toEqual({ messaging_product: "whatsapp", to: "5551999990000", type: "text", text: { body: "Olá" } });
+    const bad = await sendWhatsappText("1", "x", reply(400, { error: { code: 131047, message: "fora da janela SEGREDO" } }) as never);
+    expect(bad).toMatchObject({ ok: false, permanent: true });
+    expect(JSON.stringify(bad)).not.toContain("SEGREDO");
+    expect(await sendWhatsappText("1", "x", reply(503, {}) as never)).toMatchObject({ ok: false, permanent: false });
+    vi.stubEnv("WA_TOKEN", "");
+    const none = vi.fn();
+    expect(await sendWhatsappText("1", "x", none as never)).toMatchObject({ ok: false, permanent: true });
+    expect(none).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

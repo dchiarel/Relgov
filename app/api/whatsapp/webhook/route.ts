@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { parseWebhook, verifyMetaSignature } from "@/lib/mobilization/meta";
 import { applyStatuses, recordInbound } from "@/lib/data/mobilization/public";
+import { handleInboundBatch } from "@/lib/data/mobilization/bot";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,9 @@ export async function POST(request: Request) {
   }
   const { messages, statuses } = parseWebhook(json);
   const db = getDb();
-  await recordInbound(db, messages);
+  // Só as mensagens novas: a Meta repete entregas, e a repetida não pode gerar uma segunda resposta.
+  const fresh = await recordInbound(db, messages);
   await applyStatuses(db, statuses, new Date());
+  await handleInboundBatch(db, fresh);
   return new Response("ok", { status: 200 });
 }
