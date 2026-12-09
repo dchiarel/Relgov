@@ -148,6 +148,13 @@
       "when": 1796783319345,
       "tag": "0020_gorgeous_dark_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796783723764,
+      "tag": "0021_glorious_hairball",
+      "breakpoints": true
     }
   ]
 }

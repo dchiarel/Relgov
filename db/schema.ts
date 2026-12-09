@@ -535,7 +535,7 @@ export const companyPeople = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     companyId: uuid('company_id')
       .notNull()
-      .references(() => companies.id, { onDelete: 'cascade' }),
+      .references(() => companies.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
     role: text('role'),
     email: text('email'),
@@ -559,7 +559,7 @@ export const consents = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     personId: uuid('person_id')
       .notNull()
-      .references(() => companyPeople.id, { onDelete: 'cascade' }),
+      .references(() => companyPeople.id, { onDelete: 'restrict' }),
     channel: text('channel').notNull(),
     granted: boolean('granted').notNull(),
     source: text('source').notNull(),
@@ -723,10 +723,10 @@ export const deliveries = pgTable(
       .references(() => dispatches.id, { onDelete: 'cascade' }),
     personId: uuid('person_id')
       .notNull()
-      .references(() => companyPeople.id, { onDelete: 'cascade' }),
+      .references(() => companyPeople.id, { onDelete: 'restrict' }),
     companyId: uuid('company_id')
       .notNull()
-      .references(() => companies.id, { onDelete: 'cascade' }),
+      .references(() => companies.id, { onDelete: 'restrict' }),
     channel: text('channel').notNull(),
     // Identifica o envio no link de clique e no de descadastro.
     token: text('token').notNull().unique(),
