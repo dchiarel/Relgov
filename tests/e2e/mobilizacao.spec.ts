@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 
 // O servidor de teste envia pela porta MOB_SMTP_PORT (playwright.config.ts). Aqui sobe um SMTP mínimo
 // que guarda cada mensagem, para o teste ler o endereço de descadastro que o e-mail traz.
+// Mesma porta de MOB_SMTP_PORT em playwright.config.ts (alterar os dois juntos).
 const SMTP_PORT = 2526;
 type Mail = { to: string; data: string };
 
@@ -123,8 +124,9 @@ test("disparo para 3 empresas: revisar, confirmar, fila, envio e descadastro pel
 
   // A empresa dessa pessoa mostra o e-mail como "não"
   const n = /mob(\d)@exemplo/.exec(mail.to)?.[1];
+  await page.goto("/mobilizacao/empresas");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "a lista de empresas cabe na tela").toBe(true);
   await page.goto(`/mobilizacao/empresas?q=${encodeURIComponent(`Empresa Mobilização ${n}`)}`);
-  const href = await page.getByRole("link", { name: new RegExp(`Empresa Mobilização ${n} Ltda`) }).getAttribute("href");
-  await page.goto(href!);
+  await page.getByRole("link", { name: new RegExp(`Empresa Mobilização ${n} Ltda`) }).click();
   await expect(page.getByText(/E-mail: não desde/)).toBeVisible();
 });

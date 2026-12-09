@@ -77,7 +77,7 @@ export default async function EmpresasPage({ searchParams }: { searchParams: Pro
         actions={
           <>
             {isAdmin && (
-              <a href="/mobilizacao/empresas/representa" download className={buttonClass("secondary")}>
+              <a href="/mobilizacao/empresas/representa" download className={buttonClass("secondary", "md", "h-auto min-h-11 max-w-full py-2 whitespace-normal")}>
                 <IconFileExport stroke={1.75} />
                 Empresas para criar no Representa+
               </a>

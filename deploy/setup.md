@@ -175,6 +175,7 @@ aparece no console do servidor).
 | `WA_APP_SECRET` | Segredo do aplicativo na Meta. Serve para conferir a assinatura de cada chamada recebida no webhook; sem ele, o webhook recusa tudo. |
 | `WA_VERIFY_TOKEN` | Texto que você inventa e informa à Meta ao cadastrar o webhook; o aplicativo só confirma o cadastro se ele bater. |
 | `WA_PUBLIC_NUMBER` | Número público do WhatsApp (só dígitos, com 55 e DDD), usado no link "falar no WhatsApp" dos modelos. |
+| `MOB_HELP_CONTACT` | Opcional. Contato (e-mail ou telefone da equipe) que o robô do WhatsApp mostra quando a pessoa responde AJUDA. |
 | `WA_TEST_PHONE` | Opcional. Número que recebe o "Enviar teste para mim" no WhatsApp. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Chaves da notificação (Web Push). Gere o par com `npx web-push generate-vapid-keys`; `VAPID_SUBJECT` é um contato, como `mailto:relgov@seu-dominio.org.br`. Guarde a chave privada com as demais senhas; trocar o par invalida as inscrições já feitas. |
 

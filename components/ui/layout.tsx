@@ -30,7 +30,7 @@ export function PageHeader({
           <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.01em] text-ink sm:text-2xl">{title}</h1>
           {children && <div className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-soft">{children}</div>}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto sm:shrink-0">{actions}</div>}
       </div>
     </header>
   );
