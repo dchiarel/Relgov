@@ -1,14 +1,22 @@
 import { and, asc, desc, eq, ilike, max, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { allowedEmails, bills, noteArguments, noteVersions } from "@/db/schema";
+import { allowedEmails, bills, noteArguments, noteFigures, noteVersions } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { billLabel } from "@/lib/labels";
 import { isUuid } from "@/lib/ids";
 import { validateArgument, validateForApproval, type ArgumentInput } from "@/lib/notes/validate";
+import { sniffImageType, type FigurePosition, type FigureType } from "@/lib/notes/figure";
 import { POSITIONS, type Position } from "@/lib/votes/position";
 
-export type NoteArgument = { id: string; ord: number; icon: string; title: string; body: string };
+export type NoteFigureRef = { id: string; caption: string; position: FigurePosition };
+export type NoteArgument = { id: string; ord: number; icon: string; title: string; body: string; figure: NoteFigureRef | null };
+
+type ArgRow = typeof noteArguments.$inferSelect;
+const figureOf = (a: Pick<ArgRow, "figureId" | "figureCaption" | "figurePosition">): NoteFigureRef | null =>
+  a.figureId ? { id: a.figureId, caption: a.figureCaption ?? "", position: (a.figurePosition as FigurePosition) ?? "depois" } : null;
+/** Colunas da figura copiadas tal como estão (nova versão, reaproveitar). */
+const figureCols = (a: Pick<ArgRow, "figureId" | "figureCaption" | "figurePosition">) => ({ figureId: a.figureId, figureCaption: a.figureCaption, figurePosition: a.figurePosition });
 export type NoteView = {
   id: string;
   billId: string;
@@ -53,7 +61,7 @@ async function loadVersion(db: Db, id: string): Promise<NoteView | null> {
     createdByName: v.createdByName,
     updatedByName: v.updatedByName,
     approvedByName: v.approvedByName,
-    arguments: args.map(({ id: argId, ord, icon, title, body }) => ({ id: argId, ord, icon, title, body })),
+    arguments: args.map((a) => ({ id: a.id, ord: a.ord, icon: a.icon, title: a.title, body: a.body, figure: figureOf(a) })),
   };
 }
 
@@ -99,7 +107,18 @@ export async function startDraft(db: Db, user: User, billId: string): Promise<st
         })
         .returning({ id: noteVersions.id });
       if (base?.arguments.length) {
-        await tx.insert(noteArguments).values(base.arguments.map((a) => ({ versionId: row.id, ord: a.ord, icon: a.icon, title: a.title, body: a.body })));
+        await tx.insert(noteArguments).values(
+          base.arguments.map((a) => ({
+            versionId: row.id,
+            ord: a.ord,
+            icon: a.icon,
+            title: a.title,
+            body: a.body,
+            figureId: a.figure?.id ?? null,
+            figureCaption: a.figure?.caption ?? null,
+            figurePosition: a.figure?.position ?? null,
+          })),
+        );
       }
       return row.id;
     });
@@ -155,25 +174,52 @@ export async function updateDraftHeader(
   return done ? { ok: true } : { ok: false, error: NOT_DRAFT };
 }
 
-export async function addArgument(db: Db, user: User, versionId: string, input: ArgumentInput): Promise<ArgResult> {
+/** Grava a imagem enviada e devolve as colunas da figura; sem imagem nova, undefined. */
+async function storeUpload(tx: Tx, input: ArgumentInput, user: User) {
+  const f = input.figure;
+  const upload = f?.upload?.length ? f.upload : undefined;
+  if (!f || !upload) return undefined;
+  const [row] = await tx
+    .insert(noteFigures)
+    .values({ contentType: sniffImageType(upload)!, data: Buffer.from(upload), size: upload.length, createdBy: user.id })
+    .returning({ id: noteFigures.id });
+  return { figureId: row.id, figureCaption: f.caption.trim(), figurePosition: f.position };
+}
+
+async function insertArgument(db: Db, user: User, versionId: string, input: ArgumentInput, copied?: ReturnType<typeof figureCols>): Promise<ArgResult> {
   const valid = validateArgument(input);
   const done = await inDraft(db, versionId, user, async (tx) => {
     if (!valid.ok) return valid;
     // A trava da versão também serializa inclusões simultâneas: a ordem não se repete.
     const [{ last }] = await tx.select({ last: max(noteArguments.ord) }).from(noteArguments).where(eq(noteArguments.versionId, versionId));
-    await tx.insert(noteArguments).values({ versionId, ord: (last ?? 0) + 1, icon: input.icon, title: input.title.trim(), body: input.body.trim() });
+    // Legenda sem imagem (e sem figura copiada) é ignorada: o argumento fica sem figura.
+    const figure = copied ?? (await storeUpload(tx, input, user)) ?? {};
+    await tx.insert(noteArguments).values({ versionId, ord: (last ?? 0) + 1, icon: input.icon, title: input.title.trim(), body: input.body.trim(), ...figure });
     return { ok: true } as const;
   });
   return done ?? { ok: false, errors: { _: NOT_DRAFT } };
 }
 
+export async function addArgument(db: Db, user: User, versionId: string, input: ArgumentInput): Promise<ArgResult> {
+  return insertArgument(db, user, versionId, input);
+}
+
 export async function updateArgument(db: Db, user: User, argId: string, input: ArgumentInput): Promise<ArgResult> {
   const versionId = await versionOfArg(db, argId);
-  const valid = validateArgument(input);
   const done = versionId
     ? await inDraft(db, versionId, user, async (tx) => {
+        const [current] = await tx.select({ figureId: noteArguments.figureId }).from(noteArguments).where(eq(noteArguments.id, argId));
+        const valid = validateArgument(input, !!current?.figureId);
         if (!valid.ok) return valid;
-        await tx.update(noteArguments).set({ icon: input.icon, title: input.title.trim(), body: input.body.trim() }).where(eq(noteArguments.id, argId));
+        const f = input.figure;
+        // Sem arquivo novo, a figura salva fica; muda só a legenda e a posição.
+        const figure = f?.remove
+          ? { figureId: null, figureCaption: null, figurePosition: null }
+          : ((await storeUpload(tx, input, user)) ?? (f && current?.figureId ? { figureCaption: f.caption.trim(), figurePosition: f.position } : {}));
+        await tx
+          .update(noteArguments)
+          .set({ icon: input.icon, title: input.title.trim(), body: input.body.trim(), ...figure })
+          .where(eq(noteArguments.id, argId));
         return { ok: true } as const;
       })
     : null;
@@ -224,12 +270,20 @@ export async function copyArgument(db: Db, user: User, versionId: string, source
   const refused = { ok: false as const, errors: { _: "Só dá para copiar argumentos de notas aprovadas." } };
   if (!isUuid(sourceArgId)) return refused;
   const [src] = await db
-    .select({ icon: noteArguments.icon, title: noteArguments.title, body: noteArguments.body })
+    .select({
+      icon: noteArguments.icon,
+      title: noteArguments.title,
+      body: noteArguments.body,
+      figureId: noteArguments.figureId,
+      figureCaption: noteArguments.figureCaption,
+      figurePosition: noteArguments.figurePosition,
+    })
     .from(noteArguments)
     .innerJoin(noteVersions, eq(noteVersions.id, noteArguments.versionId))
     .where(and(eq(noteArguments.id, sourceArgId), eq(noteVersions.status, "approved"), ne(noteVersions.id, versionId)));
   if (!src) return refused;
-  return addArgument(db, user, versionId, src);
+  // A figura vem junto, apontando para a mesma imagem.
+  return insertArgument(db, user, versionId, { icon: src.icon, title: src.title, body: src.body }, figureCols(src));
 }
 
 const CHANGED = "O rascunho mudou depois que você abriu a página. Revise antes de aprovar.";
@@ -286,3 +340,10 @@ export async function getVersion(db: Db, _user: User, versionId: string) {
   return { ...v, bill };
 }
 
+
+/** Imagem de uma figura, para a rota que a serve. */
+export async function getNoteFigure(db: Db, _user: User, id: string): Promise<{ contentType: FigureType; data: Buffer } | null> {
+  if (!isUuid(id)) return null;
+  const [f] = await db.select({ contentType: noteFigures.contentType, data: noteFigures.data }).from(noteFigures).where(eq(noteFigures.id, id));
+  return f ? { contentType: f.contentType as FigureType, data: f.data } : null;
+}

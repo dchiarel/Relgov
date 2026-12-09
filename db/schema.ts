@@ -329,6 +329,16 @@ export const noteVersions = pgTable(
   ],
 )
 
+/** Imagem de figura de argumento. Não muda depois de gravada: versões e cópias apontam para a mesma. */
+export const noteFigures = pgTable('note_figures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  contentType: text('content_type').notNull(),
+  data: bytea('data').notNull(),
+  size: integer('size').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 export const noteArguments = pgTable(
   'note_arguments',
   {
@@ -340,8 +350,15 @@ export const noteArguments = pgTable(
     icon: text('icon').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
+    // Figura opcional (gráfico, fluxograma…), antes ou depois do texto.
+    figureId: uuid('figure_id').references(() => noteFigures.id),
+    figureCaption: text('figure_caption'),
+    figurePosition: text('figure_position'),
   },
-  (t) => [index('note_arguments_version_ord').on(t.versionId, t.ord)],
+  (t) => [
+    index('note_arguments_version_ord').on(t.versionId, t.ord),
+    check('note_arguments_figure_position_check', sql`${t.figurePosition} is null or ${t.figurePosition} in ('antes','depois')`),
+  ],
 )
 
 /** Pessoas de fora do Legislativo (secretários, ministros, governadores, prefeitos…), cadastradas à mão. */

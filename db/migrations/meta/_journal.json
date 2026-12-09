@@ -169,6 +169,13 @@
       "when": 1796847521575,
       "tag": "0023_pedidos",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796853435145,
+      "tag": "0024_figuras_nas_notas",
+      "breakpoints": true
     }
   ]
 }
