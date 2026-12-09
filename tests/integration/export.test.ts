@@ -72,6 +72,8 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
     "interlocutor_orgao",
     "via_assessor",
     "assessor",
+    "pedido",
+    "resultado_pedido",
     "conteudo",
     "status",
     "resultado",
@@ -82,7 +84,7 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
   ]);
   expect(rows).toHaveLength(1 + 4);
   const fulano418 = rows.find((r) => r[1] === "PL 418/2026" && r[4] === "Dep. Fulano")!;
-  expect(fulano418.slice(0, 17)).toEqual([
+  expect(fulano418.slice(0, 19)).toEqual([
     "2026-11-15",
     "PL 418/2026",
     "ALRS",
@@ -94,6 +96,8 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
     "",
     "sim",
     "Carlos",
+    "",
+    "",
     "Conversa longa",
     "Aberto",
     "Bom",
@@ -104,7 +108,21 @@ test("registros: uma linha por registro × interlocutor × projeto, com os ident
   const mariaPec = rows.find((r) => r[1] === "PEC 8/2025" && r[4] === "Maria")!;
   expect(mariaPec.slice(2, 11)).toEqual(["Câmara", "2485341", "Maria", "outro", "", "Secretária", "", "não", ""]);
   // todas as linhas do mesmo registro compartilham o id
-  expect(new Set(rows.slice(1).map((r) => r[17])).size).toBe(1);
+  expect(new Set(rows.slice(1).map((r) => r[19])).size).toBe(1);
+});
+
+test("registros: pedido e resultado do pedido na linha de cada pessoa", async () => {
+  const [b] = await db.insert(bills).values({ house: "alrs", type: "PL", number: 500, year: 2026 }).returning();
+  const [l] = await db.insert(legislators).values({ house: "alrs", officialId: "9", name: "Dep. Beltrana", party: "PY", state: "RS" }).returning();
+  await saveContact(
+    db,
+    ana,
+    { billIds: [b.id], parties: [{ legislatorId: l.id, viaAide: false, result: "atendeu" }], date: "2026-11-16", content: "Pedido de voto", requestKind: "voto_comissao" },
+    TODAY,
+  );
+  const rows = parse(await exportCsv(db, ana, "registros"));
+  const row = rows.find((r) => r[1] === "PL 500/2026")!;
+  expect(row.slice(11, 13)).toEqual(["Voto em comissão", "Atendeu"]);
 });
 
 test("projetos: com identificador oficial e responsável; valor com ; vai entre aspas", async () => {

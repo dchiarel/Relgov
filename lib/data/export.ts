@@ -1,3 +1,4 @@
+import { isRequestKind, isRequestResult, REQUEST_KIND_LABEL, REQUEST_RESULT_LABEL } from "@/lib/requests/kinds";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db";
@@ -82,6 +83,8 @@ export const EXPORTS = {
       "interlocutor_orgao",
       "via_assessor",
       "assessor",
+      "pedido",
+      "resultado_pedido",
       "conteudo",
       "status",
       "resultado",
@@ -115,6 +118,8 @@ export const EXPORTS = {
         interlocutor_orgao: s?.organization || null,
         via_assessor: yesNo(p.viaAide),
         assessor: p.aideName,
+        pedido: isRequestKind(c.requestKind) ? REQUEST_KIND_LABEL[c.requestKind] : null,
+        resultado_pedido: isRequestResult(p.requestResult) ? REQUEST_RESULT_LABEL[p.requestResult] : null,
         conteudo: c.content,
         status: STATUS_LABEL[c.status as ContactStatus] ?? c.status,
         resultado: c.result,

@@ -351,6 +351,20 @@ A resposta é um JSON com o número de parlamentares lidos por Casa. Depois, con
   o e-mail "RelGov: lista de parlamentares incompleta". Rode a rotina de novo no dia seguinte.
 - Lista vazia ou fonte fora do ar também não desativa ninguém.
 
+## Pedidos do CMS antigo
+
+A taxa de pedidos atendidos (página Pedidos) soma os registros do RelGov e as ações do CMS antigo.
+A importação de ações já classifica cada ação pelo tipo de pedido e a liga ao parlamentar, quando a
+ação é de uma pessoa só. Numa base em que as ações foram importadas antes dessa versão, rode uma vez,
+depois da atualização que traz os pedidos (migração `0023_pedidos`):
+
+```bash
+sudo -u relgov bash -c 'cd /opt/relgov && set -a; . /etc/relgov.env; set +a; npx tsx --tsconfig tsconfig.json scripts/cms-pedidos.mts'
+```
+
+Ele imprime quantas ações têm pedido e quantas foram ligadas a um parlamentar. Pode rodar de novo
+sem efeito colateral. Em desenvolvimento: `npm run cms:pedidos`.
+
 ## Atualizações
 
 Como usuário `relgov`: `/opt/relgov/deploy/deploy.sh`.

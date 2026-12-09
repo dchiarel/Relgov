@@ -30,6 +30,7 @@ import { addDays, todayInSaoPaulo } from "@/lib/dates";
 import { seedMobilizationDemo } from "@/lib/data/mobilization/demo";
 import { sourceFor, type House } from "@/lib/sources";
 import type { Position, Vote } from "@/lib/votes/position";
+import type { RequestKind, RequestResult } from "@/lib/requests/kinds";
 
 if (process.env.DATABASE_URL !== "pglite:./.data/demo") {
   console.error("Por segurança, este script só roda na base de demonstração (pglite:./.data/demo).");
@@ -113,16 +114,24 @@ const sen = await pick("senado", 6, 10);
 const est = await pick("alrs", 6, 5);
 
 // ---------- Contatos (fictícios) ----------
-type C = [string[], { legislatorId?: string; viaAide?: boolean; aideName?: string; otherName?: string; otherRole?: string }[], number, string, User, Partial<{ status: "open" | "done"; result: string; nextAction: string; dueIn: number }>];
+type C = [string[], { legislatorId?: string; viaAide?: boolean; aideName?: string; otherName?: string; otherRole?: string }[], number, string, User, Partial<{ status: "open" | "done"; result: string; nextAction: string; dueIn: number; req: [RequestKind, ...RequestResult[]] }>];
 const contacts: C[] = [
   [["PEC 8/2025"], [{ legislatorId: dep[0]?.id }], -2, "Exemplo: reunião no gabinete para apresentar os números do setor sobre o impacto da mudança de jornada no varejo e nos serviços.", demo, { status: "open", result: "Gabinete pediu os dados por município.", nextAction: "Enviar o estudo com dados por município", dueIn: 3 }],
   [["PEC 8/2025", "PEC 148/2015"], [{ legislatorId: dep[1]?.id, viaAide: true, aideName: "assessoria legislativa" }], -6, "Exemplo: conversa com a assessoria sobre a tramitação conjunta das propostas de redução de jornada.", ana, {}],
-  [["PL 1087/2025"], [{ legislatorId: dep[2]?.id }], -9, "Exemplo: entrega da nota técnica e pedido de atenção às regras de compensação para pequenos negócios.", bruno, { result: "Compromisso de analisar a emenda sugerida." }],
-  [["PLP 108/2024"], [{ legislatorId: dep[3]?.id }, { otherName: "Consultoria técnica", otherRole: "Assessoria da comissão" }], -14, "Exemplo: alinhamento sobre o funcionamento do Comitê Gestor do IBS e a transição para o comércio.", ana, {}],
-  [["PL 2338/2023"], [{ legislatorId: sen[0]?.id, viaAide: true }], -4, "Exemplo: troca de informações sobre os efeitos das regras de inteligência artificial para o varejo digital.", carla, { status: "open", nextAction: "Agendar reunião com o relator", dueIn: -1 }],
-  [["PLP 68/2024"], [{ legislatorId: sen[1]?.id }], -20, "Exemplo: apresentação do posicionamento da Federação sobre os regimes específicos.", ana, {}],
-  [["PL 150/2023"], [{ legislatorId: est[0]?.id }], -1, "Exemplo: conversa no plenário sobre o calendário de votação do projeto.", demo, { status: "open", nextAction: "Confirmar a data da votação com a liderança", dueIn: 5 }],
-  [["PL 100/2025"], [{ legislatorId: est[1]?.id }, { legislatorId: est[2]?.id }], -11, "Exemplo: reunião com a frente parlamentar para ouvir as entidades do setor.", carla, {}],
+  [["PL 1087/2025"], [{ legislatorId: dep[2]?.id }], -9, "Exemplo: entrega da nota técnica e pedido de atenção às regras de compensação para pequenos negócios.", bruno, { result: "Compromisso de analisar a emenda sugerida.", req: ["voto_comissao", "aguardando"] }],
+  [["PLP 108/2024"], [{ legislatorId: dep[3]?.id }, { otherName: "Consultoria técnica", otherRole: "Assessoria da comissão" }], -14, "Exemplo: alinhamento sobre o funcionamento do Comitê Gestor do IBS e a transição para o comércio.", ana, { req: ["parecer", "atendeu", "atendeu"] }],
+  [["PL 2338/2023"], [{ legislatorId: sen[0]?.id, viaAide: true }], -4, "Exemplo: troca de informações sobre os efeitos das regras de inteligência artificial para o varejo digital.", carla, { status: "open", nextAction: "Agendar reunião com o relator", dueIn: -1, req: ["relatoria", "aguardando"] }],
+  [["PLP 68/2024"], [{ legislatorId: sen[1]?.id }], -20, "Exemplo: apresentação do posicionamento da Federação sobre os regimes específicos.", ana, { req: ["voto_plenario", "atendeu"] }],
+  [["PL 150/2023"], [{ legislatorId: est[0]?.id }], -1, "Exemplo: conversa no plenário sobre o calendário de votação do projeto.", demo, { status: "open", nextAction: "Confirmar a data da votação com a liderança", dueIn: 5, req: ["pauta", "atendeu"] }],
+  [["PL 100/2025"], [{ legislatorId: est[1]?.id }, { legislatorId: est[2]?.id }], -11, "Exemplo: reunião com a frente parlamentar para ouvir as entidades do setor.", carla, { req: ["voto_comissao", "nao_atendeu", "atendeu"] }],
+  // Contatos antigos: o mapa de calor de Relacionamento passa do azul ao vermelho (60 e 150 dias).
+  [["PEC 8/2025"], [{ legislatorId: dep[4]?.id }], -45, "Exemplo: café com o deputado para apresentar a agenda legislativa da Federação.", ana, {}],
+  [["PL 1087/2025"], [{ legislatorId: dep[5]?.id }], -78, "Exemplo: visita ao gabinete com o sindicato do comércio da região.", bruno, { req: ["emenda", "atendeu"] }],
+  [["PLP 108/2024"], [{ legislatorId: dep[6]?.id, viaAide: true }], -112, "Exemplo: conversa com a assessoria sobre o cronograma da reforma tributária.", carla, { req: ["tramitacao", "nao_atendeu"] }],
+  [["PL 2338/2023"], [{ legislatorId: sen[2]?.id }], -138, "Exemplo: audiência sobre o marco da inteligência artificial.", ana, { req: ["evento", "atendeu"] }],
+  [["PLP 68/2024"], [{ legislatorId: sen[3]?.id, viaAide: true }], -176, "Exemplo: envio do posicionamento sobre os regimes específicos.", bruno, { req: ["vista", "nao_atendeu"] }],
+  [["PL 100/2025"], [{ legislatorId: est[3]?.id }], -205, "Exemplo: reunião na Assembleia sobre o projeto do comércio local.", carla, { req: ["voto_plenario", "atendeu"] }],
+  [["PL 150/2023"], [{ legislatorId: est[4]?.id }], -260, "Exemplo: encontro no interior com lideranças do varejo.", demo, { req: ["outro", "atendeu"] }],
 ];
 if (bill.MAN1) contacts.push([["MAN1"], [{ otherName: "Superintendência regional", otherRole: "Órgão federal de infraestrutura" }], -7, "Exemplo: atualização sobre o cronograma das obras no trecho sul.", carla, { status: "open", nextAction: "Pedir o cronograma atualizado por escrito", dueIn: 10 }]);
 if (bill.MAN2) contacts.push([["MAN2"], [{ otherName: "Receita Estadual", otherRole: "Divisão de arrecadação" }], -3, "Exemplo: reunião técnica sobre o pleito de prazo para o fim do ano.", bruno, {}]);
@@ -135,7 +144,11 @@ for (const [refs, parties, day, content, author, extra] of contacts) {
     author,
     {
       billIds: refs.map((r) => bill[r]).filter(Boolean),
-      parties: ps.map((p) => (p.otherName ? { otherName: p.otherName, otherRole: p.otherRole ?? "" } : { legislatorId: p.legislatorId!, viaAide: !!p.viaAide, aideName: p.aideName })),
+      parties: ps.map((p, i) => {
+        const result = extra.req?.[i + 1] as RequestResult | undefined;
+        return p.otherName ? { otherName: p.otherName, otherRole: p.otherRole ?? "", result } : { legislatorId: p.legislatorId!, viaAide: !!p.viaAide, aideName: p.aideName, result };
+      }),
+      requestKind: extra.req?.[0] as RequestKind | undefined,
       date: addDays(today, day),
       content,
       status: extra.status ?? "done",

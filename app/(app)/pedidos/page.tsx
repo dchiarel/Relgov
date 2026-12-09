@@ -48,7 +48,7 @@ function RateMeter({ t }: { t: Tally }) {
       <span className="hidden text-right text-[13px] text-ink-soft sm:block">
         {t.yes} de {t.yes + t.no}
       </span>
-      <span className="tabular w-20 text-right text-[15px] font-semibold text-ink">{rate === null ? <span className="text-[13px] font-normal text-ink-faint">poucos dados</span> : `${rate}%`}</span>
+      <span className="tabular w-24 text-right text-[15px] font-semibold whitespace-nowrap text-ink">{rate === null ? <span className="text-[13px] font-normal text-ink-faint">poucos dados</span> : `${rate}%`}</span>
       <span aria-hidden className="h-2 w-24 overflow-hidden rounded-full bg-sunken">
         <span className="block h-full rounded-full bg-brand" style={{ width: `${rate ?? 0}%` }} />
       </span>
