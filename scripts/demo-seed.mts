@@ -156,12 +156,12 @@ const contacts: C[] = [
   [["PL 100/2025"], [{ legislatorId: est[1]?.id }, { legislatorId: est[2]?.id }], -11, "Exemplo: reunião com a frente parlamentar para ouvir as entidades do setor.", carla, { req: ["voto_comissao", "nao_atendeu", "atendeu"] }],
   // Contatos antigos: o mapa de calor de Relacionamento passa do azul ao vermelho (60 e 150 dias).
   [["PEC 8/2025"], [{ legislatorId: dep[4]?.id }], -45, "Exemplo: café com o deputado para apresentar a agenda legislativa da Federação.", ana, {}],
-  [["PL 1087/2025"], [{ legislatorId: dep[5]?.id }], -78, "Exemplo: visita ao gabinete com o sindicato do comércio da região.", bruno, { req: ["emenda", "atendeu"] }],
-  [["PLP 108/2024"], [{ legislatorId: dep[6]?.id, viaAide: true }], -112, "Exemplo: conversa com a assessoria sobre o cronograma da reforma tributária.", carla, { req: ["tramitacao", "nao_atendeu"] }],
+  [["PL 1087/2025"], [{ legislatorId: dep[3]?.id }], -78, "Exemplo: visita ao gabinete com o sindicato do comércio da região.", bruno, { req: ["emenda", "atendeu"] }],
+  [["PLP 108/2024"], [{ legislatorId: dep[3]?.id, viaAide: true }], -112, "Exemplo: conversa com a assessoria sobre o cronograma da reforma tributária.", carla, { req: ["tramitacao", "nao_atendeu"] }],
   [["PL 2338/2023"], [{ legislatorId: sen[2]?.id }], -138, "Exemplo: audiência sobre o marco da inteligência artificial.", ana, { req: ["evento", "atendeu"] }],
   [["PLP 68/2024"], [{ legislatorId: sen[3]?.id, viaAide: true }], -176, "Exemplo: envio do posicionamento sobre os regimes específicos.", bruno, { req: ["vista", "nao_atendeu"] }],
-  [["PL 100/2025"], [{ legislatorId: est[3]?.id }], -205, "Exemplo: reunião na Assembleia sobre o projeto do comércio local.", carla, { req: ["voto_plenario", "atendeu"] }],
-  [["PL 150/2023"], [{ legislatorId: est[4]?.id }], -260, "Exemplo: encontro no interior com lideranças do varejo.", demo, { req: ["outro", "atendeu"] }],
+  [["PL 100/2025"], [{ legislatorId: est[1]?.id }], -205, "Exemplo: reunião na Assembleia sobre o projeto do comércio local.", carla, { req: ["voto_plenario", "atendeu"] }],
+  [["PL 150/2023"], [{ legislatorId: est[1]?.id }], -260, "Exemplo: encontro no interior com lideranças do varejo.", demo, { req: ["outro", "atendeu"] }],
 ];
 if (bill.MAN1) contacts.push([["MAN1"], [{ otherName: "Superintendência regional", otherRole: "Órgão federal de infraestrutura" }], -7, "Exemplo: atualização sobre o cronograma das obras no trecho sul.", carla, { status: "open", nextAction: "Pedir o cronograma atualizado por escrito", dueIn: 10 }]);
 if (bill.MAN2) contacts.push([["MAN2"], [{ otherName: "Receita Estadual", otherRole: "Divisão de arrecadação" }], -3, "Exemplo: reunião técnica sobre o pleito de prazo para o fim do ano.", bruno, {}]);
