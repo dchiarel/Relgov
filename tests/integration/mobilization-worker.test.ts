@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
@@ -11,6 +11,19 @@ import type { Channel } from "@/lib/data/mobilization/audience";
 import type { ChannelSender, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
 import { runDeliveryWorker } from "@/lib/data/mobilization/worker";
 
+// billContext real, salvo para o projeto em `ctxFailsFor` (simula erro ao montar uma entrega).
+const ctl = vi.hoisted(() => ({ ctxFailsFor: null as string | null }));
+vi.mock("@/lib/mobilization/render", async (orig) => {
+  const real = await orig<typeof import("@/lib/mobilization/render")>();
+  return {
+    ...real,
+    billContext: async (db: Db, billId: string, now?: Date) => {
+      if (billId === ctl.ctxFailsFor) throw new Error("contexto quebrado");
+      return real.billContext(db, billId, now);
+    },
+  };
+});
+
 let db: Db;
 let ana: User;
 let billId: string;
@@ -19,6 +32,7 @@ const T0 = new Date("2026-12-09T12:00:00Z");
 const min = (n: number) => new Date(T0.getTime() + n * 60_000);
 
 beforeEach(async () => {
+  ctl.ctxFailsFor = null;
   db = await createTestDb();
   const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
   ana = { id: a.id, email: a.email, name: a.name, role: "team", mustChangePassword: false };
@@ -192,19 +206,144 @@ test("canal sem remetente configurado: entregas ficam na fila", async () => {
   expect(await dispatchStatus(id)).toBe("na_fila");
 });
 
-test("disparo cancelado com o lote já travado: o resto do lote não é enviado", async () => {
+test("cancelar durante o envio fica enviado; o resto do lote não sai", async () => {
   await companiesWith(3);
   const id = await queued();
   // O primeiro envio cancela o disparo; os outros dois, já travados, não podem sair.
   const email = fake(async () => {
     await cancelDispatch(db, id, T0);
-    return { ok: true, providerId: "x" };
+    return { ok: true, providerId: "msg-1" };
   });
-  await runDeliveryWorker(db, { channels: { email: email.sender }, now: T0, appUrl: APP });
+  const r = await runDeliveryWorker(db, { channels: { email: email.sender }, now: T0, appUrl: APP });
   expect(email.calls).toHaveLength(1);
+  expect(r.sent).toBe(1);
   const all = await rows();
-  expect(all.every((d) => d.status === "cancelado")).toBe(true);
+  const sent = all.filter((d) => d.status === "enviado");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ providerId: "msg-1", lockedUntil: null });
+  expect(sent[0].sentAt!.getTime()).toBe(T0.getTime());
+  expect(all.filter((d) => d.status === "cancelado")).toHaveLength(2);
   expect(await dispatchStatus(id)).toBe("cancelado");
+});
+
+test("trava: uma execução 6 min depois não envia o que outra ainda está enviando", async () => {
+  await companiesWith(3);
+  await queued();
+  let release!: () => void;
+  const paused = new Promise<void>((r) => (release = r));
+  let firstStarted!: () => void;
+  const started = new Promise<void>((r) => (firstStarted = r));
+  const a = fake(async (_m, n) => {
+    if (n === 1) {
+      firstStarted();
+      await paused;
+    }
+    return { ok: true };
+  });
+  const b = fake();
+  const runA = runDeliveryWorker(db, { channels: { email: a.sender }, now: T0, appUrl: APP });
+  await started;
+  // Outra execução, um ciclo depois: as travas de A (relógio do banco) ainda valem.
+  const rb = await runDeliveryWorker(db, { channels: { email: b.sender }, now: min(6), appUrl: APP });
+  expect(b.calls).toHaveLength(0);
+  expect(rb.sent).toBe(0);
+  release();
+  await runA;
+  expect(a.calls).toHaveLength(3);
+  expect(new Set(a.calls.map((c) => c.to)).size).toBe(3);
+  expect((await rows()).every((d) => d.status === "enviado")).toBe(true);
+});
+
+test("trava vencida e tomada por outra execução: a primeira não envia de novo", async () => {
+  await companiesWith(3);
+  await queued();
+  let release!: () => void;
+  const paused = new Promise<void>((r) => (release = r));
+  let firstStarted!: (to: string) => void;
+  const started = new Promise<string>((r) => (firstStarted = r));
+  const a = fake(async (m, n) => {
+    if (n === 1) {
+      firstStarted(m.to);
+      await paused;
+    }
+    return { ok: true };
+  });
+  const b = fake();
+  const runA = runDeliveryWorker(db, { channels: { email: a.sender }, now: T0, appUrl: APP });
+  const inFlight = await started;
+  // Simula as travas das outras duas vencidas: B as assume e envia.
+  const [p] = await db.select().from(companyPeople).where(eq(companyPeople.email, inFlight));
+  const { ne } = await import("drizzle-orm");
+  await db.update(deliveries).set({ lockedUntil: new Date("2000-01-01T00:00:00Z") }).where(ne(deliveries.personId, p.id));
+  await runDeliveryWorker(db, { channels: { email: b.sender }, now: min(6), appUrl: APP });
+  expect(b.calls).toHaveLength(2);
+  release();
+  await runA;
+  expect(a.calls.map((c) => c.to)).toEqual([inFlight]);
+  const all = [...a.calls, ...b.calls].map((c) => c.to);
+  expect(new Set(all).size).toBe(all.length);
+});
+
+test("orçamento de tempo esgotado: solta as travas do resto do lote", async () => {
+  await companiesWith(5);
+  await queued();
+  let t = 0;
+  const email = fake(() => {
+    t += 1000;
+    return { ok: true };
+  });
+  const r = await runDeliveryWorker(db, { channels: { email: email.sender }, now: T0, appUrl: APP, budgetMs: 1500, clock: () => t });
+  expect(r.sent).toBe(2);
+  const left = (await rows()).filter((d) => d.status === "na_fila");
+  expect(left).toHaveLength(3);
+  expect(left.every((d) => d.lockedUntil === null)).toBe(true);
+  // A próxima execução pega o resto na hora.
+  await runDeliveryWorker(db, { channels: { email: email.sender }, now: T0, appUrl: APP });
+  expect(email.calls).toHaveLength(5);
+});
+
+test("erro ao montar uma entrega não impede as outras", async () => {
+  await companiesWith(2);
+  const [other] = await db.insert(bills).values({ house: "senado", type: "PL", number: 8, year: 2026 }).returning();
+  const broken = await queued(["email"], { billId: other.id });
+  const fine = await queued();
+  ctl.ctxFailsFor = other.id;
+  const email = fake();
+  const r = await runDeliveryWorker(db, { channels: { email: email.sender }, now: T0, appUrl: APP });
+  expect(r).toMatchObject({ sent: 2, retried: 2 });
+  const all = await rows();
+  const ofBroken = all.filter((d) => d.dispatchId === broken);
+  expect(ofBroken.every((d) => d.status === "na_fila" && d.attempts === 1 && d.error === "erro interno: contexto quebrado" && d.lockedUntil === null)).toBe(true);
+  expect(all.filter((d) => d.dispatchId === fine).every((d) => d.status === "enviado")).toBe(true);
+  expect(await dispatchStatus(fine)).toBe("concluido");
+});
+
+test("registro do envio falha 3 vezes: não volta para a fila", async () => {
+  await companiesWith(1);
+  await queued();
+  let failUpdates = 0;
+  const flaky = new Proxy(db, {
+    get(target, prop, recv) {
+      if (prop === "update" && failUpdates > 0) {
+        failUpdates--;
+        throw new Error("banco instável");
+      }
+      const v = Reflect.get(target, prop, recv);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  }) as Db;
+  const email = fake(() => {
+    failUpdates = 3;
+    return { ok: true, providerId: "m1" };
+  });
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  await runDeliveryWorker(flaky, { channels: { email: email.sender }, now: T0, appUrl: APP });
+  const [d] = await rows();
+  expect(err.mock.calls.some((c) => String(c[0]).includes(d.id))).toBe(true);
+  err.mockRestore();
+  expect(d).toMatchObject({ status: "falhou", error: "envio feito, registro falhou", providerId: "m1", lockedUntil: null });
+  await runDeliveryWorker(db, { channels: { email: email.sender }, now: min(10), appUrl: APP });
+  expect(email.calls).toHaveLength(1);
 });
 
 test("disparo cancelado depois de travar: o trabalhador não envia", async () => {

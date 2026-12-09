@@ -5,7 +5,8 @@ import { allowedEmails } from "@/db/schema";
 
 let db: Db;
 const sendMail = vi.fn(async (_to: string[], _mail: unknown) => {});
-const worker = vi.fn(async (_db: unknown, _deps: unknown) => ({ sent: 1, failed: 0, retried: 0, skipped: 0 }));
+const summary = async (_db: unknown, _deps: unknown) => ({ sent: 1, failed: 0, retried: 0, skipped: 0 });
+const worker = vi.fn(summary);
 vi.mock("@/lib/db", () => ({ getDb: () => db }));
 vi.mock("@/lib/mail", () => ({ sendMail: (to: string[], mail: unknown) => sendMail(to, mail) }));
 vi.mock("@/lib/data/mobilization/worker", () => ({ runDeliveryWorker: (d: unknown, deps: unknown) => worker(d, deps) }));
@@ -17,7 +18,8 @@ beforeEach(async () => {
   db = await createTestDb();
   await db.insert(allowedEmails).values({ email: "adm@x.org", role: "admin" });
   sendMail.mockClear();
-  worker.mockClear();
+  worker.mockReset();
+  worker.mockImplementation(summary);
   process.env.CRON_SECRET = "segredo";
 });
 
@@ -39,4 +41,11 @@ test("falha da fila: 500 e aviso aos administradores com o nome da rotina", asyn
   expect(r.status).toBe(500);
   expect(sendMail).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(sendMail.mock.calls[0][1])).toContain("mobilização");
+  expect((sendMail.mock.calls[0][1] as { subject: string }).subject).toBe("RelGov: a fila de envio da mobilização falhou");
+});
+
+test("falhas seguidas a cada minuto: um aviso só", async () => {
+  worker.mockRejectedValue(new Error("fila travada"));
+  for (let i = 0; i < 3; i++) expect((await call("Bearer segredo")).status).toBe(500);
+  expect(sendMail).toHaveBeenCalledTimes(1);
 });

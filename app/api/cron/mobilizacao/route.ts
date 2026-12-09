@@ -18,7 +18,12 @@ export async function GET(request: Request) {
     const report = await runDeliveryWorker(getDb(), { channels: channelsFromEnv(), now: new Date(), appUrl });
     return Response.json(report);
   } catch (err) {
-    await reportRoutineFailure(getDb(), { sendMail, appUrl }, "mobilização", err);
+    // Roda a cada minuto: no máximo um aviso por hora, para não inundar a caixa dos administradores.
+    await reportRoutineFailure(getDb(), { sendMail, appUrl }, "mobilização", err, {
+      subject: "RelGov: a fila de envio da mobilização falhou",
+      impact: "As mensagens da mobilização ficam na fila até a rotina voltar a funcionar.",
+      throttleMinutes: 60,
+    });
     return new Response("A rotina falhou.", { status: 500 });
   }
 }

@@ -64,6 +64,26 @@ test("falha da rotina vai por e-mail aos administradores, sem detalhes técnicos
   expect(mail.text).toContain("ECONNRESET");
 });
 
+test("rotina frequente: no máximo um aviso por intervalo, com assunto e efeito próprios", async () => {
+  await db.insert(allowedEmails).values({ email: "adm@x.org", role: "admin" });
+  const sendMail = vi.fn(async () => {});
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 9, 12, m));
+  const opts = (now: Date) => ({ subject: "RelGov: a fila falhou", impact: "As mensagens ficam na fila.", throttleMinutes: 60, now });
+  await reportRoutineFailure(db, { sendMail, appUrl: "x" }, "mobilização", new Error("a"), opts(at(0)));
+  await reportRoutineFailure(db, { sendMail, appUrl: "x" }, "mobilização", new Error("b"), opts(at(1)));
+  await reportRoutineFailure(db, { sendMail, appUrl: "x" }, "mobilização", new Error("c"), opts(at(59)));
+  expect(sendMail).toHaveBeenCalledTimes(1);
+  const [, mail] = sendMail.mock.calls[0] as unknown as [string[], { subject: string; text: string }];
+  expect(mail.subject).toBe("RelGov: a fila falhou");
+  expect(mail.text).toContain("As mensagens ficam na fila.");
+  expect(mail.text).not.toContain("pautas");
+  await reportRoutineFailure(db, { sendMail, appUrl: "x" }, "mobilização", new Error("d"), opts(at(60)));
+  expect(sendMail).toHaveBeenCalledTimes(2);
+  // Outra rotina não é afetada pelo limite desta.
+  await reportRoutineFailure(db, { sendMail, appUrl: "x" }, "agenda", new Error("e"));
+  expect(sendMail).toHaveBeenCalledTimes(3);
+});
+
 test("se nem o e-mail sai, a falha original não se perde", async () => {
   await db.insert(allowedEmails).values({ email: "adm@x.org", role: "admin" });
   const sendMail = vi.fn(async () => { throw new Error("SMTP fora"); });

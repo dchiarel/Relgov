@@ -236,6 +236,12 @@ export const collectorRuns = pgTable('collector_runs', {
   message: text('message').notNull().default(''),
 })
 
+/** Último aviso de falha enviado por rotina: rotinas frequentes avisam no máximo uma vez por intervalo. */
+export const routineAlerts = pgTable('routine_alerts', {
+  routine: text('routine').primaryKey(),
+  lastAlertAt: timestamp('last_alert_at', { withTimezone: true }).notNull(),
+})
+
 export const votings = pgTable(
   'votings',
   {

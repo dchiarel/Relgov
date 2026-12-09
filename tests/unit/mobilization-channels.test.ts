@@ -51,6 +51,8 @@ test("WhatsApp: classificação dos erros, sem vazar o token", async () => {
   expect(await send(403, { error: { code: 10, message: "sem permissão" } })).toMatchObject({ ok: false, permanent: true });
   expect(await send(429, { error: { code: 130429, message: "limite" } })).toMatchObject({ ok: false, permanent: false });
   expect(await send(503, {})).toMatchObject({ ok: false, permanent: false });
+  expect(await send(200, { messages: [] })).toEqual({ ok: false, permanent: true, error: "resposta inesperada da Meta" });
+  expect(await send(200, null)).toEqual({ ok: false, permanent: true, error: "resposta inesperada da Meta" });
   const leaky = await send(401, { error: { code: 190, message: "token SEGREDO expirou" } });
   expect(leaky.ok).toBe(false);
   expect(JSON.stringify(leaky)).not.toContain("SEGREDO");

@@ -1,45 +1,77 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, deliveries, dispatches, messageTemplates, pushSubscriptions } from "@/db/schema";
 import type { Channel } from "@/lib/data/mobilization/audience";
 import { currentConsent } from "@/lib/data/mobilization/companies";
 import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
-import type { ChannelSet, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
+import type { ChannelSender, ChannelSet, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
 
 type Delivery = typeof deliveries.$inferSelect;
 type Dispatch = typeof dispatches.$inferSelect;
 type Template = typeof messageTemplates.$inferSelect;
+/** Entrega travada por esta execução; `lock` é o locked_until gravado, em texto (precisão de microssegundo). */
+type Claimed = { row: Delivery; lock: string };
 
-export type WorkerDeps = { channels: ChannelSet; now: Date; appUrl: string; limits?: Partial<Record<Channel, number>> };
+export type WorkerDeps = {
+  channels: ChannelSet;
+  /** Hora de referência da fila (nextAttemptAt, sentAt, nova tentativa). As travas usam o relógio do banco. */
+  now: Date;
+  appUrl: string;
+  limits?: Partial<Record<Channel, number>>;
+  /** Tempo máximo da execução, em ms (padrão 45 s; a rotina roda a cada minuto e o crontab corta em 55 s). */
+  budgetMs?: number;
+  /** Relógio real para o orçamento de tempo (testes). */
+  clock?: () => number;
+};
 export type WorkerReport = { sent: number; failed: number; retried: number; skipped: number };
 
 /** Por execução (uma por minuto): o WhatsApp tem limite de vazão da Meta, o e-mail do SMTP. */
 const DEFAULT_LIMITS: Record<Channel, number> = { email: 200, whatsapp: 60, push: 300 };
 const CHANNELS: Channel[] = ["email", "whatsapp", "push"];
-const LOCK_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 3;
+const DEFAULT_BUDGET_MS = 45_000;
+// A trava (5 min) é bem maior que o orçamento (45 s) e é renovada antes de cada envio.
+const LOCK_SQL = sql`date_trunc('milliseconds', clock_timestamp()) + interval '5 minutes'`;
 
 /** Trava até `limit` entregas do canal; outra execução ao mesmo tempo pula as travadas. */
-async function claim(db: Db, channel: Channel, limit: number, now: Date): Promise<Delivery[]> {
-  const at = now.toISOString();
-  const until = new Date(now.getTime() + LOCK_MS).toISOString();
+async function claim(db: Db, channel: Channel, limit: number, now: Date): Promise<Claimed[]> {
   const res = (await db.execute(sql`
-    update deliveries set locked_until = ${until}::timestamptz
+    update deliveries set locked_until = ${LOCK_SQL}
     where id in (
       select id from deliveries
-      where status = 'na_fila' and channel = ${channel} and next_attempt_at <= ${at}::timestamptz
-        and (locked_until is null or locked_until < ${at}::timestamptz)
+      where status = 'na_fila' and channel = ${channel} and next_attempt_at <= ${now.toISOString()}::timestamptz
+        and (locked_until is null or locked_until < clock_timestamp())
       order by next_attempt_at
       limit ${limit}
       for update skip locked
     )
-    returning id`)) as unknown as { rows: { id: string }[] };
-  const ids = res.rows.map((r) => r.id);
-  if (!ids.length) return [];
-  return db.select().from(deliveries).where(inArray(deliveries.id, ids)).orderBy(deliveries.nextAttemptAt);
+    returning id, locked_until::text as lock`)) as unknown as { rows: { id: string; lock: string }[] };
+  if (!res.rows.length) return [];
+  const lockById = new Map(res.rows.map((r) => [r.id, r.lock]));
+  const rows = await db.select().from(deliveries).where(inArray(deliveries.id, [...lockById.keys()])).orderBy(deliveries.nextAttemptAt);
+  return rows.map((row) => ({ row, lock: lockById.get(row.id)! }));
 }
 
-/** Atualização final de uma entrega: só vale se ela ainda estiver na fila (um cancelamento vence). */
+/**
+ * Logo antes de enviar: confirma que a trava ainda é desta execução e a renova.
+ * Se outra execução pegou a entrega (trava vencida) ou ela saiu da fila, devolve null e não se envia.
+ */
+async function renew(db: Db, c: Claimed): Promise<string | null> {
+  const res = (await db.execute(sql`
+    update deliveries set locked_until = ${LOCK_SQL}
+    where id = ${c.row.id} and status = 'na_fila' and locked_until = ${c.lock}::timestamptz
+    returning locked_until::text as lock`)) as unknown as { rows: { lock: string }[] };
+  return res.rows[0]?.lock ?? null;
+}
+
+/** Solta a trava de quem foi travado mas não chegou a ser processado (fim do orçamento de tempo). */
+async function release(db: Db, c: Claimed): Promise<void> {
+  await db.execute(sql`
+    update deliveries set locked_until = null
+    where id = ${c.row.id} and status = 'na_fila' and locked_until = ${c.lock}::timestamptz`);
+}
+
+/** Atualização final (exceto sucesso): só vale se a entrega ainda estiver na fila (um cancelamento vence). */
 async function finish(db: Db, id: string, values: Partial<typeof deliveries.$inferInsert>): Promise<boolean> {
   const rows = await db
     .update(deliveries)
@@ -49,18 +81,36 @@ async function finish(db: Db, id: string, values: Partial<typeof deliveries.$inf
   return rows.length > 0;
 }
 
+/**
+ * Registro de um envio feito. Vale também para entrega cancelada no meio do envio: a mensagem saiu,
+ * então fica `enviado` (sent_at nulo impede gravar duas vezes).
+ */
+async function finishSent(db: Db, id: string, now: Date, attempts: number, providerId: string | null): Promise<boolean> {
+  const rows = await db
+    .update(deliveries)
+    .set({ status: "enviado", attempts, sentAt: now, providerId, error: null, lockedUntil: null })
+    .where(and(eq(deliveries.id, id), inArray(deliveries.status, ["na_fila", "cancelado"]), isNull(deliveries.sentAt)))
+    .returning({ id: deliveries.id });
+  return rows.length > 0;
+}
+
 function waApproved(t: Template | null): t is Template & { waName: string; waLanguage: string } {
   return !!t && t.kind === "whatsapp" && t.waStatus === "aprovado" && !!t.waName && !!t.waLanguage;
 }
 
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 /**
  * Esvazia a fila de envio: por canal com remetente configurado, trava um lote, confere de novo
- * consentimento e situação, envia e registra o resultado. Depois atualiza a situação dos disparos.
+ * cancelamento, consentimento e situação, envia e registra o resultado. Uma entrega com erro não
+ * derruba as outras. Ao fim, atualiza a situação dos disparos.
  */
 export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<WorkerReport> {
   const report: WorkerReport = { sent: 0, failed: 0, retried: 0, skipped: 0 };
   const { now, appUrl } = deps;
   const limits = { ...DEFAULT_LIMITS, ...deps.limits };
+  const clock = deps.clock ?? Date.now;
+  const deadline = clock() + (deps.budgetMs ?? DEFAULT_BUDGET_MS);
   const billCtx = new Map<string, RenderContext>();
   const templates = new Map<string, Template | null>();
 
@@ -81,140 +131,193 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
   const fail = async (id: string, attempts: number, error: string) => {
     if (await finish(db, id, { status: "falhou", attempts, error })) report.failed++;
   };
+  const retryOrFail = async (id: string, attempts: number, error: string) => {
+    if (attempts >= MAX_ATTEMPTS) return fail(id, attempts, error);
+    const nextAttemptAt = new Date(now.getTime() + 2 ** attempts * 60_000);
+    if (await finish(db, id, { attempts, nextAttemptAt, error })) report.retried++;
+  };
 
-  for (const channel of CHANNELS) {
-    const sender = deps.channels[channel];
-    if (!sender) continue;
-    const batch = await claim(db, channel, limits[channel], now);
-    for (const del of batch) {
-      // Relido a cada entrega: o disparo pode ter sido cancelado enquanto o lote estava travado.
-      const [dispatch] = await db.select().from(dispatches).where(eq(dispatches.id, del.dispatchId));
-      if (!dispatch || dispatch.status === "cancelado") {
-        await skip(del.id, "disparo cancelado");
-        continue;
-      }
-      const [person] = await db.select().from(companyPeople).where(eq(companyPeople.id, del.personId));
-      const [company] = await db.select().from(companies).where(eq(companies.id, del.companyId));
-      if (!person || !company || company.status === "descadastrado") {
-        await skip(del.id, "empresa descadastrada");
-        continue;
-      }
-      if (!(await currentConsent(db, del.personId, channel))) {
-        await skip(del.id, "consentimento revogado");
-        continue;
-      }
-
-      const click = `${appUrl}/m/c/${del.token}`;
-      const unsubscribe = `${appUrl}/m/sair/${del.token}`;
-      const ctx: RenderContext = { ...(await contextFor(dispatch)), empresa: company.tradeName || company.legalName, pessoa: person.name };
-      const attempts = del.attempts + 1;
-
-      let messages: OutboundMessage[];
-      let subscriptionIds: string[] = [];
+  /**
+   * Envio feito: grava o resultado, com até 3 tentativas. Se ainda assim não gravar, tenta marcar
+   * `falhou` com "envio feito, registro falhou" para a entrega não voltar à fila (e não sair de novo).
+   * Se nem isso gravar (banco fora), registra o id no log: a trava vence em 5 min e ela pode sair outra vez.
+   */
+  const recordSent = async (id: string, attempts: number, providerId: string | null) => {
+    for (let i = 0; i < 3; i++) {
       try {
-        if (channel === "email") {
-          if (!person.email || person.invalidEmail) {
-            await skip(del.id, "e-mail inválido");
-            continue;
-          }
-          const mail = renderEmail(dispatch.subject ?? "", dispatch.body, ctx, { click, unsubscribe });
-          messages = [
-            {
-              channel,
-              to: person.email,
-              subject: mail.subject,
-              text: mail.text,
-              html: mail.html,
-              headers: { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-            },
-          ];
-        } else if (channel === "whatsapp") {
-          if (!person.phone || person.invalidPhone) {
-            await skip(del.id, "telefone inválido");
-            continue;
-          }
-          const t = await templateFor(dispatch.templateId);
-          if (!waApproved(t)) {
-            await fail(del.id, attempts, "modelo do WhatsApp não aprovado");
-            continue;
-          }
-          const filled = { ...ctx, link: click };
-          messages = [
-            {
-              channel,
-              to: person.phone,
-              text: renderText(dispatch.body, filled),
-              waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => filled[f as keyof RenderContext] ?? "") },
-            },
-          ];
-        } else {
-          const subs = await db
-            .select()
-            .from(pushSubscriptions)
-            .where(and(eq(pushSubscriptions.companyId, del.companyId), eq(pushSubscriptions.active, true)));
-          if (!subs.length) {
-            await skip(del.id, "nenhuma inscrição de notificação ativa");
-            continue;
-          }
-          const filled = { ...ctx, link: click };
-          const title = renderText(dispatch.subject || "Fecomércio-RS", filled).replace(/\s+/g, " ").trim();
-          const text = renderText(dispatch.body, filled).trim();
-          subscriptionIds = subs.map((s) => s.id);
-          messages = subs.map((s) => ({
-            channel,
-            to: JSON.stringify({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }),
-            subject: title,
-            text,
-            url: click,
-          }));
-        }
+        if (await finishSent(db, id, now, attempts, providerId)) report.sent++;
+        return;
       } catch (err) {
-        // Erro ao montar a mensagem: trata como falha temporária.
-        await retryOrFail(del.id, attempts, `erro ao montar a mensagem: ${err instanceof Error ? err.message : String(err)}`);
-        continue;
+        if (i === 2) console.error(`Mobilização: entrega ${id} enviada, mas o registro falhou:`, err);
       }
+    }
+    try {
+      await db
+        .update(deliveries)
+        .set({ status: "falhou", attempts, providerId, error: "envio feito, registro falhou", lockedUntil: null })
+        .where(and(eq(deliveries.id, id), inArray(deliveries.status, ["na_fila", "cancelado"])));
+    } catch (err) {
+      console.error(`Mobilização: entrega ${id} SUSPEITA (enviada e sem registro; pode sair de novo):`, err);
+    }
+  };
+
+  /** Monta as mensagens de uma entrega; null = já resolvida sem enviar. */
+  const build = async (del: Delivery, channel: Channel, attempts: number): Promise<{ messages: OutboundMessage[]; subscriptionIds: string[]; personId: string } | null> => {
+    // Relido a cada entrega: o disparo pode ter sido cancelado enquanto o lote estava travado.
+    const [dispatch] = await db.select().from(dispatches).where(eq(dispatches.id, del.dispatchId));
+    if (!dispatch || dispatch.status === "cancelado") {
+      await skip(del.id, "disparo cancelado");
+      return null;
+    }
+    const [person] = await db.select().from(companyPeople).where(eq(companyPeople.id, del.personId));
+    const [company] = await db.select().from(companies).where(eq(companies.id, del.companyId));
+    if (!person || !company || company.status === "descadastrado") {
+      await skip(del.id, "empresa descadastrada");
+      return null;
+    }
+    if (!(await currentConsent(db, del.personId, channel))) {
+      await skip(del.id, "consentimento revogado");
+      return null;
+    }
+
+    const click = `${appUrl}/m/c/${del.token}`;
+    const unsubscribe = `${appUrl}/m/sair/${del.token}`;
+    const ctx: RenderContext = { ...(await contextFor(dispatch)), empresa: company.tradeName || company.legalName, pessoa: person.name };
+    const filled = { ...ctx, link: click };
+
+    if (channel === "email") {
+      if (!person.email || person.invalidEmail) {
+        await skip(del.id, "e-mail inválido");
+        return null;
+      }
+      const mail = renderEmail(dispatch.subject ?? "", dispatch.body, ctx, { click, unsubscribe });
+      return {
+        personId: person.id,
+        subscriptionIds: [],
+        messages: [
+          {
+            channel,
+            to: person.email,
+            subject: mail.subject,
+            text: mail.text,
+            html: mail.html,
+            headers: { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+          },
+        ],
+      };
+    }
+    if (channel === "whatsapp") {
+      if (!person.phone || person.invalidPhone) {
+        await skip(del.id, "telefone inválido");
+        return null;
+      }
+      const t = await templateFor(dispatch.templateId);
+      if (!waApproved(t)) {
+        await fail(del.id, attempts, "modelo do WhatsApp não aprovado");
+        return null;
+      }
+      return {
+        personId: person.id,
+        subscriptionIds: [],
+        messages: [
+          {
+            channel,
+            to: person.phone,
+            text: renderText(dispatch.body, filled),
+            waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => filled[f as keyof RenderContext] ?? "") },
+          },
+        ],
+      };
+    }
+    const subs = await db
+      .select()
+      .from(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.companyId, del.companyId), eq(pushSubscriptions.active, true)));
+    if (!subs.length) {
+      await skip(del.id, "nenhuma inscrição de notificação ativa");
+      return null;
+    }
+    const title = renderText(dispatch.subject || "Fecomércio-RS", filled).replace(/\s+/g, " ").trim();
+    const text = renderText(dispatch.body, filled).trim();
+    return {
+      personId: person.id,
+      subscriptionIds: subs.map((s) => s.id),
+      messages: subs.map((s) => ({
+        channel,
+        to: JSON.stringify({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }),
+        subject: title,
+        text,
+        url: click,
+      })),
+    };
+  };
+
+  const processOne = async (c: Claimed, channel: Channel, sender: ChannelSender) => {
+    const del = c.row;
+    const attempts = del.attempts + 1;
+    let sent = false;
+    try {
+      const built = await build(del, channel, attempts);
+      if (!built) return;
+      if (!(await renew(db, c))) return; // outra execução assumiu a entrega, ou ela saiu da fila
 
       const results: SendResult[] = [];
-      for (const m of messages) {
+      for (const m of built.messages) {
         try {
           results.push(await sender.send(m));
         } catch (err) {
-          results.push({ ok: false, permanent: false, error: err instanceof Error ? err.message : String(err) });
+          results.push({ ok: false, permanent: false, error: message(err) });
         }
+      }
+
+      const ok = results.find((r) => r.ok);
+      if (ok) {
+        sent = true;
+        await recordSent(del.id, attempts, ok.providerId ?? null);
       }
 
       // Push: a inscrição que sumiu é desativada, qualquer que seja o resultado das outras.
       if (channel === "push") {
-        const gone = subscriptionIds.filter((_, i) => {
+        const gone = built.subscriptionIds.filter((_, i) => {
           const r = results[i];
           return !r.ok && r.permanent && r.invalidRecipient;
         });
         if (gone.length) await db.update(pushSubscriptions).set({ active: false }).where(inArray(pushSubscriptions.id, gone));
       }
+      if (ok) return;
 
-      const ok = results.find((r) => r.ok);
-      if (ok) {
-        if (await finish(db, del.id, { status: "enviado", attempts, sentAt: now, providerId: ok.providerId ?? null, error: null })) report.sent++;
-        continue;
-      }
       const failures = results.filter((r): r is Extract<SendResult, { ok: false }> => !r.ok);
       const temporary = failures.find((r) => !r.permanent);
-      if (temporary) {
-        await retryOrFail(del.id, attempts, temporary.error);
-        continue;
-      }
+      if (temporary) return await retryOrFail(del.id, attempts, temporary.error);
       const first = failures[0];
       await fail(del.id, attempts, first.error);
       // Só a falha que é do endereço o invalida; um erro de conteúdo ou de conta não.
-      if (first.invalidRecipient && channel === "email") await db.update(companyPeople).set({ invalidEmail: true }).where(eq(companyPeople.id, person.id));
-      if (first.invalidRecipient && channel === "whatsapp") await db.update(companyPeople).set({ invalidPhone: true }).where(eq(companyPeople.id, person.id));
+      if (first.invalidRecipient && channel === "email") await db.update(companyPeople).set({ invalidEmail: true }).where(eq(companyPeople.id, built.personId));
+      if (first.invalidRecipient && channel === "whatsapp") await db.update(companyPeople).set({ invalidPhone: true }).where(eq(companyPeople.id, built.personId));
+    } catch (err) {
+      // Erro inesperado nesta entrega (montagem, banco...): falha temporária, e as outras seguem.
+      // Depois de um envio feito, nunca volta à fila por aqui (recordSent já tratou o registro).
+      if (sent) return console.error(`Mobilização: erro depois do envio da entrega ${del.id}:`, err);
+      try {
+        await retryOrFail(del.id, attempts, `erro interno: ${message(err)}`);
+      } catch (inner) {
+        console.error(`Mobilização: não foi possível registrar a falha da entrega ${del.id}:`, inner);
+      }
     }
-  }
+  };
 
-  async function retryOrFail(id: string, attempts: number, error: string) {
-    if (attempts >= MAX_ATTEMPTS) return fail(id, attempts, error);
-    const nextAttemptAt = new Date(now.getTime() + 2 ** attempts * 60_000);
-    if (await finish(db, id, { attempts, nextAttemptAt, error })) report.retried++;
+  for (const channel of CHANNELS) {
+    const sender = deps.channels[channel];
+    if (!sender || clock() >= deadline) continue;
+    const batch = await claim(db, channel, limits[channel], now);
+    for (let i = 0; i < batch.length; i++) {
+      if (clock() >= deadline) {
+        // Fim do orçamento: o resto do lote volta para a fila na hora, para a próxima execução.
+        for (const rest of batch.slice(i)) await release(db, rest);
+        break;
+      }
+      await processOne(batch[i], channel, sender);
+    }
   }
 
   await updateDispatches(db);

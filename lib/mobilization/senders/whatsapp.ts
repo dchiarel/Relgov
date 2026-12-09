@@ -38,11 +38,15 @@ export function whatsappSender(cfg: { phoneNumberId: string; token: string }, fe
         messages?: { id: string }[];
         error?: { code?: number; message?: string };
       } | null;
-      if (res.ok && json?.messages?.[0]?.id) return { ok: true, providerId: json.messages[0].id };
+      if (res.ok) {
+        if (json?.messages?.[0]?.id) return { ok: true, providerId: json.messages[0].id };
+        // 200 sem id: a Meta pode ter aceitado; tentar de novo arriscaria mensagem duplicada.
+        return { ok: false, permanent: true, error: "resposta inesperada da Meta" };
+      }
       const code = json?.error?.code;
       const error = `WhatsApp ${res.status}${code ? ` (${code})` : ""}: ${(json?.error?.message ?? "sem detalhes").slice(0, 300)}`.replaceAll(cfg.token, "***");
       if (code && PERMANENT.has(code)) return { ok: false, permanent: true, error, ...(BAD_NUMBER.has(code) && { invalidRecipient: true }) };
-      if (res.status === 429 || res.status >= 500 || res.ok) return { ok: false, permanent: false, error };
+      if (res.status === 429 || res.status >= 500) return { ok: false, permanent: false, error };
       return { ok: false, permanent: true, error };
     },
   };

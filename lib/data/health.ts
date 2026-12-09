@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { allowedEmails, collectorRuns } from "@/db/schema";
+import { allowedEmails, collectorRuns, routineAlerts } from "@/db/schema";
 import type { Mail } from "@/lib/mail";
 
 /** A rotina roda todo dia às 6h; passou de 26 horas sem rodar, algo parou. */
@@ -61,13 +61,38 @@ export async function reportRoutineFailure(
   deps: { sendMail: (to: string[], mail: Mail) => Promise<void>; appUrl: string },
   routine: string,
   err: unknown,
+  opts: {
+    /** Assunto do e-mail (padrão: o da rotina diária). */
+    subject?: string;
+    /** Frase sobre o efeito da falha (padrão: a das pautas e avisos). */
+    impact?: string;
+    /** Rotina frequente: no máximo um aviso a cada tantos minutos (data guardada em routine_alerts). */
+    throttleMinutes?: number;
+    now?: Date;
+  } = {},
 ): Promise<void> {
   const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   console.error(`Rotina ${routine} falhou:`, err);
   try {
+    if (opts.throttleMinutes) {
+      const now = opts.now ?? new Date();
+      const cutoff = new Date(now.getTime() - opts.throttleMinutes * 60_000);
+      // Atômico: só a execução que consegue gravar a nova data avisa.
+      const won = await db
+        .insert(routineAlerts)
+        .values({ routine, lastAlertAt: now })
+        .onConflictDoUpdate({
+          target: routineAlerts.routine,
+          set: { lastAlertAt: now },
+          setWhere: sql`${routineAlerts.lastAlertAt} <= ${cutoff.toISOString()}::timestamptz`,
+        })
+        .returning({ routine: routineAlerts.routine });
+      if (!won.length) return;
+    }
     const admins = (await db.select({ email: allowedEmails.email }).from(allowedEmails).where(eq(allowedEmails.role, "admin"))).map((a) => a.email);
-    const text = `A rotina "${routine}" do RelGov falhou e não terminou.\n\nErro: ${detail}\n\nAs pautas e os avisos deste ciclo podem não ter sido atualizados. Confira o registro em /var/log/relgov/cron.log no servidor.\n\n${deps.appUrl}`;
-    await deps.sendMail(admins, { subject: "RelGov: a rotina diária falhou", text, html: `<p>${text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!).replace(/\n/g, "<br>")}</p>` });
+    const impact = opts.impact ?? "As pautas e os avisos deste ciclo podem não ter sido atualizados.";
+    const text = `A rotina "${routine}" do RelGov falhou e não terminou.\n\nErro: ${detail}\n\n${impact} Confira o registro em /var/log/relgov/cron.log no servidor.\n\n${deps.appUrl}`;
+    await deps.sendMail(admins, { subject: opts.subject ?? "RelGov: a rotina diária falhou", text, html: `<p>${text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!).replace(/\n/g, "<br>")}</p>` });
   } catch (mailErr) {
     console.error("Também não foi possível avisar os administradores:", mailErr);
   }

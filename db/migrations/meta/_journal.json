@@ -155,6 +155,13 @@
       "when": 1796783723764,
       "tag": "0021_glorious_hairball",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796788688249,
+      "tag": "0022_routine_alerts",
+      "breakpoints": true
     }
   ]
 }

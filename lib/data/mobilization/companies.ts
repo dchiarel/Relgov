@@ -145,7 +145,7 @@ export async function currentConsent(db: Db, personId: string, channel: Channel)
     .select({ granted: consents.granted })
     .from(consents)
     .where(and(eq(consents.personId, personId), eq(consents.channel, channel)))
-    .orderBy(desc(consents.at))
+    .orderBy(desc(consents.at), desc(consents.id))
     .limit(1);
   return row?.granted ?? false;
 }
@@ -158,7 +158,7 @@ async function currentConsents(db: Db, personIds: string[]): Promise<Map<string,
     .selectDistinctOn([consents.personId, consents.channel], { personId: consents.personId, channel: consents.channel, granted: consents.granted })
     .from(consents)
     .where(inArray(consents.personId, personIds))
-    .orderBy(consents.personId, consents.channel, desc(consents.at));
+    .orderBy(consents.personId, consents.channel, desc(consents.at), desc(consents.id));
   for (const r of rows) out.get(r.personId)![r.channel as Channel] = r.granted;
   return out;
 }
