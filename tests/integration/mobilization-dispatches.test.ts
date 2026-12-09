@@ -85,6 +85,18 @@ test("confirmar duas vezes: a segunda lança e não duplica entregas", async () 
   expect(d).toMatchObject({ status: "na_fila", sentBy: ana.id });
   expect(d.sentAt!.getTime()).toBe(now.getTime());
   expect(d.counts).toMatchObject({ companies: 2, total: 2, byChannel: { email: 2 } });
+  const c = d.counts as { byChannel: Record<string, number> };
+  expect(Object.values(c.byChannel).reduce((a, b) => a + b, 0)).toBe(r.queued);
+});
+
+test("confirmar sem destinatários: vai direto a concluido", async () => {
+  const id = await draft();
+  const now = new Date("2026-12-08T12:00:00Z");
+  expect(await confirmDispatch(db, ana, id, now)).toEqual({ queued: 0 });
+  const [d] = await db.select().from(dispatches);
+  expect(d).toMatchObject({ status: "concluido", sentBy: ana.id });
+  expect(d.sentAt!.getTime()).toBe(now.getTime());
+  expect(d.counts).toMatchObject({ companies: 0, total: 0 });
 });
 
 test("confirmações simultâneas enfileiram uma vez", async () => {
@@ -110,6 +122,13 @@ test("cancelar: na_fila vira cancelado e enviado é preservado", async () => {
   expect(d.cancelledAt).not.toBeNull();
 });
 
+async function draftWithLink() {
+  const sent: OutboundMessage[] = [];
+  const id = await draft({ body: "Veja {{link}}" });
+  await sendTest(db, ana, id, { channels: { email: { async send(m) { sent.push(m); return { ok: true as const }; } } } });
+  return `|${sent[0].text}`;
+}
+
 test("sendTest: e-mail ao usuário com [TESTE], sem entregas; WhatsApp só com WA_TEST_PHONE", async () => {
   const sent: OutboundMessage[] = [];
   const fake = { async send(m: OutboundMessage) { sent.push(m); return { ok: true as const }; } };
@@ -121,6 +140,10 @@ test("sendTest: e-mail ao usuário com [TESTE], sem entregas; WhatsApp só com W
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ channel: "email", to: "ana@x.org" });
   expect(sent[0].subject).toBe("[TESTE] Assunto");
+  expect(sent[0].text).toContain("/m/sair/teste");
+  expect(sent[0].html).toContain("/m/sair/teste");
+  const [, cli] = (await draftWithLink()).split("|");
+  expect(cli).toContain("/m/c/teste");
   expect(await db.select().from(deliveries)).toHaveLength(0);
   process.env.WA_TEST_PHONE = "5551999990000";
   const r2 = await sendTest(db, ana, id, { channels });
@@ -146,7 +169,7 @@ test("relatório: clicado, falhou com motivos, descadastros e votaramDepois", as
     { ...ev, companyId: c0.id, at: after },
     { ...ev, companyId: c0.id, at: after },
     { ...ev, companyId: c1.id, at: before },
-    { ...ev, companyId: c2.id, at: after }, // c2 também recebeu (e-mail sem consentimento? tem) -> conta
+    { ...ev, companyId: c2.id, at: after }, // c2 também recebeu o disparo e votou depois
   ]);
   const rep = await getDispatchReport(db, id);
   expect(rep.channels.email).toMatchObject({ na_fila: 1, enviado: 1, entregue: 1, lido: 1, clicado: 1, falhou: 1 });

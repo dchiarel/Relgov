@@ -3,7 +3,7 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { billInterests, deliveries, dispatches, messageTemplates, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { countAudience, resolveAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
+import { resolveAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
 import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
 import type { ChannelSet, ChannelState, OutboundMessage } from "@/lib/mobilization/channels";
 
@@ -88,7 +88,6 @@ export async function confirmDispatch(db: Db, user: User, id: string, now: Date)
     const channels = claimed.channels as Channel[];
     const filter = claimed.audience as AudienceFilter;
     const recipients = await resolveAudience(t, filter, channels);
-    const counts = await countAudience(t, filter, channels);
     let queued = 0;
     for (let i = 0; i < recipients.length; i += 500) {
       const chunk = recipients.slice(i, i + 500).map((r) => ({
@@ -102,7 +101,14 @@ export async function confirmDispatch(db: Db, user: User, id: string, now: Date)
       const inserted = await t.insert(deliveries).values(chunk).onConflictDoNothing().returning({ id: deliveries.id });
       queued += inserted.length;
     }
-    await t.update(dispatches).set({ counts: { ...counts, total: queued } }).where(eq(dispatches.id, id));
+    const byChannel: Record<Channel, number> = { whatsapp: 0, email: 0, push: 0 };
+    for (const r of recipients) byChannel[r.channel]++;
+    const counts = { companies: new Set(recipients.map((r) => r.companyId)).size, byChannel, total: queued };
+    // Sem destinatários não há o que enviar: o disparo já nasce concluído.
+    await t
+      .update(dispatches)
+      .set(queued === 0 ? { counts, status: "concluido" } : { counts })
+      .where(eq(dispatches.id, id));
     return { queued };
   });
 }
@@ -145,7 +151,7 @@ export async function sendTest(
     const sender = deps.channels[channel];
     let msg: OutboundMessage | null = null;
     if (channel === "email" && sender) {
-      const mail = renderEmail(d.subject ?? "", d.body, ctx, { click: `${base}/r/teste`, unsubscribe: `${base}/descadastro/teste` });
+      const mail = renderEmail(d.subject ?? "", d.body, ctx, { click: `${base}/m/c/teste`, unsubscribe: `${base}/m/sair/teste` });
       msg = { channel, to: user.email, subject: `[TESTE] ${mail.subject}`, text: mail.text, html: mail.html };
     } else if (channel === "whatsapp" && sender && process.env.WA_TEST_PHONE) {
       const [t] = d.templateId ? await db.select().from(messageTemplates).where(eq(messageTemplates.id, d.templateId)) : [];
