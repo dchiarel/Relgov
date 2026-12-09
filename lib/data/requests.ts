@@ -1,4 +1,4 @@
-import { and, asc, between, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { bills, cmsActions, contactBills, contactParties, contacts, legislators, stakeholders, users, votes, votings } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
@@ -9,7 +9,10 @@ import { classifyCmsDescription, isRequestKind, REQUEST_KINDS, type RequestKind 
 
 export type Tally = { yes: number; no: number; pending: number };
 export type PersonTally = { legislatorId: string | null; stakeholderId: string | null; name: string; house: string | null; party: string | null } & Tally & { fromCms: number };
-export type RequestStats = { total: Tally; byKind: ({ kind: RequestKind } & Tally)[]; byPerson: PersonTally[] };
+/** `pendingFromCms`: parte de `total.pending` que veio do CMS antigo (não dá para responder no RelGov). */
+export type RequestStats = { total: Tally; pendingFromCms: number; byKind: ({ kind: RequestKind } & Tally)[]; byPerson: PersonTally[] };
+/** Filtro por pessoa (página Pedidos aberta a partir do cartão da pessoa). */
+export type PersonFilter = { legislatorId?: string; stakeholderId?: string };
 
 /** Casa da ação do CMS → Casa no RelGov (para o filtro, quando a ação não tem parlamentar ligado). */
 const HOUSE_BY_TEXT: Record<string, House> = { "CAMARA DEPUTADOS": "camara", SENADO: "senado", "ASSEMBLEIA LEGISLATIVA": "alrs" };
@@ -19,6 +22,8 @@ const PREFIX = /^(DEP\.?|DEPUTAD[OA]|SEN\.?|SENADOR[A]?)\s+/;
 const nameKey = (s: string) => fold(s).replace(PREFIX, "").trim();
 
 const hasCounts = sql`${cmsActions.yes} + ${cmsActions.no} + ${cmsActions.pending} > 0`;
+/** Reunião cancelada: o pedido não chegou a ser feito. */
+const notCancelled = ne(contacts.status, "cancelled");
 const empty = (): Tally => ({ yes: 0, no: 0, pending: 0 });
 
 /**
@@ -60,6 +65,8 @@ export async function linkCmsRequests(db: Db): Promise<{ classified: number; lin
 }
 
 type Row = { kind: RequestKind; result: Tally; person: Omit<PersonTally, keyof Tally | "fromCms"> | null; house: string | null; fromCms: boolean };
+const matchesPerson = (p: { legislatorId: string | null; stakeholderId: string | null } | null, f: PersonFilter) =>
+  (!f.legislatorId || p?.legislatorId === f.legislatorId) && (!f.stakeholderId || p?.stakeholderId === f.stakeholderId);
 
 async function contactRows(db: Db, where: ReturnType<typeof and>): Promise<Row[]> {
   const rows = await db
@@ -77,7 +84,7 @@ async function contactRows(db: Db, where: ReturnType<typeof and>): Promise<Row[]
     .innerJoin(contacts, eq(contacts.id, contactParties.contactId))
     .leftJoin(legislators, eq(legislators.id, contactParties.legislatorId))
     .leftJoin(stakeholders, eq(stakeholders.id, contactParties.stakeholderId))
-    .where(and(isNotNull(contacts.requestKind), isNotNull(contactParties.requestResult), where));
+    .where(and(isNotNull(contacts.requestKind), notCancelled, isNotNull(contactParties.requestResult), where));
   return rows.map((r) => ({
     kind: r.kind as RequestKind,
     result: { yes: r.result === "atendeu" ? 1 : 0, no: r.result === "nao_atendeu" ? 1 : 0, pending: r.result === "aguardando" ? 1 : 0 },
@@ -128,17 +135,19 @@ const add = (t: Tally, r: Tally) => {
  * Taxa de pedidos no período: registros (data do contato) mais o histórico do CMS (data da ação).
  * Com `house`, só pedidos a parlamentares daquela Casa (stakeholders e outros ficam de fora).
  */
-export async function requestStats(db: Db, _user: User, opts: { from: string; to: string; house?: House }): Promise<RequestStats> {
+export async function requestStats(db: Db, _user: User, opts: { from: string; to: string; house?: House } & PersonFilter): Promise<RequestStats> {
   const rows = [
     ...(await contactRows(db, and(between(contacts.contactDate, opts.from, opts.to)))),
     ...(await cmsRows(db, and(between(cmsActions.actionDate, opts.from, opts.to)))),
-  ].filter((r) => !opts.house || r.house === opts.house);
+  ].filter((r) => (!opts.house || r.house === opts.house) && matchesPerson(r.person, opts));
 
   const total = empty();
+  let pendingFromCms = 0;
   const kinds = new Map<RequestKind, Tally>();
   const people = new Map<string, PersonTally>();
   for (const r of rows) {
     add(total, r.result);
+    if (r.fromCms) pendingFromCms += r.result.pending;
     if (!kinds.has(r.kind)) kinds.set(r.kind, empty());
     add(kinds.get(r.kind)!, r.result);
     if (r.person) {
@@ -151,6 +160,7 @@ export async function requestStats(db: Db, _user: User, opts: { from: string; to
   }
   return {
     total,
+    pendingFromCms,
     byKind: REQUEST_KINDS.filter((k) => kinds.has(k)).map((kind) => ({ kind, ...kinds.get(kind)! })),
     byPerson: [...people.values()].sort((a, b) => b.yes + b.no - (a.yes + a.no) || a.name.localeCompare(b.name, "pt-BR")),
   };
@@ -179,8 +189,15 @@ export type AwaitingRequest = {
   authorName: string;
 };
 
-/** Pessoas com pedido aguardando resposta, do registro mais antigo para o mais novo. */
-export async function listAwaitingRequests(db: Db, _user: User, opts: { limit?: number } = {}): Promise<AwaitingRequest[]> {
+/**
+ * Pessoas com pedido aguardando resposta, do registro mais antigo para o mais novo. Os filtros seguem os
+ * da página Pedidos: com `house`, só parlamentares daquela Casa.
+ */
+export async function listAwaitingRequests(
+  db: Db,
+  _user: User,
+  opts: { limit?: number; house?: House; from?: string; to?: string } & PersonFilter = {},
+): Promise<AwaitingRequest[]> {
   const rows = await db
     .select({
       partyId: contactParties.id,
@@ -198,7 +215,18 @@ export async function listAwaitingRequests(db: Db, _user: User, opts: { limit?: 
     .innerJoin(users, eq(users.id, contacts.authorId))
     .leftJoin(legislators, eq(legislators.id, contactParties.legislatorId))
     .leftJoin(stakeholders, eq(stakeholders.id, contactParties.stakeholderId))
-    .where(and(isNotNull(contacts.requestKind), eq(contactParties.requestResult, "aguardando")))
+    .where(
+      and(
+        isNotNull(contacts.requestKind),
+        notCancelled,
+        eq(contactParties.requestResult, "aguardando"),
+        opts.house ? eq(legislators.house, opts.house) : undefined,
+        opts.from ? gte(contacts.contactDate, opts.from) : undefined,
+        opts.to ? lte(contacts.contactDate, opts.to) : undefined,
+        opts.legislatorId ? eq(contactParties.legislatorId, opts.legislatorId) : undefined,
+        opts.stakeholderId ? eq(contactParties.stakeholderId, opts.stakeholderId) : undefined,
+      ),
+    )
     .orderBy(asc(contacts.contactDate), asc(contacts.createdAt), asc(contactParties.id))
     .limit(opts.limit ?? 100);
   const ids = [...new Set(rows.map((r) => r.contactId))];
@@ -261,7 +289,7 @@ export async function voteRequestSuggestions(db: Db, _user: User, billId: string
     .innerJoin(contactBills, and(eq(contactBills.contactId, contacts.id), eq(contactBills.billId, billId)))
     .innerJoin(legislators, eq(legislators.id, contactParties.legislatorId))
     .innerJoin(users, eq(users.id, contacts.authorId))
-    .where(and(inArray(contacts.requestKind, ["voto_comissao", "voto_plenario"]), eq(contactParties.requestResult, "aguardando")))
+    .where(and(inArray(contacts.requestKind, ["voto_comissao", "voto_plenario"]), notCancelled, eq(contactParties.requestResult, "aguardando")))
     .orderBy(asc(contacts.contactDate), asc(contactParties.id));
   const out: VoteSuggestion[] = [];
   for (const p of open) {

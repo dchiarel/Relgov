@@ -88,7 +88,7 @@ export default async function StakeholderPage({ params, searchParams }: { params
         {s.notes && <p className="mt-2 whitespace-pre-line">{s.notes}</p>}
         {requests.yes + requests.no + requests.pending > 0 && (
           <p className="mt-2 text-sm">
-            <Link href="/pedidos" className="font-medium text-ink hover:text-brand hover:underline">
+            <Link href={`/pedidos?stakeholder=${s.id}&periodo=tudo`} className="font-medium text-ink hover:text-brand hover:underline">
               Pedidos atendidos
             </Link>
             : <span className="tabular font-semibold text-ink">{requestRate === null ? "poucos dados" : `${requestRate}%`}</span>{" "}

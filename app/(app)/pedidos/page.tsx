@@ -6,13 +6,14 @@ import { requireUser } from "@/lib/auth/guard";
 import { listAwaitingRequests, requestStats, type Tally } from "@/lib/data/requests";
 import { todayInSaoPaulo } from "@/lib/dates";
 import { formatDate, houseLabel } from "@/lib/labels";
-import { REQUEST_KIND_LABEL, successRate } from "@/lib/requests/kinds";
+import { PERSON_ORDERS, REQUEST_KIND_LABEL, sortPeople, successRate, type PersonOrder } from "@/lib/requests/kinds";
+import { isUuid } from "@/lib/ids";
 import { HOUSES, HOUSE_LABEL, type House } from "@/lib/sources/types";
 import { RequestResultButtons } from "@/components/request-result";
 import { LegislatorAvatar } from "@/components/legislator-avatar";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
-import { EmptyState } from "@/components/ui/feedback";
+import { EmptyState, Notice } from "@/components/ui/feedback";
 import { PageHeader, Panel, RowList } from "@/components/ui/layout";
 
 export const metadata = { title: "Pedidos" };
@@ -56,16 +57,26 @@ function RateMeter({ t }: { t: Tally }) {
   );
 }
 
-export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ periodo?: string; casa?: string }> }) {
+export default async function RequestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string; casa?: string; ordem?: string; parlamentar?: string; stakeholder?: string }>;
+}) {
   const user = await requireUser();
-  const { periodo = "12m", casa = "" } = await searchParams;
+  const { periodo = "12m", casa = "", ordem = "respondidos", parlamentar = "", stakeholder = "" } = await searchParams;
   const period: Period = periodo in PERIODS ? (periodo as Period) : "12m";
   const house = HOUSES.includes(casa as House) ? (casa as House) : undefined;
+  const order: PersonOrder = ordem in PERSON_ORDERS ? (ordem as PersonOrder) : "respondidos";
+  // Aberta a partir do cartão de uma pessoa: só os pedidos dela.
+  const person = isUuid(parlamentar) ? { legislatorId: parlamentar } : isUuid(stakeholder) ? { stakeholderId: stakeholder } : {};
   const today = todayInSaoPaulo();
   const db = getDb();
-  const [stats, awaiting] = await Promise.all([requestStats(db, user, { from: periodStart(today, period), to: today, house }), listAwaitingRequests(db, user)]);
+  const filters = { from: periodStart(today, period), to: today, house, ...person };
+  const [stats, awaiting] = await Promise.all([requestStats(db, user, filters), listAwaitingRequests(db, user, filters)]);
   const { total } = stats;
   const rate = successRate(total.yes, total.no);
+  const people = sortPeople(stats.byPerson, order);
+  const personName = "legislatorId" in person || "stakeholderId" in person ? (stats.byPerson[0]?.name ?? awaiting[0]?.personName ?? "esta pessoa") : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,7 +85,17 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         pedidos já respondidos.
       </PageHeader>
 
+      {personName && (
+        <Notice tone="info" title={`Pedidos de ${personName}`}>
+          <Link href="/pedidos" className="font-medium text-brand hover:underline">
+            Ver os pedidos de todos
+          </Link>
+        </Notice>
+      )}
+
       <form action="/pedidos" className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        {"legislatorId" in person && <input type="hidden" name="parlamentar" value={person.legislatorId} />}
+        {"stakeholderId" in person && <input type="hidden" name="stakeholder" value={person.stakeholderId} />}
         <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
           Período
           <select name="periodo" defaultValue={period} className={inputClass}>
@@ -96,6 +117,16 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
             ))}
           </select>
         </label>
+        <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
+          Ordenar pessoas por
+          <select name="ordem" defaultValue={order} className={inputClass}>
+            {Object.entries(PERSON_ORDERS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <Button type="submit" variant="secondary">
           Filtrar
         </Button>
@@ -105,7 +136,12 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         <Stat label="Taxa de sucesso" value={rate === null ? "poucos dados" : `${rate}%`} sub={`${total.yes + total.no} respondidos`} testId="stat-taxa" />
         <Stat label="Atendidos" value={total.yes} testId="stat-atendidos" />
         <Stat label="Não atendidos" value={total.no} testId="stat-nao-atendidos" />
-        <Stat label="Aguardando" value={total.pending} testId="stat-aguardando" />
+        <Stat
+          label="Aguardando"
+          value={total.pending - stats.pendingFromCms}
+          sub={stats.pendingFromCms > 0 ? `e ${stats.pendingFromCms} do CMS antigo, sem resposta` : undefined}
+          testId="stat-aguardando"
+        />
       </section>
 
       <Panel title="Por tipo de pedido" icon={<IconListDetails stroke={1.75} />} flush>
@@ -128,12 +164,12 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         )}
       </Panel>
 
-      <Panel id="por-pessoa" title="Por pessoa" icon={<IconUsers stroke={1.75} />} description="Parlamentares e stakeholders, dos mais respondidos para os menos" flush>
-        {stats.byPerson.length === 0 ? (
+      <Panel id="por-pessoa" title="Por pessoa" icon={<IconUsers stroke={1.75} />} description={`Parlamentares e stakeholders · ${PERSON_ORDERS[order]}`} flush>
+        {people.length === 0 ? (
           <EmptyState icon={<IconUsers stroke={1.75} />} title="Ninguém com pedidos neste filtro" />
         ) : (
           <RowList>
-            {stats.byPerson.map((p) => {
+            {people.map((p) => {
               const id = p.legislatorId ?? p.stakeholderId!;
               const sub = p.legislatorId ? [p.party, p.house ? houseLabel(p.house) : null].filter(Boolean).join(", ") : "Stakeholder";
               return (

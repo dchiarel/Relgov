@@ -170,3 +170,38 @@ test("sem sugestão para pedido já respondido ou que não é de voto", async ()
   await votacao("2026-06-10", "sim", "sim");
   expect(await voteRequestSuggestions(db, ana, bill)).toEqual([]);
 });
+
+test("fila de aguardando respeita Casa, período e pessoa", async () => {
+  await pedido("vista", [{ legislatorId: fred, viaAide: false }, { stakeholderId: sh, viaAide: false }, { otherName: "Fulano", otherRole: "" }], "2026-06-01");
+  await pedido("vista", [{ legislatorId: camara, viaAide: false }], "2025-06-01");
+  expect((await listAwaitingRequests(db, ana)).length).toBe(4);
+  expect((await listAwaitingRequests(db, ana, { house: "alrs" })).map((f) => f.personName)).toEqual(["Frederico Antunes"]);
+  expect((await listAwaitingRequests(db, ana, PERIOD)).map((f) => f.personName).sort()).toEqual(["Frederico Antunes", "Fulano", "Maria Prefeita"]);
+  expect((await listAwaitingRequests(db, ana, { stakeholderId: sh })).map((f) => f.personName)).toEqual(["Maria Prefeita"]);
+});
+
+test("pendentes do CMS ficam separados e o filtro por pessoa vale para a taxa", async () => {
+  await pedido("vista", [{ legislatorId: fred, viaAide: false }, { legislatorId: camara, viaAide: false, result: "atendeu" }]);
+  await cms({ pending: 4 });
+  const s = await requestStats(db, ana, PERIOD);
+  expect(s.total.pending).toBe(5);
+  expect(s.pendingFromCms).toBe(4);
+  const p = await requestStats(db, ana, { ...PERIOD, legislatorId: camara });
+  expect(p.total).toEqual({ yes: 1, no: 0, pending: 0 });
+  expect(p.byPerson.map((x) => x.name)).toEqual(["Afonso Hamm"]);
+});
+
+test("registro cancelado não conta na taxa, na fila nem na sugestão", async () => {
+  const r = await saveContact(
+    db,
+    ana,
+    { billIds: [bill], parties: [{ legislatorId: fred, viaAide: false }], date: "2026-06-01", content: "Reunião desmarcada.", requestKind: "voto_comissao", status: "cancelled" },
+    TODAY,
+  );
+  expect(r.ok).toBe(true);
+  await votacao("2026-06-10", "sim", "sim");
+  expect((await requestStats(db, ana, PERIOD)).total).toEqual({ yes: 0, no: 0, pending: 0 });
+  expect(await listAwaitingRequests(db, ana)).toEqual([]);
+  expect(await voteRequestSuggestions(db, ana, bill)).toEqual([]);
+  expect(await personRequestTally(db, ana, { legislatorId: fred })).toEqual({ yes: 0, no: 0, pending: 0 });
+});

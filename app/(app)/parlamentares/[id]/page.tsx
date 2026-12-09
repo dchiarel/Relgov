@@ -124,7 +124,7 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
           />
           <Stat
             label={
-              <Link href="/pedidos" className="hover:text-brand hover:underline">
+              <Link href={`/pedidos?parlamentar=${legislator.id}&periodo=tudo`} className="hover:text-brand hover:underline">
                 Pedidos atendidos
               </Link>
             }

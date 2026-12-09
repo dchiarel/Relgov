@@ -53,3 +53,20 @@ export function successRate(yes: number, no: number): number | null {
   const n = yes + no;
   return n < 3 ? null : Math.round((yes / n) * 100);
 }
+
+export const PERSON_ORDERS = { respondidos: "Mais respondidos", taxa: "Maior taxa", "taxa-menor": "Menor taxa", nome: "Nome" } as const;
+export type PersonOrder = keyof typeof PERSON_ORDERS;
+
+/** Ordena a lista por pessoa. Nas ordens por taxa, quem tem poucos dados vai para o fim. */
+export function sortPeople<T extends { name: string; yes: number; no: number }>(list: T[], order: PersonOrder): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, "pt-BR");
+  const answered = (x: T) => x.yes + x.no;
+  return [...list].sort((a, b) => {
+    if (order === "nome") return byName(a, b);
+    if (order === "respondidos") return answered(b) - answered(a) || byName(a, b);
+    const ra = successRate(a.yes, a.no);
+    const rb = successRate(b.yes, b.no);
+    if (ra === null || rb === null) return (ra === null ? 1 : 0) - (rb === null ? 1 : 0) || answered(b) - answered(a) || byName(a, b);
+    return (order === "taxa" ? rb - ra : ra - rb) || answered(b) - answered(a) || byName(a, b);
+  });
+}

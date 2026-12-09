@@ -51,4 +51,11 @@ test("registra um pedido de voto e marca que o parlamentar atendeu", async ({ pa
   await pessoa.getByRole("link").click();
   await expect(page.getByText("Pedidos atendidos")).toBeVisible();
   await expect(page.getByText("1 de 1 respondidos · 0 aguardando")).toBeVisible();
+
+  // O cartão leva aos pedidos só desta pessoa, em todo o período.
+  await page.getByRole("link", { name: "Pedidos atendidos" }).click();
+  await expect(page.getByText("Pedidos de Deputada Teste Fulana")).toBeVisible();
+  await expect(page.getByLabel("Período")).toHaveValue("tudo");
+  await expect(page.getByTestId("stat-atendidos")).toHaveText("1");
+  await expect(page.getByLabel("Ordenar pessoas por")).toBeVisible();
 });
