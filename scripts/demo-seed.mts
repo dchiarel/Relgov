@@ -27,6 +27,7 @@ import { createTask, moveTask } from "@/lib/data/tasks";
 import { createReminder } from "@/lib/data/reminders";
 import { signature } from "@/lib/agenda/diff";
 import { addDays, todayInSaoPaulo } from "@/lib/dates";
+import { seedMobilizationDemo } from "@/lib/data/mobilization/demo";
 import { sourceFor, type House } from "@/lib/sources";
 import type { Position, Vote } from "@/lib/votes/position";
 
@@ -237,6 +238,10 @@ await moveTask(db, demo, taskIds[2], "doing", null);
 await moveTask(db, demo, taskIds[3], "done", null);
 must(await createReminder(db, demo, { billId: pec, text: "Exemplo: audiência pública sobre a escala 6x1", eventDate: addDays(today, 3), eventTime: "15:00", advance: "7d" }, today, new Date()), "lembrete");
 console.log("Conversa: 2 mensagens; tarefas: 5 (nas três colunas); lembrete: 1 (já avisado no sino).");
+
+// ---------- Mobilização (fictícia): empresas "[DEMO]", disparos e conversa no WhatsApp ----------
+const mob = await seedMobilizationDemo(db);
+console.log(`Mobilização: ${mob.companies} empresas, ${mob.dispatches} disparos (${mob.deliveries} entregas), ${mob.waiting} conversa à espera da equipe.`);
 
 console.log("\nBase de demonstração pronta. Entrada: demo@relgov.demo / demonstracao-relgov");
 process.exit(0);

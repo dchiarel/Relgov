@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconBuildingStore, IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconSearch, IconX } from "@tabler/icons-react";
+import { IconBuildingStore, IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconFileExport, IconSearch, IconX } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import {
@@ -75,10 +75,18 @@ export default async function EmpresasPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Empresas"
         actions={
-          <a href={exportHref} download className={buttonClass("secondary")}>
-            <IconDownload stroke={1.75} />
-            Exportar CSV
-          </a>
+          <>
+            {isAdmin && (
+              <a href="/mobilizacao/empresas/representa" download className={buttonClass("secondary")}>
+                <IconFileExport stroke={1.75} />
+                Empresas para criar no Representa+
+              </a>
+            )}
+            <a href={exportHref} download className={buttonClass("secondary")}>
+              <IconDownload stroke={1.75} />
+              Exportar CSV
+            </a>
+          </>
         }
       >
         <p>Empresas que recebem os avisos de mobilização, vindas do Representa+ e do cadastro pelo WhatsApp.</p>
