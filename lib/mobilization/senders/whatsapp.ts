@@ -1,0 +1,54 @@
+import type { ChannelSender, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
+
+const GRAPH = "https://graph.facebook.com/v21.0";
+/** Erros da Meta que não se resolvem tentando de novo. */
+const PERMANENT = new Set([131026, 131047, 100, 131030, 131021]);
+/** Desses, os que dizem respeito ao número (não é WhatsApp, inválido ou não permitido). */
+const BAD_NUMBER = new Set([131026, 131030, 131021]);
+
+type Fetch = typeof fetch;
+
+export function whatsappSender(cfg: { phoneNumberId: string; token: string }, fetchFn: Fetch = fetch): ChannelSender {
+  return {
+    async send(msg: OutboundMessage): Promise<SendResult> {
+      if (!msg.waTemplate) return { ok: false, permanent: true, error: "mensagem de WhatsApp sem modelo" };
+      const t = msg.waTemplate;
+      const body = {
+        messaging_product: "whatsapp",
+        to: msg.to,
+        type: "template",
+        template: {
+          name: t.name,
+          language: { code: t.language },
+          components: t.params.length ? [{ type: "body", parameters: t.params.map((text) => ({ type: "text", text })) }] : [],
+        },
+      };
+      let res: Response;
+      try {
+        res = await fetchFn(`${GRAPH}/${cfg.phoneNumberId}/messages`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch (err) {
+        // Sem a resposta da Meta: rede. O token nunca entra na mensagem de erro.
+        return { ok: false, permanent: false, error: `falha de rede: ${err instanceof Error ? err.name : "erro"}` };
+      }
+      const json = (await res.json().catch(() => null)) as {
+        messages?: { id: string }[];
+        error?: { code?: number; message?: string };
+      } | null;
+      if (res.ok && json?.messages?.[0]?.id) return { ok: true, providerId: json.messages[0].id };
+      const code = json?.error?.code;
+      const error = `WhatsApp ${res.status}${code ? ` (${code})` : ""}: ${(json?.error?.message ?? "sem detalhes").slice(0, 300)}`.replaceAll(cfg.token, "***");
+      if (code && PERMANENT.has(code)) return { ok: false, permanent: true, error, ...(BAD_NUMBER.has(code) && { invalidRecipient: true }) };
+      if (res.status === 429 || res.status >= 500 || res.ok) return { ok: false, permanent: false, error };
+      return { ok: false, permanent: true, error };
+    },
+  };
+}
+
+export function whatsappSenderFromEnv(env: NodeJS.ProcessEnv): ChannelSender | null {
+  if (!env.WA_PHONE_NUMBER_ID || !env.WA_TOKEN) return null;
+  return whatsappSender({ phoneNumberId: env.WA_PHONE_NUMBER_ID, token: env.WA_TOKEN });
+}
