@@ -38,10 +38,10 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
           billIds: contact.bills.map((b) => b.id),
           parties: contact.parties.map((p, i) =>
             p.legislatorId
-              ? { kind: "legislator" as const, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName ?? "" }
+              ? { kind: "legislator" as const, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName ?? "", result: p.result ?? undefined }
               : p.stakeholderId
-                ? { kind: "stakeholder" as const, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName ?? "", label: p.name, sub: p.role ?? undefined }
-                : { kind: "other" as const, key: `o${i}`, otherName: p.name, otherRole: p.role ?? "" },
+                ? { kind: "stakeholder" as const, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName ?? "", label: p.name, sub: p.role ?? undefined, result: p.result ?? undefined }
+                : { kind: "other" as const, key: `o${i}`, otherName: p.name, otherRole: p.role ?? "", result: p.result ?? undefined },
           ),
           date: contact.contactDate,
           content: contact.content,
@@ -49,6 +49,7 @@ export default async function EditContactPage({ params }: { params: Promise<{ id
           result: contact.result ?? "",
           nextAction: contact.nextAction ?? "",
           dueDate: contact.dueDate ?? "",
+          requestKind: contact.requestKind ?? "",
         }}
       />
     </div>

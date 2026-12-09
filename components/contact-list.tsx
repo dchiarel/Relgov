@@ -6,6 +6,8 @@ import { STATUS_LABEL } from "@/lib/contacts/validate";
 import { billLabel, formatDate, formatDateTime } from "@/lib/labels";
 import { Badge } from "@/components/ui/feedback";
 import { MentionText } from "@/components/mention-text";
+import { RequestResultBadge, RequestResultButtons } from "@/components/request-result";
+import { REQUEST_KIND_LABEL } from "@/lib/requests/kinds";
 
 /** Histórico de contatos: linhas dentro de um painel, data à esquerda do autor. */
 export function ContactList({ contacts, userId, empty, showBills = true }: { contacts: ContactView[]; userId: string; empty: ReactNode; showBills?: boolean }) {
@@ -69,6 +71,21 @@ export function ContactList({ contacts, userId, empty, showBills = true }: { con
                 .map((p) => ({ name: p.name, href: p.legislatorId ? `/parlamentares/${p.legislatorId}` : `/stakeholders/${p.stakeholderId}` }))}
             />
           </p>
+
+          {c.requestKind && (
+            <div className="mt-3 rounded-control border border-line px-3 py-2.5 text-[13px]">
+              <p className="font-semibold text-ink">Pedido: {REQUEST_KIND_LABEL[c.requestKind]}</p>
+              <ul className="mt-1.5 flex flex-col gap-2">
+                {c.parties.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="text-ink-soft">{p.name}</span>
+                    {p.result && <RequestResultBadge result={p.result} />}
+                    {p.result && c.authorId === userId && <RequestResultButtons partyId={p.id} result={p.result} compact />}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {(c.result || c.nextAction) && (
             <dl className="mt-3 grid gap-1.5 rounded-control bg-sunken px-3 py-2.5 text-[13px]">

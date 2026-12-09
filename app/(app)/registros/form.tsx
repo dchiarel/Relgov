@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/feedback";
 import type { ContactInput, ContactParty, ContactStatus } from "@/lib/contacts/validate";
+import { REQUEST_KINDS, REQUEST_KIND_LABEL, REQUEST_RESULTS, REQUEST_RESULT_LABEL, type RequestKind, type RequestResult } from "@/lib/requests/kinds";
 import { saveContactAction, type ContactFormState } from "./actions";
 
+/** `result`: resultado do pedido para a pessoa (usado só quando o registro tem pedido). */
 type PartyState =
-  | { kind: "legislator"; legislatorId: string; viaAide: boolean; aideName: string }
-  | { kind: "stakeholder"; stakeholderId: string; viaAide: boolean; aideName: string; label?: string; sub?: string }
-  | { kind: "other"; key: string; otherName: string; otherRole: string };
+  | { kind: "legislator"; legislatorId: string; viaAide: boolean; aideName: string; result?: RequestResult }
+  | { kind: "stakeholder"; stakeholderId: string; viaAide: boolean; aideName: string; label?: string; sub?: string; result?: RequestResult }
+  | { kind: "other"; key: string; otherName: string; otherRole: string; result?: RequestResult };
 
 type Person = PickerItem & { kind: "legislator" | "stakeholder" };
 
@@ -28,6 +30,7 @@ export type ContactFormInitial = {
   result: string;
   nextAction: string;
   dueDate: string;
+  requestKind?: RequestKind | "";
 };
 
 function Chip({ icon, title, sub, onRemove, removeLabel, children }: { icon: React.ReactNode; title: string; sub?: string; onRemove: () => void; removeLabel: string; children?: React.ReactNode }) {
@@ -69,8 +72,9 @@ export function ContactForm({
   const [state, action, pending] = useActionState<ContactFormState, FormData>(saveContactAction, null);
   const [billIds, setBillIds] = useState(initial.billIds);
   const [parties, setParties] = useState<PartyState[]>(initial.parties);
+  const [requestKind, setRequestKind] = useState<RequestKind | "">(initial.requestKind ?? "");
   const errors = state?.errors ?? {};
-  const hasDetails = initial.status !== "done" || !!initial.result || !!initial.nextAction || !!initial.dueDate;
+  const hasDetails = initial.status !== "done" || !!initial.result || !!initial.nextAction || !!initial.dueDate || !!initial.requestKind;
 
   // Projetos conhecidos na tela: sugestões, os já escolhidos e o que veio da busca no servidor.
   const [billById, setBillById] = useState(() => new Map(bills.map((b) => [b.id, b])));
@@ -94,13 +98,20 @@ export function ContactForm({
   };
   const patchParty = (index: number, patch: Partial<PartyState>) => setParties((prev) => prev.map((p, i) => (i === index ? ({ ...p, ...patch } as PartyState) : p)));
 
-  const payloadParties: ContactParty[] = parties.map((p) =>
-    p.kind === "legislator"
-      ? { legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName }
+  const payloadParties: ContactParty[] = parties.map((p) => {
+    const result = requestKind ? (p.result ?? "aguardando") : undefined;
+    return p.kind === "legislator"
+      ? { legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.aideName, result }
       : p.kind === "stakeholder"
-        ? { stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName }
-        : { otherName: p.otherName, otherRole: p.otherRole },
-  );
+        ? { stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.aideName, result }
+        : { otherName: p.otherName, otherRole: p.otherRole, result };
+  });
+  const partyName = (p: PartyState) =>
+    p.kind === "legislator"
+      ? (legById.get(p.legislatorId)?.label ?? "Parlamentar")
+      : p.kind === "stakeholder"
+        ? (personById.get(p.stakeholderId)?.label ?? p.label ?? "Stakeholder")
+        : p.otherName.trim() || "Outro interlocutor";
 
   const aide = (p: { viaAide: boolean; aideName: string }, i: number) => (
     <>
@@ -233,14 +244,49 @@ export function ContactForm({
       />
 
       {/* Mais detalhes */}
-      <details open={hasDetails || !!errors.nextAction || !!errors.dueDate || !!errors.status} className="group rounded-control border border-line bg-surface">
+      <details open={hasDetails || !!errors.nextAction || !!errors.dueDate || !!errors.status || !!errors.requestKind} className="group rounded-control border border-line bg-surface">
         <summary className="flex min-h-12 cursor-pointer items-center justify-between px-3.5 text-sm font-medium text-ink">
           <span>
-            Mais detalhes <span className="font-normal text-ink-faint">status, resultado, próxima ação</span>
+            Mais detalhes <span className="font-normal text-ink-faint">pedido, status, resultado, próxima ação</span>
           </span>
           <IconChevronDown className="size-[18px] text-ink-faint transition-transform duration-200 group-open:rotate-180" stroke={1.75} />
         </summary>
         <div className="flex flex-col gap-4 border-t border-line p-3.5">
+          <Field label="Pedido" optional error={errors.requestKind} hint="O que foi pedido à pessoa. Entra na taxa de pedidos atendidos.">
+            <select name="requestKind" value={requestKind} onChange={(e) => setRequestKind(e.target.value as RequestKind | "")} className={inputClass}>
+              <option value="">Nenhum</option>
+              {REQUEST_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {REQUEST_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {requestKind && parties.length > 0 && (
+            <div className="flex flex-col gap-2.5">
+              <p className="text-sm font-medium text-ink">Resultado do pedido</p>
+              {parties.map((p, i) => {
+                const name = partyName(p);
+                const current = p.result ?? "aguardando";
+                return (
+                  <div key={partyId(p)} role="radiogroup" aria-label={`Resultado do pedido: ${name}`} className="flex flex-col gap-1.5">
+                    <span className="text-[13px] text-ink-soft">{name}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {REQUEST_RESULTS.map((r) => (
+                        <label
+                          key={r}
+                          className={`flex min-h-10 cursor-pointer items-center justify-center rounded-control border px-2 text-center text-[13px] font-medium ${current === r ? "border-brand bg-brand-soft text-brand" : "border-line text-ink-soft hover:border-brand"}`}
+                        >
+                          <input type="radio" name={`resultado-${i}`} value={r} checked={current === r} onChange={() => patchParty(i, { result: r })} className="sr-only" />
+                          {REQUEST_RESULT_LABEL[r]}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <Field label="Status">
             <select name="status" defaultValue={initial.status} className={inputClass}>
               <option value="done">Concluído</option>
