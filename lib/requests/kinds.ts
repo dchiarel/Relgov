@@ -35,7 +35,8 @@ export function classifyCmsDescription(text: string): RequestKind {
   const t = norm(text);
   if (/vista/.test(t)) return "vista";
   if (/relatoria/.test(t)) return "relatoria";
-  if (/bparecer/.test(t)) return "parecer";
+  // Palavra inteira: "comparecer" não é parecer.
+  if (/\bparecer/.test(t)) return "parecer";
   if (/emenda/.test(t)) return "emenda";
   if (/solicita/.test(t) && /voto/.test(t)) {
     if (/comiss/.test(t)) return "voto_comissao";
