@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { asc, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, companyTopics, consentTexts, topics, waConversations, waMessages } from "@/db/schema";
 import {
@@ -119,7 +119,9 @@ async function save(db: Db, phone: string, state: BotState, topicIds: Set<string
 /**
  * Trata uma mensagem recebida: grava, abre a janela de 24 h, roda um turno do robô, aplica os efeitos
  * e responde (só com a janela aberta). O turno corre numa transação com trava por telefone; os envios,
- * fora dela. Falha no envio fica no log e não desfaz o turno.
+ * fora dela. Se a resposta não saiu (falha no envio ou janela fechada), a conversa volta ao passo anterior:
+ * a próxima mensagem recebe a mesma pergunta, e nada é respondido a uma pergunta que a pessoa não viu
+ * (em especial, o consentimento). Cadastro gravado e SAIR ficam: já valeram.
  */
 export async function handleInbound(db: Db, msg: InboundText, deps: BotDeps): Promise<void> {
   const phone = msg.from;
@@ -129,7 +131,7 @@ export async function handleInbound(db: Db, msg: InboundText, deps: BotDeps): Pr
   await ensureConsentText(db);
   const helpContact = process.env.MOB_HELP_CONTACT?.trim() || undefined;
 
-  const { replies, windowUntil } = await db.transaction(async (tx) => {
+  const { replies, windowUntil, previous, committed } = await db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     // Uma conversa por vez para o mesmo telefone (até o fim da transação).
     await t.execute(sql`select pg_advisory_xact_lock(hashtext(${phone}))`);
@@ -163,27 +165,53 @@ export async function handleInbound(db: Db, msg: InboundText, deps: BotDeps): Pr
       } else if (effect.kind === "human") needsHuman = true;
       else if (effect.kind === "unsubscribe") {
         needsHuman = false;
+        // SAIR no WhatsApp vale para o WhatsApp (por pessoa e canal), em todas as linhas com este telefone.
         const people = await t.select({ id: companyPeople.id }).from(companyPeople).where(samePhone(phone));
-        for (const p of people) await unsubscribe(t, p.id, "todos", "descadastro");
+        for (const p of people) await unsubscribe(t, p.id, "whatsapp", "descadastro");
       }
     }
 
     const row = { step: turn.state.step, data: turn.state.data, windowUntil, failedTries: turn.state.failedTries, needsHuman, updatedAt: now };
     await t.insert(waConversations).values({ phone, ...row }).onConflictDoUpdate({ target: waConversations.phone, set: row });
-    return { replies, windowUntil };
+    const committed = turn.effects.some((e) => e.kind === "save" || e.kind === "unsubscribe");
+    return { replies, windowUntil, previous: state, committed };
   });
 
-  if (now >= windowUntil) return; // mensagem atrasada: a janela já fechou; o robô nunca escreve primeiro.
-  for (const [i, text] of replies.entries()) {
-    try {
-      await deps.send(phone, text);
-    } catch (err) {
-      console.error("Robô do WhatsApp: falha ao responder.", err instanceof Error ? err.message : String(err));
-      return;
+  // Mensagem atrasada: a janela já fechou; o robô nunca escreve primeiro.
+  let delivered = now < windowUntil;
+  if (delivered) {
+    for (const [i, text] of replies.entries()) {
+      try {
+        await deps.send(phone, text);
+      } catch (err) {
+        console.error("Robô do WhatsApp: falha ao responder.", err instanceof Error ? err.message : String(err));
+        delivered = false;
+        break;
+      }
+      // Um milissegundo entre as respostas do mesmo turno, para a ordem da conversa não empatar.
+      await db.insert(waMessages).values({ phone, direction: "out", body: text, at: new Date(now.getTime() + i) });
     }
-    // Um milissegundo entre as respostas do mesmo turno, para a ordem da conversa não empatar.
-    await db.insert(waMessages).values({ phone, direction: "out", body: text, at: new Date(now.getTime() + i) });
   }
+  if (!delivered && replies.length && !committed) {
+    // Só desfaz o passo gravado por este turno (outra mensagem pode já ter avançado a conversa).
+    await db
+      .update(waConversations)
+      .set({ step: previous.step, data: previous.data, failedTries: previous.failedTries })
+      .where(and(eq(waConversations.phone, phone), eq(waConversations.updatedAt, now)));
+  }
+}
+
+/** Erro inesperado ao tratar a mensagem: a conversa fica marcada para a equipe (criada, se ainda não existe). */
+async function flagForTeam(db: Db, m: InboundText): Promise<void> {
+  const now = new Date();
+  const windowUntil = new Date(m.at.getTime() + WINDOW_MS);
+  await db
+    .insert(waConversations)
+    .values({ phone: m.from, step: "inicio", data: {}, windowUntil, needsHuman: true, updatedAt: now })
+    .onConflictDoUpdate({
+      target: waConversations.phone,
+      set: { needsHuman: true, updatedAt: now, windowUntil: sql`greatest(${waConversations.windowUntil}, ${windowUntil})` },
+    });
 }
 
 /** Para a rota: trata as mensagens novas uma a uma, na ordem; erro numa não impede as outras. */
@@ -194,6 +222,11 @@ export async function handleInboundBatch(db: Db, messages: InboundText[]): Promi
       await handleInbound(db, m, { send: (p, t) => botRuntime.send(p, t), lookup: (c) => botRuntime.lookup(c), now: botRuntime.now() });
     } catch (err) {
       console.error("Robô do WhatsApp: falha ao tratar a mensagem.", err instanceof Error ? err.message : String(err));
+      try {
+        await flagForTeam(db, m);
+      } catch (e) {
+        console.error("Robô do WhatsApp: não foi possível marcar a conversa para a equipe.", e instanceof Error ? e.message : String(e));
+      }
     }
   }
 }

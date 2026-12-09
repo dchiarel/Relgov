@@ -19,6 +19,7 @@ import {
   saveDraft,
   sendTest,
   validateDispatch,
+  validationContext,
 } from "@/lib/data/mobilization/dispatches";
 
 let db: Db;
@@ -294,4 +295,26 @@ describe("confirmDispatch com o que foi revisado", () => {
     expect(dispatchFingerprint(base)).not.toBe(dispatchFingerprint({ ...base, body: "c" }));
     expect(dispatchFingerprint(base)).not.toBe(dispatchFingerprint({ ...base, audience: { onlyConfirmed: false, billId: "x" } }));
   });
+});
+
+test("validateDispatch: parâmetro do modelo do WhatsApp sem campo, ou com campo vazio no projeto, bloqueia", async () => {
+  const unmapped = await saveTemplate(db, ana, { name: "U", kind: "whatsapp", channels: ["whatsapp"], body: "Olá {{1}}, {{2}}", waName: "u", waLanguage: "pt_BR", waStatus: "aprovado", waParams: ["pessoa", ""] });
+  expect(validateDispatch({ channels: ["whatsapp"], body: "x", templateId: unmapped.id }, [unmapped], READY)).toEqual(["O parâmetro {{2}} do modelo do WhatsApp está sem dado."]);
+  // Projeto sem pauta marcada: {{pauta_data}} sairia vazio.
+  const pauta = await saveTemplate(db, ana, { name: "P", kind: "whatsapp", channels: ["whatsapp"], body: "{{1}} em {{2}}", waName: "p", waLanguage: "pt_BR", waStatus: "aprovado", waParams: ["numero", "pauta_data"] });
+  const ctx = await validationContext(db, billId);
+  const errors = validateDispatch({ channels: ["whatsapp"], body: "x", templateId: pauta.id, billId }, [pauta], READY, ctx);
+  expect(errors).toEqual([expect.stringMatching(/^O parâmetro \{\{2\}\} do modelo do WhatsApp está sem dado/)]);
+  // Com o campo preenchido, passa.
+  expect(validateDispatch({ channels: ["whatsapp"], body: "x", templateId: pauta.id, billId }, [pauta], READY, { ...ctx, pauta_data: "10/12/2026 10:00" })).toEqual([]);
+});
+
+test("confirmDispatch com conferência recusa modelo do WhatsApp cujo campo do projeto está vazio", async () => {
+  const pauta = await saveTemplate(db, ana, { name: "P", kind: "whatsapp", channels: ["whatsapp"], body: "{{1}} em {{2}}", waName: "p", waLanguage: "pt_BR", waStatus: "aprovado", waParams: ["numero", "pauta_data"] });
+  const id = await draft({ channels: ["whatsapp"], templateId: pauta.id, subject: null });
+  const [row] = await db.select().from(dispatches).where(eq(dispatches.id, id));
+  const err = await confirmDispatch(db, ana, id, new Date(), { fingerprint: dispatchFingerprint(row), status: READY }).catch((e) => e);
+  expect(err).toBeInstanceOf(DispatchError);
+  expect(err.messages).toEqual([expect.stringMatching(/^O parâmetro \{\{2\}\}/)]);
+  expect((await db.select().from(dispatches).where(eq(dispatches.id, id)))[0].status).toBe("rascunho");
 });

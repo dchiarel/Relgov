@@ -40,7 +40,7 @@ export const TEXT = {
   doneNoChannel: "Pronto, cadastro registrado, mas sem um canal para os alertas. Para recebê-los pelo WhatsApp, escreva aqui de novo.",
   human: "Não consegui entender. Uma pessoa da nossa equipe vai responder aqui em breve.",
   humanWaiting: "Uma pessoa da nossa equipe vai responder aqui em breve. Para deixar de receber mensagens, responda SAIR.",
-  bye: "Pronto, você não vai mais receber nossas mensagens. Se mudar de ideia, é só escrever aqui de novo.",
+  bye: "Pronto, você não vai mais receber nossas mensagens pelo WhatsApp. Se mudar de ideia, é só escrever aqui de novo.",
 } as const;
 
 // --- Tipos ----------------------------------------------------------------------------------

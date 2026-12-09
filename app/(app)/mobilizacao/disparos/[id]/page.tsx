@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth/guard";
 import { isUuid } from "@/lib/ids";
 import { billLabel } from "@/lib/labels";
 import { countAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
-import { dispatchFingerprint, getDispatchReport, validateDispatch, type ChannelReport } from "@/lib/data/mobilization/dispatches";
+import { dispatchFingerprint, getDispatchReport, validateDispatch, validationContext, type ChannelReport } from "@/lib/data/mobilization/dispatches";
 import { dispatchPreviewContext, listTemplates } from "@/lib/data/mobilization/templates";
 import { listTopics } from "@/lib/data/mobilization/companies";
 import { channelStatus } from "@/lib/mobilization/channels";
@@ -67,7 +67,12 @@ export default async function DisparoPage({ params, searchParams }: { params: Pr
   );
 
   if (d.status === "rascunho") {
-    const errors = validateDispatch({ channels, subject: d.subject, body: d.body, templateId: d.templateId, billId: d.billId }, templates, channelStatus());
+    const errors = validateDispatch(
+      { channels, subject: d.subject, body: d.body, templateId: d.templateId, billId: d.billId },
+      templates,
+      channelStatus(),
+      await validationContext(db, d.billId),
+    );
     const count = await countAudience(db, filter, channels);
     const ctx = await dispatchPreviewContext(db, d.billId);
     const parts = channels.map((c) => `${n(count.byChannel[c])} ${c === "email" ? "por e-mail" : c === "whatsapp" ? "por WhatsApp" : "por notificação"}`);

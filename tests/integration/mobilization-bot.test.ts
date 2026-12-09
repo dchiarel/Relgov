@@ -207,19 +207,26 @@ test("três respostas sem sentido: needsHuman, silêncio depois, mas AJUDA e SAI
   expect(await conversation()).toMatchObject({ needsHuman: false, step: "fim" });
 });
 
-test("SAIR no meio: revoga os consentimentos da pessoa deste telefone e encerra", async () => {
+test("SAIR no meio: revoga só o WhatsApp de todas as pessoas com este telefone e encerra", async () => {
   const [c] = await db.insert(companies).values({ cnpj: CNPJ, legalName: "X", origin: "representa", status: "confirmado" }).returning();
   const [p] = await db.insert(companyPeople).values({ companyId: c.id, name: "Ana", phone: PHONE, origin: "representa" }).returning();
+  const [c2] = await db.insert(companies).values({ cnpj: "11444777000161", legalName: "Y", origin: "representa", status: "confirmado" }).returning();
+  const [p2] = await db.insert(companyPeople).values({ companyId: c2.id, name: "Ana", phone: PHONE, origin: "representa" }).returning();
   await setConsent(db, p.id, "whatsapp", true, "representa");
   await setConsent(db, p.id, "email", true, "representa");
+  await setConsent(db, p2.id, "whatsapp", true, "representa");
   await say("Oi");
   await say(CNPJ);
-  expect(await say("Sair.")).toMatch(/não vai mais receber/);
+  expect(await say("Sair.")).toBe("Pronto, você não vai mais receber nossas mensagens pelo WhatsApp. Se mudar de ideia, é só escrever aqui de novo.");
   expect(await currentConsent(db, p.id, "whatsapp")).toBe(false);
-  expect(await currentConsent(db, p.id, "email")).toBe(false);
+  expect(await currentConsent(db, p2.id, "whatsapp")).toBe(false);
+  // O pedido foi feito no WhatsApp: o e-mail segue valendo (por pessoa e canal).
+  expect(await currentConsent(db, p.id, "email")).toBe(true);
   const revoked = (await consentRows(p.id)).filter((r) => !r.granted);
-  expect(revoked.every((r) => r.source === "descadastro")).toBe(true);
-  expect((await company()).status).toBe("descadastrado");
+  expect(revoked.map((r) => [r.channel, r.source])).toEqual([["whatsapp", "descadastro"]]);
+  expect((await company()).status).toBe("confirmado");
+  // Na outra empresa ninguém mais consente: descadastrada.
+  expect((await db.select().from(companies).where(eq(companies.id, c2.id)))[0].status).toBe("descadastrado");
   expect((await conversation()).step).toBe("fim");
   // Escrever de novo recomeça pela saudação.
   expect(await say("oi de novo")).toMatch(/Fecomércio-RS/);
@@ -231,17 +238,32 @@ test("SAIR de quem não tem cadastro só se despede", async () => {
   expect((await conversation()).step).toBe("fim");
 });
 
-test("mensagem antiga (janela já fechada) é registrada, mas não recebe resposta", async () => {
+test("mensagem antiga (janela já fechada) é registrada, mas não recebe resposta nem avança a conversa", async () => {
   const now = new Date(T0.getTime() + 25 * 3600_000);
   expect(await say("Oi", { at: T0, now })).toBe("");
-  expect((await conversation()).step).toBe("cnpj");
+  expect((await conversation()).step).toBe("inicio");
   expect(await db.select().from(waMessages).where(and(eq(waMessages.phone, PHONE), eq(waMessages.direction, "out")))).toHaveLength(0);
 });
 
-test("falha no envio não derruba o turno nem grava a mensagem de saída", async () => {
+test("falha no envio não derruba o turno nem grava a mensagem de saída; a conversa não avança", async () => {
   await handleInbound(db, { from: PHONE, id: "wamid.x", text: "Oi", at: T0 }, { ...deps(), send: async () => { throw new Error("Meta fora"); } });
-  expect((await conversation()).step).toBe("cnpj");
+  expect((await conversation()).step).toBe("inicio");
   expect(await db.select().from(waMessages).where(eq(waMessages.direction, "out"))).toHaveLength(0);
+  // A próxima mensagem recebe a pergunta de novo.
+  expect(await say("Oi")).toMatch(/envie o CNPJ/);
+});
+
+test("pergunta de consentimento que não saiu: o passo fica onde estava e nada é consentido na resposta seguinte", async () => {
+  const [t1] = await db.insert(topics).values({ name: "Tributos" }).returning();
+  for (const t of ["Oi", CNPJ, "1", "Ana", "pular", "pular"]) await say(t);
+  expect((await conversation()).step).toBe("temas");
+  const failing = { ...deps(), send: async () => { throw new Error("Meta fora"); } };
+  await handleInbound(db, { from: PHONE, id: "wamid.fail", text: "1", at: T0 }, failing);
+  expect(await conversation()).toMatchObject({ step: "temas", data: expect.not.objectContaining({ topicIds: expect.anything() }) });
+  // "1" de novo é lido como tema (a pergunta de consentimento é feita agora), não como consentimento.
+  expect(await say("1")).toContain("Autorizo a Fecomércio-RS");
+  expect(await db.select().from(consents)).toHaveLength(0);
+  expect((await conversation()).data).toMatchObject({ topicIds: [t1.id] });
 });
 
 test("ensureDefaultTopics semeia uma vez e não mexe em temas já cadastrados", async () => {
@@ -295,4 +317,44 @@ test("webhook: a mesma mensagem entregue duas vezes recebe uma só resposta", as
   expect(send).toHaveBeenCalledTimes(once);
   expect(send.mock.calls[0]).toEqual([PHONE, expect.stringMatching(/Fecomércio-RS/)]);
   expect((await conversation()).step).toBe("cnpj");
+});
+
+test("webhook: erro ao tratar uma mensagem marca a conversa para a equipe", async () => {
+  vi.stubEnv("WA_APP_SECRET", SECRET);
+  vi.spyOn(botRuntime, "send").mockImplementation(async () => {});
+  vi.spyOn(botRuntime, "lookup").mockImplementation(async () => {
+    throw new Error("Receita quebrou");
+  });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const pending: Promise<unknown>[] = [];
+  vi.spyOn(botRuntime, "schedule").mockImplementation((task) => {
+    pending.push(task());
+  });
+  const post = (id: string, text: string) => {
+    const body = webhook(id, text);
+    return POST(new Request("http://x/api/whatsapp/webhook", { method: "POST", body, headers: { "x-hub-signature-256": sign(body) } }));
+  };
+  await post("wamid.e1", "Oi");
+  await Promise.all(pending);
+  expect((await conversation()).needsHuman).toBe(false);
+  await post("wamid.e2", CNPJ);
+  await Promise.all(pending);
+  expect(errors).toHaveBeenCalled();
+  expect(await conversation()).toMatchObject({ needsHuman: true, step: "cnpj" });
+});
+
+test("webhook: erro antes de existir conversa cria a conversa já marcada para a equipe", async () => {
+  vi.stubEnv("WA_APP_SECRET", SECRET);
+  vi.spyOn(botRuntime, "now").mockImplementation(() => {
+    throw new Error("relógio quebrou");
+  });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const pending: Promise<unknown>[] = [];
+  vi.spyOn(botRuntime, "schedule").mockImplementation((task) => {
+    pending.push(task());
+  });
+  const body = webhook("wamid.e3", "Oi");
+  await POST(new Request("http://x/api/whatsapp/webhook", { method: "POST", body, headers: { "x-hub-signature-256": sign(body) } }));
+  await Promise.all(pending);
+  expect(await conversation()).toMatchObject({ needsHuman: true });
 });

@@ -40,7 +40,10 @@ export const consoleEmailSender: ChannelSender = {
 /** SMTP próprio da mobilização (MOB_SMTP_*), separado do SMTP dos avisos internos. */
 export function emailSenderFromEnv(env: NodeJS.ProcessEnv): ChannelSender | null {
   const host = env.MOB_SMTP_HOST;
-  if (!host) return env.NODE_ENV === "production" ? null : consoleEmailSender;
+  const production = env.NODE_ENV === "production";
+  if (!host) return production ? null : consoleEmailSender;
+  // Em produção, sem remetente ou sem endereço público em https, os links de clique e de descadastro não servem.
+  if (production && (!env.MOB_MAIL_FROM?.trim() || !env.APP_URL?.startsWith("https://"))) return null;
   const port = Number(env.MOB_SMTP_PORT ?? 587);
   const transport = nodemailer.createTransport({
     host,

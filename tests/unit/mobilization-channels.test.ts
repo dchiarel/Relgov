@@ -11,12 +11,23 @@ const reply = (status: number, body: unknown) => vi.fn(async () => new Response(
 test("channelStatus: e-mail pronto fora de produção; WhatsApp e push só com as variáveis", () => {
   expect(channelStatus(env({}))).toEqual({ email: "pronto", whatsapp: "aguardando configuração", push: "aguardando configuração" });
   expect(channelStatus(env({ NODE_ENV: "production" })).email).toBe("aguardando configuração");
-  expect(channelStatus(env({ NODE_ENV: "production", MOB_SMTP_HOST: "smtp.x" })).email).toBe("pronto");
+  expect(channelStatus(env({ NODE_ENV: "production", MOB_SMTP_HOST: "smtp.x", MOB_MAIL_FROM: "avisos@x.org", APP_URL: "https://relgov.x" })).email).toBe("pronto");
   expect(channelStatus(env({ WA_PHONE_NUMBER_ID: "1" })).whatsapp).toBe("aguardando configuração");
   expect(channelStatus(env({ WA_PHONE_NUMBER_ID: "1", WA_TOKEN: "t" })).whatsapp).toBe("pronto");
   expect(channelStatus(env({ VAPID_PUBLIC_KEY: "a", VAPID_PRIVATE_KEY: "b" })).push).toBe("aguardando configuração");
   expect(channelStatus(env({ VAPID_PUBLIC_KEY: "a", VAPID_PRIVATE_KEY: "b", VAPID_SUBJECT: "mailto:x@y" })).push).toBe("pronto");
   expect(Object.keys(channelsFromEnv(env({})))).toEqual(["email"]);
+});
+
+test("e-mail em produção só fica pronto com remetente (MOB_MAIL_FROM) e APP_URL em https", () => {
+  const prod = (o: Record<string, string>) => channelStatus(env({ NODE_ENV: "production", MOB_SMTP_HOST: "smtp.x", ...o })).email;
+  expect(prod({ APP_URL: "https://relgov.x" })).toBe("aguardando configuração");
+  expect(prod({ MOB_MAIL_FROM: "avisos@x.org" })).toBe("aguardando configuração");
+  expect(prod({ MOB_MAIL_FROM: "avisos@x.org", APP_URL: "http://relgov.x" })).toBe("aguardando configuração");
+  expect(prod({ MOB_MAIL_FROM: "  ", APP_URL: "https://relgov.x" })).toBe("aguardando configuração");
+  expect(prod({ MOB_MAIL_FROM: "avisos@x.org", APP_URL: "https://relgov.x" })).toBe("pronto");
+  // Fora de produção nada muda.
+  expect(channelStatus(env({ MOB_SMTP_HOST: "smtp.x" })).email).toBe("pronto");
 });
 
 test("WhatsApp: POST no Graph com o modelo e os parâmetros", async () => {

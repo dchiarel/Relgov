@@ -5,7 +5,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { billInterests, bills, deliveries, dispatches, messageTemplates, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { resolveAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
-import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
+import { billContext, renderEmail, renderText, whatsappLink, type RenderContext } from "@/lib/mobilization/render";
 import type { ChannelSet, ChannelState, OutboundMessage } from "@/lib/mobilization/channels";
 
 type Template = typeof messageTemplates.$inferSelect;
@@ -94,12 +94,23 @@ export async function saveDraft(db: Db, user: User, d: DraftInput): Promise<stri
 }
 
 const BILL_FIELDS: string[] = ["projeto", "numero", "situacao", "pauta_data", "pauta_comissao", "link", "parlamentares"];
+/** Campos que vêm do contexto do disparo e podem estar vazios ({{link}} é sempre o endereço de clique de cada pessoa). */
+const CONTEXT_FIELDS: string[] = ["projeto", "numero", "situacao", "pauta_data", "pauta_comissao", "parlamentares", "link_whatsapp"];
 
-/** Mensagens de erro (em português) que impedem o envio; vazio = pode enviar. */
+/** Os dados que o trabalhador vai usar no envio (projeto e link do WhatsApp), para conferir campos vazios. */
+export async function validationContext(db: Db, billId: string | null | undefined, now: Date = new Date()): Promise<RenderContext> {
+  return billId ? billContext(db, billId, now) : { link_whatsapp: whatsappLink() };
+}
+
+/**
+ * Mensagens de erro (em português) que impedem o envio; vazio = pode enviar.
+ * `ctx` (de validationContext): com ele, parâmetro do modelo do WhatsApp cujo campo está vazio também bloqueia.
+ */
 export function validateDispatch(
   d: { channels: Channel[]; subject?: string | null; body: string; templateId?: string | null; billId?: string | null },
   templates: Template[],
   status: Record<Channel, ChannelState>,
+  ctx?: RenderContext,
 ): string[] {
   const errors: string[] = [];
   if (!d.channels.length) errors.push("Escolha ao menos um canal.");
@@ -113,6 +124,17 @@ export function validateDispatch(
     const t = d.templateId ? templates.find((x) => x.id === d.templateId) : undefined;
     if (!t || t.kind !== "whatsapp") errors.push("Escolha um modelo de WhatsApp aprovado pela Meta.");
     else if (t.waStatus !== "aprovado") errors.push("O modelo de WhatsApp ainda não foi aprovado pela Meta.");
+    else {
+      // A Meta recusa parâmetro vazio, e um campo sem dado deixaria a frase pela metade.
+      for (const [i, field] of (t.waParams ?? []).entries()) {
+        const n = `{{${i + 1}}}`;
+        if (!field) errors.push(`O parâmetro ${n} do modelo do WhatsApp está sem dado.`);
+        // Sem projeto, campo do projeto já cai no erro geral logo abaixo.
+        else if (ctx && CONTEXT_FIELDS.includes(field) && (d.billId || !BILL_FIELDS.includes(field)) && !ctx[field as keyof RenderContext]?.trim()) {
+          errors.push(`O parâmetro ${n} do modelo do WhatsApp está sem dado: o campo {{${field}}} está vazio${d.billId ? " para este projeto" : ""}.`);
+        }
+      }
+    }
   }
   // Sem projeto, os campos dele saem vazios ("{{projeto}}: teste" viraria ": teste").
   if (!d.billId) {
@@ -157,6 +179,7 @@ export async function confirmDispatch(
         { channels: claimed.channels as Channel[], subject: claimed.subject, body: claimed.body, templateId: claimed.templateId, billId: claimed.billId },
         templates,
         expected.status,
+        await validationContext(t, claimed.billId, now),
       );
       if (errors.length) throw new DispatchError("invalido", errors.join(" "), errors);
     }
@@ -236,7 +259,7 @@ export async function sendTest(
         to: process.env.WA_TEST_PHONE,
         text: `[TESTE] ${renderText(d.body, ctx)}`,
         ...(t?.kind === "whatsapp" && t.waName && t.waLanguage
-          ? { waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => ctx[f as keyof RenderContext] ?? "") } }
+          ? { waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => ctx[f as keyof RenderContext]?.trim() || "—") } }
           : {}),
       };
     }

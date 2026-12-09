@@ -383,7 +383,7 @@ test("disparo cancelado depois de travar: o trabalhador não envia", async () =>
   expect((await rows()).every((d) => d.status === "cancelado")).toBe(true);
 });
 
-test("WhatsApp: modelo aprovado envia com os parâmetros na ordem", async () => {
+test("WhatsApp: modelo aprovado envia com os parâmetros na ordem; parâmetro vazio sai como travessão", async () => {
   await companiesWith(1, ["whatsapp"]);
   const t = await saveTemplate(db, ana, {
     name: "Alerta",
@@ -399,7 +399,7 @@ test("WhatsApp: modelo aprovado envia com os parâmetros na ordem", async () => 
   const wa = fake(() => ({ ok: true, providerId: "wamid.1" }));
   await runDeliveryWorker(db, { channels: { whatsapp: wa.sender }, now: T0, appUrl: APP });
   expect(wa.calls).toHaveLength(1);
-  expect(wa.calls[0]).toMatchObject({ channel: "whatsapp", to: "5551999990000", waTemplate: { name: "alerta_pauta", language: "pt_BR", params: ["Pessoa 0", "PL 7/2026", ""] } });
+  expect(wa.calls[0]).toMatchObject({ channel: "whatsapp", to: "5551999990000", waTemplate: { name: "alerta_pauta", language: "pt_BR", params: ["Pessoa 0", "PL 7/2026", "—"] } });
   expect((await rows())[0]).toMatchObject({ status: "enviado", providerId: "wamid.1" });
 });
 

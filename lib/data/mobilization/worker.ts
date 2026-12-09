@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db";
 import { companies, companyPeople, deliveries, dispatches, messageTemplates, pushSubscriptions } from "@/db/schema";
 import type { Channel } from "@/lib/data/mobilization/audience";
 import { currentConsent } from "@/lib/data/mobilization/companies";
-import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
+import { billContext, renderEmail, renderText, whatsappLink, type RenderContext } from "@/lib/mobilization/render";
 import type { ChannelSender, ChannelSet, OutboundMessage, SendResult } from "@/lib/mobilization/channels";
 
 type Delivery = typeof deliveries.$inferSelect;
@@ -122,7 +122,8 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
   const templates = new Map<string, Template | null>();
 
   const contextFor = async (d: Dispatch): Promise<RenderContext> => {
-    if (!d.billId) return {};
+    // Sem projeto, só o que não depende dele (o mesmo da prévia).
+    if (!d.billId) return { link_whatsapp: whatsappLink() };
     if (!billCtx.has(d.billId)) billCtx.set(d.billId, await billContext(db, d.billId, now));
     return billCtx.get(d.billId)!;
   };
@@ -231,7 +232,8 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
             channel,
             to: person.phone,
             text: renderText(dispatch.body, filled),
-            waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => filled[f as keyof RenderContext] ?? "") },
+            // A Meta recusa parâmetro vazio: campo sem dado sai como travessão (a validação já barra o caso comum).
+            waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => filled[f as keyof RenderContext]?.trim() || "—") },
           },
         ],
       };
