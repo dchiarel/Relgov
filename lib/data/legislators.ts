@@ -8,10 +8,16 @@ import { HOUSES, type Committee, type House, type Source, type SourceLegislator 
 
 /**
  * Espelha a lista oficial de uma Casa: insere, atualiza e marca como inativo quem saiu.
- * Uma lista vazia é tratada como falha da fonte e não desativa ninguém.
+ * Uma lista vazia é tratada como falha da fonte e não desativa ninguém. Uma lista com menos da
+ * metade dos ativos (fonte incompleta, comum na virada de legislatura) atualiza quem veio, mas não
+ * desativa ninguém e devolve um aviso para a rotina repassar a quem administra.
  */
-export async function syncLegislators(db: Db, house: House, list: SourceLegislator[]): Promise<number> {
-  if (list.length === 0) return 0;
+export async function syncLegislators(db: Db, house: House, list: SourceLegislator[]): Promise<{ count: number; warning?: string }> {
+  if (list.length === 0) return { count: 0 };
+  const [{ active }] = await db
+    .select({ active: sql<number>`count(*)::int` })
+    .from(legislators)
+    .where(and(eq(legislators.house, house), eq(legislators.active, true)));
   await db
     .insert(legislators)
     .values(list.map((l) => ({ house, officialId: l.officialId, name: l.name, party: l.party, state: l.state, active: true, photoUrl: l.photoUrl ?? null, email: l.email ?? "" })))
@@ -19,6 +25,12 @@ export async function syncLegislators(db: Db, house: House, list: SourceLegislat
       target: [legislators.house, legislators.officialId],
       set: { name: sql`excluded.name`, party: sql`excluded.party`, state: sql`excluded.state`, active: true, photoUrl: sql`excluded.photo_url`, email: sql`excluded.email` },
     });
+  if (list.length * 2 < active) {
+    return {
+      count: list.length,
+      warning: `A fonte devolveu só ${list.length} parlamentares, contra ${active} ativos no RelGov; ninguém foi marcado como fora de exercício. Rode a rotina de novo mais tarde.`,
+    };
+  }
   await db
     .update(legislators)
     .set({ active: false })
@@ -31,10 +43,10 @@ export async function syncLegislators(db: Db, house: House, list: SourceLegislat
         ),
       ),
     );
-  return list.length;
+  return { count: list.length };
 }
 
-export type LegislatorSyncReport = ({ house: House; ok: true; count: number } | { house: House; ok: false; error: string })[];
+export type LegislatorSyncReport = ({ house: House; ok: true; count: number; warning?: string } | { house: House; ok: false; error: string })[];
 
 /** Chamada só pela rota de cron. A falha de uma Casa não afeta as outras. */
 export async function syncAllLegislators(db: Db, sources: Record<House, Source>): Promise<LegislatorSyncReport> {
@@ -45,7 +57,7 @@ export async function syncAllLegislators(db: Db, sources: Record<House, Source>)
       report.push({ house, ok: false, error: r.error });
       continue;
     }
-    report.push({ house, ok: true, count: await syncLegislators(db, house, r.data) });
+    report.push({ house, ok: true, ...(await syncLegislators(db, house, r.data)) });
   }
   return report;
 }

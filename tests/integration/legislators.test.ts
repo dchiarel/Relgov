@@ -77,3 +77,45 @@ test("Casa que falhou não desativa ninguém e as outras seguem", async () => {
   expect(all.find((r) => r.house === "senado")?.active).toBe(true);
   expect(all.find((r) => r.house === "alrs")?.name).toBe("Ana");
 });
+
+test("lista parcial (menos da metade dos ativos) não desativa ninguém, mas atualiza e avisa", async () => {
+  await syncLegislators(db, "alrs", [dep("1", "Ana"), dep("2", "Bia"), dep("3", "Caio"), dep("4", "Davi"), dep("5", "Eva")]);
+  const r = await syncLegislators(db, "alrs", [dep("1", "Ana Paula"), dep("6", "Fábio")]);
+  expect(r.count).toBe(2);
+  expect(r.warning).toMatch(/2 parlamentares.*5 ativos/);
+  const all = await rows(db);
+  expect(all.map((x) => [x.officialId, x.name, x.active])).toEqual([
+    ["1", "Ana Paula", true],
+    ["2", "Bia", true],
+    ["3", "Caio", true],
+    ["4", "Davi", true],
+    ["5", "Eva", true],
+    ["6", "Fábio", true],
+  ]);
+});
+
+test("troca de legislatura com lista completa: desativa só quem saiu e cadastra quem entrou", async () => {
+  await syncLegislators(db, "alrs", [dep("1", "Ana"), dep("2", "Bia"), dep("3", "Caio"), dep("4", "Davi")]);
+  const r = await syncLegislators(db, "alrs", [dep("1", "Ana"), dep("2", "Bia"), dep("7", "Gil"), dep("8", "Hugo")]);
+  expect(r).toEqual({ count: 4 });
+  expect((await rows(db)).map((x) => [x.officialId, x.active])).toEqual([
+    ["1", true],
+    ["2", true],
+    ["3", false],
+    ["4", false],
+    ["7", true],
+    ["8", true],
+  ]);
+});
+
+test("o relatório da rotina leva o aviso da Casa com lista parcial", async () => {
+  await syncLegislators(db, "alrs", [dep("1", "Ana"), dep("2", "Bia"), dep("3", "Caio")]);
+  const ok = (data: SourceLegislator[]): Source => ({
+    fetchBill: async () => ({ ok: false, error: "n/a" }),
+    fetchAgenda: async () => ({ ok: false, error: "n/a" }),
+    fetchLegislators: async () => ({ ok: true, data }),
+  });
+  const report = await syncAllLegislators(db, { alrs: ok([dep("1", "Ana")]), camara: ok([]), senado: ok([]) });
+  expect(report[0]).toMatchObject({ house: "alrs", ok: true, count: 1, warning: expect.stringContaining("ninguém foi marcado") });
+  expect(report[1]).toEqual({ house: "camara", ok: true, count: 0 });
+});

@@ -331,6 +331,26 @@ descartável, nunca no servidor de produção (`/etc/relgov.env` não deve ter `
   administradores.
 - No celular, entre com o e-mail e a senha provisória, troque a senha e use "Adicionar à tela inicial".
 
+## Troca de legislatura
+
+A rotina semanal de parlamentares (segunda, 5h) espelha as listas oficiais da Câmara, do Senado e da
+ALRS: quem entra é cadastrado, quem sai fica "Fora de exercício" com todo o histórico, e quem foi
+reeleito segue no mesmo cadastro (o código oficial de cada Casa não muda).
+
+Na posse (1º de fevereiro do ano seguinte à eleição), não é preciso esperar a segunda-feira:
+
+```bash
+sudo -u relgov /opt/relgov/deploy/cron.sh legislators 900
+```
+
+A resposta é um JSON com o número de parlamentares lidos por Casa. Depois, confira:
+
+- Em "Parlamentares", os novos aparecem com foto e partido; os que saíram, com o selo "Fora de exercício".
+- Se uma Casa devolver menos da metade dos parlamentares ativos (fonte ainda incompleta no dia da
+  posse), ninguém dela é desativado, o JSON traz um `warning` para essa Casa e os administradores recebem
+  o e-mail "RelGov: lista de parlamentares incompleta". Rode a rotina de novo no dia seguinte.
+- Lista vazia ou fonte fora do ar também não desativa ninguém.
+
 ## Atualizações
 
 Como usuário `relgov`: `/opt/relgov/deploy/deploy.sh`.

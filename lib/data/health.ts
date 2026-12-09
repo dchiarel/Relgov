@@ -89,11 +89,16 @@ export async function reportRoutineFailure(
         .returning({ routine: routineAlerts.routine });
       if (!won.length) return;
     }
-    const admins = (await db.select({ email: allowedEmails.email }).from(allowedEmails).where(eq(allowedEmails.role, "admin"))).map((a) => a.email);
     const impact = opts.impact ?? "As pautas e os avisos deste ciclo podem não ter sido atualizados.";
     const text = `A rotina "${routine}" do RelGov falhou e não terminou.\n\nErro: ${detail}\n\n${impact} Confira o registro em /var/log/relgov/cron.log no servidor.\n\n${deps.appUrl}`;
-    await deps.sendMail(admins, { subject: opts.subject ?? "RelGov: a rotina diária falhou", text, html: `<p>${text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!).replace(/\n/g, "<br>")}</p>` });
+    await mailAdmins(db, deps.sendMail, opts.subject ?? "RelGov: a rotina diária falhou", text);
   } catch (mailErr) {
     console.error("Também não foi possível avisar os administradores:", mailErr);
   }
+}
+
+/** E-mail de texto simples para todos os administradores. */
+export async function mailAdmins(db: Db, sendMail: (to: string[], mail: Mail) => Promise<void>, subject: string, text: string): Promise<void> {
+  const admins = (await db.select({ email: allowedEmails.email }).from(allowedEmails).where(eq(allowedEmails.role, "admin"))).map((a) => a.email);
+  await sendMail(admins, { subject, text, html: `<p>${text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!).replace(/\n/g, "<br>")}</p>` });
 }
