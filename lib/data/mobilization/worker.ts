@@ -208,7 +208,7 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
             subject: mail.subject,
             text: mail.text,
             html: mail.html,
-            headers: { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+            headers: { "List-Unsubscribe": `<${unsubscribe}/um-clique>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           },
         ],
       };

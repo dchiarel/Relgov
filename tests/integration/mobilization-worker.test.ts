@@ -178,7 +178,7 @@ test("o e-mail leva List-Unsubscribe, o link /m/c/ e os campos preenchidos", asy
   const [d] = await rows();
   const [m] = email.calls;
   expect(m).toMatchObject({ channel: "email", to: "p0@x.org", subject: "Sobre o PL 7/2026" });
-  expect(m.headers).toEqual({ "List-Unsubscribe": `<${APP}/m/sair/${d.token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+  expect(m.headers).toEqual({ "List-Unsubscribe": `<${APP}/m/sair/${d.token}/um-clique>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
   expect(m.text).toContain(`Olá Pessoa 0, da Loja 0. Veja: ${APP}/m/c/${d.token}`);
   expect(m.text).toContain(`${APP}/m/sair/${d.token}`);
   expect(m.html).toContain(`href="${APP}/m/c/${d.token}"`);
