@@ -158,8 +158,24 @@ passadas 26 horas sem envio, a página de saúde responde com erro — o monitor
 A aba Mobilização envia mensagens às empresas do Representa+ por e-mail, WhatsApp e notificação.
 Cada canal só aparece como "pronto" no Novo disparo quando as variáveis dele estão no
 `/etc/relgov.env`; sem elas, o canal fica "aguardando configuração" e nada sai por ele. Em
-produção, o e-mail sem `MOB_SMTP_HOST` também fica desligado (fora de produção, a mensagem só
-aparece no console do servidor).
+produção, o e-mail só fica pronto com `MOB_SMTP_HOST`, `MOB_MAIL_FROM` e `APP_URL` começando por
+`https://` (fora de produção, sem `MOB_SMTP_HOST`, a mensagem só aparece no console do servidor).
+
+Cada endereço recebe uma vez por disparo: o mesmo e-mail ou telefone em várias empresas gera uma
+só mensagem, e o descadastro de um e-mail (ou o SAIR no WhatsApp, para o telefone) vale para todas
+as empresas em que o endereço aparece. Empresas em conferência nunca entram no público.
+
+### Dependências externas (antes do primeiro disparo real)
+
+- TI do Representa+: o CSV das empresas, as chaves VAPID e as inscrições de notificação dos
+  aparelhos, o endereço do projeto no Representa+ (usado nos links) e o texto dos termos de uso.
+- Meta: número do WhatsApp, conta comercial verificada, modelos de mensagem aprovados e o webhook
+  cadastrado (abaixo).
+- SMTP da mobilização com SPF e DKIM publicados para o domínio do remetente (abaixo).
+- Revisão jurídica: confirmar se os termos aceitos no Representa+ cobrem o envio por e-mail e por
+  notificação; até lá, não disparar para a base importada.
+- Rodar a fila (crontab abaixo) e os testes da fila e da confirmação uma vez contra um PostgreSQL
+  real (os testes automáticos usam PGlite) antes de abrir em produção.
 
 ### Variáveis (`/etc/relgov.env`)
 
@@ -256,7 +272,9 @@ relatório e só então repita o comando com `--gravar`. Em desenvolvimento, o a
 `npm run importar-empresas -- .data/empresas/representa.csv [--gravar]` (lê o `.env.local`).
 Pode rodar de novo com um arquivo mais novo: ele junta, não substitui nem desfaz o que foi decidido
 no RelGov. O Aceite só vira consentimento de e-mail onde a pessoa ainda não tem registro; isso depende
-de o texto dos termos do Representa+ cobrir esse uso (ver `docs/pendencias.md`).
+de o texto dos termos do Representa+ cobrir esse uso (ver "Dependências externas", acima), e nunca
+para um e-mail que já pediu descadastro em qualquer empresa. Se o arquivo traz outro e-mail para
+uma pessoa achada pelo telefone, o e-mail gravado fica e o relatório avisa.
 
 ### Empresas para criar no Representa+
 
@@ -276,8 +294,14 @@ No servidor, use o mesmo comando com `tsx` mostrado acima, trocando o argumento.
 
 `npm run demo:mobilizacao` (no computador de desenvolvimento, nunca no servidor de produção) cria
 na base de demonstração `.data/demo` empresas "[DEMO]" fictícias, consentimentos, interesses,
-disparos concluídos e uma conversa de WhatsApp à espera da equipe. Pode rodar de novo sem duplicar
-e recusa qualquer base que não seja a de demonstração.
+disparos concluídos e uma conversa de WhatsApp à espera da equipe. Os e-mails usam o domínio
+reservado `exemplo.invalid` (nada chega a ninguém) e os telefones a faixa fictícia +55 51 90000-0xxx.
+Pode rodar de novo sem duplicar (também atualiza uma base montada antes com os endereços antigos);
+`npm run demo:seed` recria a base de demonstração inteira, já com a mobilização.
+
+Por segurança, recusa qualquer base que não seja a de demonstração (`DATABASE_URL=pglite:./.data/demo`)
+ou que tenha empresas de outra origem. `DEMO_MODE=1` desliga essa trava: use só numa base de teste
+descartável, nunca no servidor de produção (`/etc/relgov.env` não deve ter `DEMO_MODE`).
 
 ## 5. Conferir
 

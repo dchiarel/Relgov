@@ -1,5 +1,6 @@
-// Dados FICTÍCIOS da mobilização para a base de demonstração: empresas "[DEMO]", e-mails @exemplo.com.br e
-// telefones +55 51 90000-0xxx. Repetível: rodar de novo não duplica nada.
+// Dados FICTÍCIOS da mobilização para a base de demonstração: empresas "[DEMO]", e-mails @exemplo.invalid (domínio
+// reservado: nada chega a ninguém) e telefones +55 51 90000-0xxx. Repetível: rodar de novo não duplica nada (a pessoa
+// é achada pelo telefone, e uma base montada com os e-mails antigos @exemplo.com.br passa para o domínio novo).
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
@@ -89,14 +90,14 @@ function plan(): PlanCompany[] {
       {
         name: i < 4 ? "Roberto Exemplo" : `${first} ${SURNAMES[i % SURNAMES.length]}`,
         role: i < 4 ? "Contador" : i % 2 ? "Proprietário" : "Gerente",
-        email: `contato.${pad(i + 1, 2)}@exemplo.com.br`,
+        email: `contato.${pad(i + 1, 2)}@exemplo.invalid`,
         // As 4 primeiras dividem o mesmo telefone (o contador): mais de 3 CNPJs, vão para conferência.
         phone: i < 4 ? SHARED_PHONE : phoneOf(i + 1),
         channels: i < 4 ? ["whatsapp", "email"] : CHANNEL_MIX[i % CHANNEL_MIX.length],
       },
     ];
     if (i % 5 === 1) {
-      people.push({ name: `${PEOPLE[(i + 7) % PEOPLE.length]} ${SURNAMES[(i + 1) % SURNAMES.length]}`, role: "Financeiro", email: `financeiro.${pad(i + 1, 2)}@exemplo.com.br`, phone: phoneOf(500 + i), channels: ["email", "push"] });
+      people.push({ name: `${PEOPLE[(i + 7) % PEOPLE.length]} ${SURNAMES[(i + 1) % SURNAMES.length]}`, role: "Financeiro", email: `financeiro.${pad(i + 1, 2)}@exemplo.invalid`, phone: phoneOf(500 + i), channels: ["email", "push"] });
     }
     return {
       i,

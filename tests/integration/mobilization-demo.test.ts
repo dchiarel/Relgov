@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import {
@@ -68,7 +68,8 @@ test("monta a demonstração com todas as situações, só com dados fictícios"
   expect([...big![1]].every((id) => held.some((h) => h.id === id))).toBe(true);
 
   const people = await db.select().from(companyPeople);
-  expect(people.every((p) => !p.email || p.email.endsWith("@exemplo.com.br"))).toBe(true);
+  // Domínio reservado (.invalid): um envio por engano nunca chega a ninguém.
+  expect(people.every((p) => !p.email || p.email.endsWith("@exemplo.invalid"))).toBe(true);
   expect(people.every((p) => !p.phone || p.phone.startsWith("55519000"))).toBe(true);
   const channels = new Set((await db.select({ ch: consents.channel }).from(consents)).map((c) => c.ch));
   expect([...channels].sort()).toEqual(["email", "push", "whatsapp"]);
@@ -132,4 +133,15 @@ test("recusa fora da demonstração quando a base tem empresas de verdade ou nã
   await upsertCompany(db, { cnpj: "11222333000181", legalName: "Real", origin: "representa" });
   expect(await demoRefusal(db, { DATABASE_URL: demoUrl })).toMatch(/outra origem/);
   expect(await demoRefusal(db, { DEMO_MODE: "1", DATABASE_URL: demoUrl })).toBeNull();
+});
+
+test("base montada com os e-mails antigos (@exemplo.com.br): rodar de novo troca os endereços sem duplicar pessoas", async () => {
+  await seedMobilizationDemo(db, NOW);
+  const before = await counts();
+  // Simula a base de antes da troca do domínio.
+  await db.update(companyPeople).set({ email: sql`replace(${companyPeople.email}, '@exemplo.invalid', '@exemplo.com.br')` });
+  await seedMobilizationDemo(db, NOW);
+  expect(await counts()).toEqual(before);
+  const people = await db.select().from(companyPeople);
+  expect(people.every((p) => !p.email || p.email.endsWith("@exemplo.invalid"))).toBe(true);
 });
