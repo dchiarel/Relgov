@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /** Confere `x-hub-signature-256` (`sha256=<hex>`) sobre o corpo CRU da requisição. */
-export function verifyMetaSignature(rawBody: string, header: string | null, appSecret: string): boolean {
+export function verifyMetaSignature(rawBody: string | Uint8Array, header: string | null, appSecret: string): boolean {
   if (!appSecret || !header?.startsWith("sha256=")) return false;
   const given = header.slice("sha256=".length);
   if (!/^[0-9a-f]{64}$/i.test(given)) return false;

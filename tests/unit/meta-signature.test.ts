@@ -98,12 +98,24 @@ test("webhook GET: devolve o desafio só com modo e token certos", async () => {
   expect((await GET(url("hub.mode=subscribe&hub.verify_token=&hub.challenge=1"))).status).toBe(403);
 });
 
-test("webhook POST: corpo acima de 1 MB é 413, com ou sem content-length", async () => {
+test("webhook POST: corpo acima de 1 MB é 413 e a leitura para cedo", async () => {
   vi.stubEnv("WA_APP_SECRET", SECRET);
   const big = "x".repeat(1_000_001);
   const withLength = await POST(new Request("http://x/w", { method: "POST", body: big, headers: { "content-length": String(big.length), "x-hub-signature-256": sign(big) } }));
   expect(withLength.status).toBe(413);
-  const noLength = new Request("http://x/w", { method: "POST", body: big, headers: { "x-hub-signature-256": sign(big) } });
-  noLength.headers.delete("content-length");
-  expect((await POST(noLength)).status).toBe(413);
+  // content-length não numérico conta como ausente.
+  const junk = await POST(new Request("http://x/w", { method: "POST", body: "{ruim", headers: { "content-length": "abc", "x-hub-signature-256": sign("{ruim") } }));
+  expect(junk.status).toBe(400);
+
+  // Fluxo sem content-length: 1 MB em pedaços de 64 KiB, sem fim.
+  let pulls = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulls++;
+      controller.enqueue(new Uint8Array(65_536));
+    },
+  });
+  const req = new Request("http://x/w", { method: "POST", body: stream, duplex: "half", headers: { "x-hub-signature-256": "sha256=" + "0".repeat(64) } } as RequestInit);
+  expect((await POST(req)).status).toBe(413);
+  expect(pulls).toBeLessThan(40);
 });

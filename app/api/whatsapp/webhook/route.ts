@@ -4,6 +4,28 @@ import { applyStatuses, recordInbound } from "@/lib/data/mobilization/public";
 
 export const dynamic = "force-dynamic";
 
+const MAX_BODY = 1_000_000;
+const tooBig = () => new Response("Corpo grande demais.", { status: 413 });
+
+/** Lê o corpo em pedaços e desiste assim que passa do limite; devolve os bytes exatos. */
+async function readLimited(request: Request, max: number): Promise<Buffer | null> {
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Verificação do webhook pela Meta. */
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
@@ -17,17 +39,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const secret = process.env.WA_APP_SECRET;
   if (!secret) return new Response("Webhook não configurado.", { status: 503 });
-  const MAX = 1_000_000;
-  if (Number(request.headers.get("content-length") ?? 0) > MAX) return new Response("Corpo grande demais.", { status: 413 });
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY) return tooBig();
   // A assinatura vale sobre o corpo cru: lê o texto antes de interpretar o JSON.
-  const raw = await request.text();
-  if (Buffer.byteLength(raw) > MAX) return new Response("Corpo grande demais.", { status: 413 });
+  const raw = await readLimited(request, MAX_BODY);
+  if (raw === null) return tooBig();
   if (!verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"), secret)) {
     return new Response("Assinatura inválida.", { status: 401 });
   }
   let json: unknown;
   try {
-    json = JSON.parse(raw);
+    json = JSON.parse(raw.toString("utf8"));
   } catch {
     return new Response("Corpo inválido.", { status: 400 });
   }
