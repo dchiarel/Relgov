@@ -1,12 +1,14 @@
 import { isIsoDate } from "@/lib/dates";
+import { isRequestKind, isRequestResult, type RequestKind, type RequestResult } from "@/lib/requests/kinds";
 
 export type ContactStatus = "open" | "done" | "cancelled";
 export const CONTACT_STATUSES: ContactStatus[] = ["open", "done", "cancelled"];
 export const STATUS_LABEL: Record<ContactStatus, string> = { open: "Aberto", done: "Concluído", cancelled: "Cancelado" };
 
-export type LegislatorParty = { legislatorId: string; viaAide: boolean; aideName?: string };
-export type StakeholderParty = { stakeholderId: string; viaAide: boolean; aideName?: string };
-export type OtherParty = { otherName: string; otherRole: string };
+/** `result`: resultado do pedido do registro para esta pessoa (só vale quando há pedido). */
+export type LegislatorParty = { legislatorId: string; viaAide: boolean; aideName?: string; result?: RequestResult };
+export type StakeholderParty = { stakeholderId: string; viaAide: boolean; aideName?: string; result?: RequestResult };
+export type OtherParty = { otherName: string; otherRole: string; result?: RequestResult };
 export type ContactParty = LegislatorParty | StakeholderParty | OtherParty;
 
 export type ContactInput = {
@@ -18,6 +20,8 @@ export type ContactInput = {
   result?: string;
   nextAction?: string;
   dueDate?: string;
+  /** Pedido feito na conversa; "" ou ausente: sem pedido. */
+  requestKind?: RequestKind | "";
 };
 
 export const isOtherParty = (p: ContactParty): p is OtherParty => "otherName" in p;
@@ -44,6 +48,9 @@ export function validateContact(
   else if (input.content.length > MAX_CONTENT) errors.content = "O assunto passa de 10.000 caracteres.";
 
   if (input.status && !CONTACT_STATUSES.includes(input.status)) errors.status = "Status inválido.";
+
+  if (input.requestKind && !isRequestKind(input.requestKind)) errors.requestKind = "Tipo de pedido inválido.";
+  if (!errors.parties && input.parties.some((p) => p.result !== undefined && !isRequestResult(p.result))) errors.parties = "Resultado do pedido inválido.";
 
   if (input.dueDate) {
     if (!isIsoDate(input.dueDate)) errors.dueDate = "Prazo inválido.";

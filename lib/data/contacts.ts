@@ -3,7 +3,8 @@ import type { Db } from "@/lib/db";
 import { bills, contactBills, contactParties, contacts, legislators, stakeholders, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { isUuid } from "@/lib/ids";
-import { isOtherParty, isStakeholderParty, validateContact, type ContactInput, type ContactStatus } from "@/lib/contacts/validate";
+import { isOtherParty, isStakeholderParty, validateContact, type ContactInput, type ContactParty, type ContactStatus } from "@/lib/contacts/validate";
+import type { RequestKind, RequestResult } from "@/lib/requests/kinds";
 
 export type SaveResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
 
@@ -17,6 +18,7 @@ export type ContactView = {
   result: string | null;
   nextAction: string | null;
   dueDate: string | null;
+  requestKind: RequestKind | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;
@@ -24,7 +26,8 @@ export type ContactView = {
   edited: boolean;
   bills: { id: string; house: string; type: string; number: number; year: number }[];
   /** `role`: cargo de quem não é parlamentar ("cargo · órgão" para stakeholder). */
-  parties: { legislatorId: string | null; stakeholderId: string | null; name: string; party: string | null; viaAide: boolean; aideName: string | null; role: string | null }[];
+  /** `id`: linha em contact_parties (para marcar o resultado do pedido). */
+  parties: { id: string; legislatorId: string | null; stakeholderId: string | null; name: string; party: string | null; viaAide: boolean; aideName: string | null; role: string | null; result: RequestResult | null }[];
 };
 
 const clean = (s: string | undefined) => (s?.trim() ? s.trim() : null);
@@ -37,11 +40,28 @@ function fields(input: ContactInput) {
     result: clean(input.result),
     nextAction: clean(input.nextAction),
     dueDate: input.dueDate || null,
+    requestKind: input.requestKind || null,
   };
 }
 
+/** Resultado gravado anteriormente para cada pessoa (chave: id do parlamentar, do stakeholder ou nome). */
+type PriorResult = { result: string | null; at: Date | null; by: string | null };
+const partyKey = (p: { legislatorId?: string | null; stakeholderId?: string | null; otherName?: string | null }) =>
+  p.legislatorId ? `l:${p.legislatorId}` : p.stakeholderId ? `s:${p.stakeholderId}` : `o:${(p.otherName ?? "").trim()}`;
+
+/** Colunas do resultado do pedido para uma pessoa: mantém quem e quando se o resultado não mudou. */
+function resultColumns(input: ContactInput, p: ContactParty, prior: Map<string, PriorResult>, userId: string) {
+  if (!input.requestKind) return { requestResult: null, requestResultAt: null, requestResultBy: null };
+  const result = p.result ?? "aguardando";
+  const before = prior.get(partyKey(p as { legislatorId?: string; stakeholderId?: string; otherName?: string }));
+  if (before && before.result === result) return { requestResult: result, requestResultAt: before.at, requestResultBy: before.by };
+  // Novo pedido em "aguardando" não tem quem marcou; qualquer outro valor (ou mudança) registra quem e quando.
+  if (!before && result === "aguardando") return { requestResult: result, requestResultAt: null, requestResultBy: null };
+  return { requestResult: result, requestResultAt: new Date(), requestResultBy: userId };
+}
+
 /** Grava os vínculos. Projeto e parlamentar repetidos entram uma vez só. */
-async function writeLinks(tx: Db, contactId: string, input: ContactInput) {
+async function writeLinks(tx: Db, contactId: string, input: ContactInput, userId: string, prior: Map<string, PriorResult> = new Map()) {
   const billIds = [...new Set(input.billIds)];
   await tx.insert(contactBills).values(billIds.map((billId) => ({ contactId, billId })));
 
@@ -49,14 +69,14 @@ async function writeLinks(tx: Db, contactId: string, input: ContactInput) {
   const rows = [];
   for (const p of input.parties) {
     if (isOtherParty(p)) {
-      rows.push({ contactId, otherName: p.otherName.trim(), otherRole: clean(p.otherRole) });
+      rows.push({ contactId, otherName: p.otherName.trim(), otherRole: clean(p.otherRole), ...resultColumns(input, p, prior, userId) });
     } else if (isStakeholderParty(p)) {
       if (seen.has(p.stakeholderId)) continue;
       seen.add(p.stakeholderId);
-      rows.push({ contactId, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null });
+      rows.push({ contactId, stakeholderId: p.stakeholderId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null, ...resultColumns(input, p, prior, userId) });
     } else if (!seen.has(p.legislatorId)) {
       seen.add(p.legislatorId);
-      rows.push({ contactId, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null });
+      rows.push({ contactId, legislatorId: p.legislatorId, viaAide: p.viaAide, aideName: p.viaAide ? clean(p.aideName) : null, ...resultColumns(input, p, prior, userId) });
     }
   }
   await tx.insert(contactParties).values(rows);
@@ -73,7 +93,7 @@ export async function saveContact(db: Db, user: User, input: ContactInput, today
         .insert(contacts)
         .values({ ...fields(input), authorId: user.id })
         .returning({ id: contacts.id });
-      await writeLinks(tx as unknown as Db, row.id, input);
+      await writeLinks(tx as unknown as Db, row.id, input, user.id);
       return { ok: true as const, id: row.id };
     });
   } catch (err) {
@@ -94,15 +114,33 @@ export async function updateContact(db: Db, user: User, id: string, input: Conta
         .update(contacts)
         .set({ ...fields(input), updatedAt: sql`now()`, updatedBy: user.id })
         .where(eq(contacts.id, id));
+      const before = await tx.select().from(contactParties).where(eq(contactParties.contactId, id));
+      const prior = new Map(before.map((p) => [partyKey(p), { result: p.requestResult, at: p.requestResultAt, by: p.requestResultBy }]));
       await tx.delete(contactBills).where(eq(contactBills.contactId, id));
       await tx.delete(contactParties).where(eq(contactParties.contactId, id));
-      await writeLinks(tx as unknown as Db, id, input);
+      await writeLinks(tx as unknown as Db, id, input, user.id, prior);
       return { ok: true as const, id };
     });
   } catch (err) {
     console.error("Falha ao atualizar o registro:", err);
     return LINK_ERROR;
   }
+}
+
+/** Marca o resultado do pedido para uma pessoa do registro. Só o autor, e só em registro com pedido. */
+export async function setRequestResult(db: Db, user: User, partyId: string, result: RequestResult): Promise<boolean> {
+  if (!isUuid(partyId)) return false;
+  const rows = await db
+    .update(contactParties)
+    .set({ requestResult: result, requestResultAt: sql`now()`, requestResultBy: user.id })
+    .where(
+      and(
+        eq(contactParties.id, partyId),
+        sql`exists (select 1 from ${contacts} where ${contacts.id} = ${contactParties.contactId} and ${contacts.authorId} = ${user.id} and ${contacts.requestKind} is not null)`,
+      ),
+    )
+    .returning({ id: contactParties.id });
+  return rows.length > 0;
 }
 
 /** Muda só o status. Usado pelo botão "Concluir" das pendências. */
@@ -129,6 +167,7 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
       result: contacts.result,
       nextAction: contacts.nextAction,
       dueDate: contacts.dueDate,
+      requestKind: contacts.requestKind,
       createdAt: contacts.createdAt,
       updatedAt: contacts.updatedAt,
       updatedBy: contacts.updatedBy,
@@ -145,6 +184,8 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
   const partyRows = await db
     .select({
       contactId: contactParties.contactId,
+      partyRowId: contactParties.id,
+      requestResult: contactParties.requestResult,
       legislatorId: contactParties.legislatorId,
       legislatorName: legislators.name,
       party: legislators.party,
@@ -165,12 +206,14 @@ async function loadViews(db: Db, ids: string[]): Promise<ContactView[]> {
   const byId = new Map(
     base.map((c) => [
       c.id,
-      { ...c, status: c.status as ContactStatus, edited: c.updatedBy !== null, bills: [], parties: [] } as ContactView,
+      { ...c, status: c.status as ContactStatus, requestKind: c.requestKind as RequestKind | null, edited: c.updatedBy !== null, bills: [], parties: [] } as ContactView,
     ]),
   );
   for (const { contactId, ...b } of billRows) byId.get(contactId)?.bills.push(b);
   for (const p of partyRows) {
     byId.get(p.contactId)?.parties.push({
+      id: p.partyRowId,
+      result: p.requestResult as RequestResult | null,
       legislatorId: p.legislatorId,
       stakeholderId: p.stakeholderId,
       name: p.legislatorName ?? p.stakeholderName ?? p.otherName ?? "",

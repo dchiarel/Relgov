@@ -162,6 +162,13 @@
       "when": 1796788688249,
       "tag": "0022_routine_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796847521575,
+      "tag": "0023_pedidos",
+      "breakpoints": true
     }
   ]
 }

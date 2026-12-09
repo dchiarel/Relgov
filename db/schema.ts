@@ -148,12 +148,15 @@ export const contacts = pgTable(
     result: text('result'),
     nextAction: text('next_action'),
     dueDate: date('due_date', { mode: 'string' }),
+    // Pedido feito nesta conversa (tipos em lib/requests/kinds.ts); o resultado fica em cada pessoa.
+    requestKind: text('request_kind'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id),
   },
   (t) => [
     check('contacts_status_check', sql`${t.status} in ('open','done','cancelled')`),
+    check('contacts_request_kind_check', sql`${t.requestKind} is null or ${t.requestKind} in ('voto_comissao','voto_plenario','parecer','vista','relatoria','emenda','tramitacao','pauta','evento','outro')`),
     index('contacts_author_created').on(t.authorId, t.createdAt),
     index('contacts_contact_date').on(t.contactDate),
   ],
@@ -185,8 +188,13 @@ export const contactParties = pgTable(
     aideName: text('aide_name'),
     otherName: text('other_name'),
     otherRole: text('other_role'),
+    // Resultado do pedido do registro para esta pessoa (nulo quando o registro não tem pedido).
+    requestResult: text('request_result'),
+    requestResultAt: timestamp('request_result_at', { withTimezone: true }),
+    requestResultBy: uuid('request_result_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [
+    check('contact_parties_request_result_check', sql`${t.requestResult} is null or ${t.requestResult} in ('aguardando','atendeu','nao_atendeu')`),
     check('contact_parties_who_check', sql`num_nonnulls(${t.legislatorId}, ${t.stakeholderId}, ${t.otherName}) = 1`),
     index('contact_parties_contact').on(t.contactId),
     index('contact_parties_legislator').on(t.legislatorId),
@@ -497,9 +505,12 @@ export const cmsActions = pgTable(
     pending: integer('pending').notNull().default(0),
     yes: integer('yes').notNull().default(0),
     no: integer('no').notNull().default(0),
+    // Preenchidos por linkCmsRequests: tipo do pedido (pela descrição) e o parlamentar, quando há um só.
+    requestKind: text('request_kind'),
+    legislatorId: uuid('legislator_id').references(() => legislators.id, { onDelete: 'set null' }),
     importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('cms_actions_bill').on(t.billId)],
+  (t) => [index('cms_actions_bill').on(t.billId), index('cms_actions_legislator').on(t.legislatorId)],
 )
 
 // ---------------------------------------------------------------------------------------------

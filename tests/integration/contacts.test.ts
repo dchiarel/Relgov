@@ -127,7 +127,7 @@ test("histórico do projeto: mais recentes primeiro, com interlocutores e marca 
   const list = await listContactsForBill(db, ana, bill1);
   expect(list.map((c) => c.content)).toEqual(["Segunda", "Primeira"]);
   expect(list[0]).toMatchObject({ authorName: "Bia", contactDate: "2026-11-15" });
-  expect(list[0].parties).toEqual([{ legislatorId: leg2, stakeholderId: null, name: "Dep. Beltrana", party: "PY", viaAide: true, aideName: "Carlos", role: null }]);
+  expect(list[0].parties).toEqual([{ id: expect.any(String), legislatorId: leg2, stakeholderId: null, name: "Dep. Beltrana", party: "PY", viaAide: true, aideName: "Carlos", role: null, result: null }]);
   expect(list[0].bills.map((b) => b.number)).toEqual([418]);
 });
 
