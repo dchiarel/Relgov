@@ -39,6 +39,24 @@ await client.query("insert into sessions (id_hash, user_id, expires_at) values (
   createHash("sha256").update(sessionAprova).digest("hex"),
   ap.rows[0].id,
 ]);
+// Mobilização: um projeto e três empresas com consentimento de e-mail e interesse nele.
+const bill = await client.query(
+  "insert into bills (house, type, number, year, summary) values ('camara', 'PL', 4242, 2026, 'Projeto de teste da mobilização') returning id",
+);
+await client.query("insert into consent_texts (version, body) values ('representa-termos', 'Termos do Representa+ (teste).') on conflict do nothing");
+const cnpjs = ["11222333000181", "11444777000161", "45997418000153"];
+for (let i = 0; i < cnpjs.length; i++) {
+  const c = await client.query(
+    "insert into companies (cnpj, legal_name, city, uf, status, origin) values ($1, $2, 'Porto Alegre', 'RS', 'confirmado', 'representa') returning id",
+    [cnpjs[i], `Empresa Mobilização ${i + 1} Ltda`],
+  );
+  const person = await client.query(
+    "insert into company_people (company_id, name, email, origin) values ($1, $2, $3, 'representa') returning id",
+    [c.rows[0].id, `Pessoa Mobilização ${i + 1}`, `mob${i + 1}@exemplo.org.br`],
+  );
+  await client.query("insert into consents (person_id, channel, granted, source, text_version) values ($1, 'email', true, 'representa', 'representa-termos')", [person.rows[0].id]);
+  await client.query("insert into bill_interests (company_id, bill_id, following, stance, relevance, source) values ($1, $2, true, 'apoia', 4, 'representa')", [c.rows[0].id, bill.rows[0].id]);
+}
 await client.close();
 writeFileSync("./.data/e2e-session.txt", session);
 writeFileSync("./.data/e2e-session-aprova.txt", sessionAprova);

@@ -67,7 +67,7 @@ export default async function DisparoPage({ params, searchParams }: { params: Pr
   );
 
   if (d.status === "rascunho") {
-    const errors = validateDispatch({ channels, subject: d.subject, body: d.body, templateId: d.templateId }, templates, channelStatus());
+    const errors = validateDispatch({ channels, subject: d.subject, body: d.body, templateId: d.templateId, billId: d.billId }, templates, channelStatus());
     const count = await countAudience(db, filter, channels);
     const ctx = await dispatchPreviewContext(db, d.billId);
     const parts = channels.map((c) => `${n(count.byChannel[c])} ${c === "email" ? "por e-mail" : c === "whatsapp" ? "por WhatsApp" : "por notificação"}`);

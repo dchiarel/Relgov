@@ -62,6 +62,22 @@ test("validateDispatch: erros em português", async () => {
   expect(validateDispatch({ channels: ["email"], body: "x", subject: "s" }, [], READY)).toEqual([]);
 });
 
+test("validateDispatch: texto com dados do projeto exige projeto escolhido", async () => {
+  const MSG = "O texto usa dados do projeto ({{projeto}}…), mas nenhum projeto foi escolhido.";
+  expect(validateDispatch({ channels: ["email"], subject: "{{projeto}}: teste", body: "x" }, [], READY)).toContain(MSG);
+  expect(validateDispatch({ channels: ["email"], subject: "s", body: "Pauta em {{pauta_data}}" }, [], READY)).toContain(MSG);
+  expect(validateDispatch({ channels: ["email"], subject: "s", body: "Olá {{pessoa}} da {{empresa}}" }, [], READY)).toEqual([]);
+  // Com projeto escolhido, o mesmo texto passa.
+  expect(validateDispatch({ channels: ["email"], subject: "{{projeto}}: teste", body: "{{link}}", billId }, [], READY)).toEqual([]);
+  // O erro aparece uma vez, mesmo com assunto e texto usando campos do projeto.
+  const both = validateDispatch({ channels: ["email"], subject: "{{projeto}}", body: "{{numero}}" }, [], READY);
+  expect(both.filter((e) => e === MSG)).toHaveLength(1);
+  // WhatsApp: vale para os campos mapeados do modelo escolhido.
+  const w = await saveTemplate(db, ana, { name: "W2", kind: "whatsapp", channels: ["whatsapp"], body: "Projeto {{1}} para {{2}}", waName: "w2", waLanguage: "pt_BR", waStatus: "aprovado", waParams: ["projeto", "pessoa"] });
+  expect(validateDispatch({ channels: ["whatsapp"], body: "x", templateId: w.id }, [w], READY)).toEqual([MSG]);
+  expect(validateDispatch({ channels: ["whatsapp"], body: "x", templateId: w.id, billId }, [w], READY)).toEqual([]);
+});
+
 test("saveDraft cria e atualiza só rascunho", async () => {
   const id = await draft();
   expect(await saveDraft(db, ana, { id, channels: ["email"], audience: { onlyConfirmed: true }, subject: "Novo", body: "b" })).toBe(id);

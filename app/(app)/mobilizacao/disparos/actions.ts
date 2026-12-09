@@ -140,7 +140,7 @@ export async function dispatchFormAction(input: DispatchInput, intent: Intent): 
   const db = getDb();
   const [d] = await db.select().from(dispatches).where(eq(dispatches.id, id));
   const errors = validateDispatch(
-    { channels: d.channels as Channel[], subject: d.subject, body: d.body, templateId: d.templateId },
+    { channels: d.channels as Channel[], subject: d.subject, body: d.body, templateId: d.templateId, billId: d.billId },
     await listTemplates(db, { includeArchived: true }),
     channelStatus(),
   );
@@ -161,7 +161,7 @@ export async function confirmDispatchAction(_prev: ConfirmState, fd: FormData): 
   if (!d) return { errors: ["Disparo não encontrado."] };
   if (d.status !== "rascunho") redirect(`/mobilizacao/disparos/${id}`);
   const templates = await listTemplates(db, { includeArchived: true });
-  const errors = validateDispatch({ channels: d.channels as Channel[], subject: d.subject, body: d.body, templateId: d.templateId }, templates, channelStatus());
+  const errors = validateDispatch({ channels: d.channels as Channel[], subject: d.subject, body: d.body, templateId: d.templateId, billId: d.billId }, templates, channelStatus());
   if (errors.length) return { errors };
   if (dispatchFingerprint(d) !== fingerprint) return { errors: ["O rascunho mudou depois da revisão; confira de novo."] };
   try {

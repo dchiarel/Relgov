@@ -153,6 +153,131 @@ No `/var/log/relgov/backup.log`, a linha `ERROR : No common hash found - not usi
 Se o envio falhar, o erro fica em `/var/log/relgov/backup.log`, a cópia continua no servidor e,
 passadas 26 horas sem envio, a página de saúde responde com erro — o monitor externo avisa.
 
+## Mobilização das empresas
+
+A aba Mobilização envia mensagens às empresas do Representa+ por e-mail, WhatsApp e notificação.
+Cada canal só aparece como "pronto" no Novo disparo quando as variáveis dele estão no
+`/etc/relgov.env`; sem elas, o canal fica "aguardando configuração" e nada sai por ele. Em
+produção, o e-mail sem `MOB_SMTP_HOST` também fica desligado (fora de produção, a mensagem só
+aparece no console do servidor).
+
+### Variáveis (`/etc/relgov.env`)
+
+| Variável | Para que serve |
+| --- | --- |
+| `CRON_SECRET` | Segredo que a rotina da fila usa para chamar `/api/cron/mobilizacao` (o mesmo das outras rotinas). |
+| `APP_URL` | Endereço público do aplicativo. Entra nos links de clique e de descadastro dos e-mails; precisa ser o endereço com HTTPS. |
+| `MOB_SMTP_HOST`, `MOB_SMTP_PORT` | Servidor SMTP da mobilização, separado do SMTP dos avisos internos. A porta padrão é 587 (465 usa TLS direto). |
+| `MOB_SMTP_USER`, `MOB_SMTP_PASS` | Usuário e senha do SMTP, se ele exigir autenticação. |
+| `MOB_MAIL_FROM` | Remetente, por exemplo `"Fecomércio-RS <mobilizacao@seu-dominio.org.br>"`. O domínio precisa estar configurado com SPF e DKIM (abaixo). |
+| `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID` | Identificadores do número e da conta comercial na API oficial do WhatsApp (Meta). |
+| `WA_TOKEN` | Token de acesso permanente da API da Meta. |
+| `WA_APP_SECRET` | Segredo do aplicativo na Meta. Serve para conferir a assinatura de cada chamada recebida no webhook; sem ele, o webhook recusa tudo. |
+| `WA_VERIFY_TOKEN` | Texto que você inventa e informa à Meta ao cadastrar o webhook; o aplicativo só confirma o cadastro se ele bater. |
+| `WA_PUBLIC_NUMBER` | Número público do WhatsApp (só dígitos, com 55 e DDD), usado no link "falar no WhatsApp" dos modelos. |
+| `WA_TEST_PHONE` | Opcional. Número que recebe o "Enviar teste para mim" no WhatsApp. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Chaves da notificação (Web Push). Gere o par com `npx web-push generate-vapid-keys`; `VAPID_SUBJECT` é um contato, como `mailto:relgov@seu-dominio.org.br`. Guarde a chave privada com as demais senhas; trocar o par invalida as inscrições já feitas. |
+
+Depois de mudar o arquivo: `systemctl restart relgov`.
+
+### Migrações
+
+A publicação (`deploy/deploy.sh`) já roda `node scripts/migrate.mjs`, que aplica as pendentes. As da
+mobilização são, em ordem:
+
+- `0020_gorgeous_dark_beast`: tabelas de empresas, pessoas, consentimentos, interesses em projetos, modelos, disparos e entregas, inscrições de notificação e conversas do WhatsApp.
+- `0021_glorious_hairball`: refaz as chaves estrangeiras de pessoas, consentimentos e entregas.
+- `0022_routine_alerts`: controle do aviso por e-mail quando uma rotina falha (no máximo um por hora).
+
+Não há outras migrações em `db/migrations` além dessas: a `0022` é a última. Antes de publicar,
+confira com `ls db/migrations | tail` e faça a cópia do banco (`deploy/backup.sh`).
+
+### Fila de envio (crontab)
+
+`deploy/crontab` já traz a linha abaixo; `crontab -u relgov deploy/crontab` a instala. Ela chama a
+rota da fila a cada minuto, com limite de 55 segundos, e cada chamada envia um lote:
+
+```
+* * * * * /opt/relgov/deploy/cron.sh mobilizacao 55 >> /var/log/relgov/cron.log 2>&1
+```
+
+Sem essa linha, o disparo confirmado fica "Na fila" para sempre. Para testar à mão:
+`sudo -u relgov /opt/relgov/deploy/cron.sh mobilizacao 55` (devolve um JSON com o que foi enviado).
+Se a rotina falhar, os administradores recebem um e-mail, no máximo um por hora.
+
+### E-mail: SPF e DKIM
+
+O remetente de `MOB_MAIL_FROM` precisa de SPF e DKIM publicados no DNS do domínio, senão os
+provedores mandam as mensagens para o spam ou as recusam.
+
+- SPF: um registro TXT no domínio que autorize o servidor SMTP escolhido (o provedor informa o valor, algo como `v=spf1 include:<provedor> ~all`). Só pode existir um registro SPF por domínio.
+- DKIM: o provedor entrega uma chave pública para publicar como TXT em `<seletor>._domainkey.seu-dominio.org.br`; as mensagens passam a sair assinadas.
+- Recomendado: um registro DMARC (`_dmarc`), começando em `p=none` para acompanhar os relatórios.
+- Cada e-mail leva o link de descadastro e o cabeçalho `List-Unsubscribe` de um clique; não remova.
+
+Confira com o "Enviar teste para mim" (Novo disparo) para um endereço de Gmail e use "Mostrar original":
+SPF, DKIM e DMARC devem aparecer como `PASS`.
+
+### WhatsApp: webhook da Meta
+
+No painel do aplicativo na Meta (WhatsApp, Configuração), cadastre o webhook:
+
+- URL de callback: `https://relgov.seu-dominio.org.br/api/whatsapp/webhook`
+- Token de verificação: o mesmo valor de `WA_VERIFY_TOKEN`.
+- Campo assinado: `messages` (mensagens recebidas e atualizações de status de entrega).
+
+A Meta assina cada chamada com o segredo do aplicativo (Configurações do aplicativo, Básico, "Chave
+secreta do aplicativo"), que é o `WA_APP_SECRET`. O aplicativo confere a assinatura
+(`X-Hub-Signature-256`) sobre o corpo recebido e rejeita o que não bater.
+
+Os modelos de WhatsApp (mensagens iniciadas pela empresa) só saem depois de aprovados pela Meta;
+a aba Modelos sincroniza a situação. Quem responde SAIR no WhatsApp é descadastrado.
+
+### Notificações (push)
+
+As inscrições vêm do navegador das pessoas (PWA do Representa+) e ficam ligadas à empresa. Cada
+envio vai, no máximo, às 10 inscrições ativas mais recentes de cada empresa; inscrições que o
+navegador recusa (expiradas) são desativadas sozinhas. Sem `VAPID_*`, o canal fica "aguardando configuração".
+
+### Importar as empresas do Representa+
+
+O CSV vem da TI (colunas: CNPJ; Razão social; Nome; Cargo; E-mail; Telefone; Município; UF;
+Projetos acompanhados; Aceite). Coloque-o fora do repositório, em `.data/empresas/`, e rode no
+servidor, como `relgov`, a partir de `/opt/relgov`:
+
+```bash
+sudo -u relgov bash -c 'set -a; . /etc/relgov.env; set +a; npx tsx --tsconfig tsconfig.json scripts/importar-empresas.mts .data/empresas/representa.csv'
+```
+
+Sem `--gravar` é uma simulação: nada é gravado, e o relatório (empresas e pessoas novas, linhas
+com erro, CNPJ recuperado do Excel) vai para `.data/empresas/relatorio-<data>.txt`. Confira o
+relatório e só então repita o comando com `--gravar`. Em desenvolvimento, o atalho é
+`npm run importar-empresas -- .data/empresas/representa.csv [--gravar]` (lê o `.env.local`).
+Pode rodar de novo com um arquivo mais novo: ele junta, não substitui nem desfaz o que foi decidido
+no RelGov. O Aceite só vira consentimento de e-mail onde a pessoa ainda não tem registro; isso depende
+de o texto dos termos do Representa+ cobrir esse uso (ver `docs/pendencias.md`).
+
+### Empresas para criar no Representa+
+
+Empresas cadastradas ou confirmadas pelo RelGov (por exemplo, pelo robô do WhatsApp) ainda não
+existem no Representa+. Em Mobilização, Empresas, o botão de planilha baixa o CSV "Empresas para
+criar no Representa+" (só administradores) para a TI. Quando a TI criar essas empresas lá, devolva a
+planilha (a primeira coluna é o CNPJ; pode ser a própria planilha baixada) para tirá-las da fila:
+
+```bash
+npm run importar-empresas -- --sincronizadas .data/empresas/criadas.csv          # simula
+npm run importar-empresas -- --sincronizadas .data/empresas/criadas.csv --gravar  # grava
+```
+
+No servidor, use o mesmo comando com `tsx` mostrado acima, trocando o argumento.
+
+### Demonstração
+
+`npm run demo:mobilizacao` (no computador de desenvolvimento, nunca no servidor de produção) cria
+na base de demonstração `.data/demo` empresas "[DEMO]" fictícias, consentimentos, interesses,
+disparos concluídos e uma conversa de WhatsApp à espera da equipe. Pode rodar de novo sem duplicar
+e recusa qualquer base que não seja a de demonstração.
+
 ## 5. Conferir
 
 - `https://relgov.seu-dominio.org.br` abre com cadeado e mostra o login.

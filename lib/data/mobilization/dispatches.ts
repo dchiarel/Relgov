@@ -93,9 +93,11 @@ export async function saveDraft(db: Db, user: User, d: DraftInput): Promise<stri
   return row.id;
 }
 
+const BILL_FIELDS: string[] = ["projeto", "numero", "situacao", "pauta_data", "pauta_comissao", "link", "parlamentares"];
+
 /** Mensagens de erro (em português) que impedem o envio; vazio = pode enviar. */
 export function validateDispatch(
-  d: { channels: Channel[]; subject?: string | null; body: string; templateId?: string | null },
+  d: { channels: Channel[]; subject?: string | null; body: string; templateId?: string | null; billId?: string | null },
   templates: Template[],
   status: Record<Channel, ChannelState>,
 ): string[] {
@@ -111,6 +113,14 @@ export function validateDispatch(
     const t = d.templateId ? templates.find((x) => x.id === d.templateId) : undefined;
     if (!t || t.kind !== "whatsapp") errors.push("Escolha um modelo de WhatsApp aprovado pela Meta.");
     else if (t.waStatus !== "aprovado") errors.push("O modelo de WhatsApp ainda não foi aprovado pela Meta.");
+  }
+  // Sem projeto, os campos dele saem vazios ("{{projeto}}: teste" viraria ": teste").
+  if (!d.billId) {
+    const t = d.channels.includes("whatsapp") && d.templateId ? templates.find((x) => x.id === d.templateId) : undefined;
+    const inText = (x: string) => [...x.matchAll(/\{\{(\w+)\}\}/g)].some((m) => BILL_FIELDS.includes(m[1]));
+    // Os parâmetros do modelo do WhatsApp guardam o nome do campo, sem chaves.
+    const usesBill = inText(d.subject ?? "") || inText(d.body) || (t?.waParams ?? []).some((f) => BILL_FIELDS.includes(f));
+    if (usesBill) errors.push("O texto usa dados do projeto ({{projeto}}…), mas nenhum projeto foi escolhido.");
   }
   for (const c of CHANNELS) {
     if (d.channels.includes(c) && status[c] !== "pronto") errors.push(`O canal ${CHANNEL_NAME[c]} ainda não está configurado.`);
@@ -144,7 +154,7 @@ export async function confirmDispatch(
       }
       const templates = await t.select().from(messageTemplates);
       const errors = validateDispatch(
-        { channels: claimed.channels as Channel[], subject: claimed.subject, body: claimed.body, templateId: claimed.templateId },
+        { channels: claimed.channels as Channel[], subject: claimed.subject, body: claimed.body, templateId: claimed.templateId, billId: claimed.billId },
         templates,
         expected.status,
       );
