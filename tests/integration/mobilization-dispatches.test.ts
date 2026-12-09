@@ -1,0 +1,184 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@/tests/helpers/db";
+import type { Db } from "@/lib/db";
+import type { User } from "@/lib/auth/types";
+import { billInterestEvents, billInterests, bills, deliveries, dispatches, users } from "@/db/schema";
+import { addPerson, setConsent, upsertCompany } from "@/lib/data/mobilization/companies";
+import { saveTemplate } from "@/lib/data/mobilization/templates";
+import type { ChannelSet, OutboundMessage } from "@/lib/mobilization/channels";
+import {
+  billMobilization,
+  cancelDispatch,
+  confirmDispatch,
+  getDispatchReport,
+  listDispatches,
+  saveDraft,
+  sendTest,
+  validateDispatch,
+} from "@/lib/data/mobilization/dispatches";
+
+let db: Db;
+let ana: User;
+let billId: string;
+const READY = { whatsapp: "pronto", email: "pronto", push: "pronto" } as const;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  const [a] = await db.insert(users).values({ email: "ana@x.org", name: "Ana", role: "team" }).returning();
+  ana = { id: a.id, email: a.email, name: a.name, role: "team", mustChangePassword: false };
+  const [b] = await db.insert(bills).values({ house: "camara", type: "PL", number: 1, year: 2026 }).returning();
+  billId = b.id;
+});
+afterEach(() => {
+  delete process.env.WA_TEST_PHONE;
+});
+
+const CNPJS = ["11222333000181", "11444777000161", "45997418000153"];
+async function company(i: number) {
+  const { id } = await upsertCompany(db, { cnpj: CNPJS[i], legalName: `Empresa ${i}`, origin: "representa" });
+  const person = await addPerson(db, id, { name: `P${i}`, email: `p${i}@x.org`, phone: `5199999000${i}`, origin: "representa" });
+  await setConsent(db, person, "email", true, "representa");
+  return { id, person };
+}
+const draft = (o: Record<string, unknown> = {}) =>
+  saveDraft(db, ana, { billId, channels: ["email"], audience: { onlyConfirmed: false }, subject: "Assunto", body: "Olá {{pessoa}}", ...o } as never);
+
+test("validateDispatch: erros em português", async () => {
+  const t = await saveTemplate(db, ana, { name: "W", kind: "whatsapp", channels: ["whatsapp"], body: "x", waName: "w", waLanguage: "pt_BR", waStatus: "em_analise" });
+  expect(validateDispatch({ channels: [], body: "x" }, [], READY)).toContain("Escolha ao menos um canal.");
+  expect(validateDispatch({ channels: ["email"], body: " " }, [], READY)).toContain("Escreva o texto da mensagem.");
+  expect(validateDispatch({ channels: ["email"], body: "x" }, [], READY)).toContain("Informe o assunto do e-mail.");
+  expect(validateDispatch({ channels: ["whatsapp"], body: "x", templateId: t.id }, [t], READY)).toEqual(["O modelo de WhatsApp ainda não foi aprovado pela Meta."]);
+  expect(validateDispatch({ channels: ["email", "whatsapp"], body: "x", subject: "s" }, [], { ...READY, whatsapp: "aguardando configuração", email: "aguardando configuração" })).toEqual(
+    expect.arrayContaining(["O canal WhatsApp ainda não está configurado.", "O canal E-mail ainda não está configurado."]),
+  );
+  expect(validateDispatch({ channels: ["push"], body: "x" }, [], { ...READY, push: "aguardando configuração" })).toContain("O canal Notificação ainda não está configurado.");
+  expect(validateDispatch({ channels: ["push"], body: "x".repeat(4001) }, [], READY)).toContain("O texto passa de 4000 caracteres.");
+  expect(validateDispatch({ channels: ["email"], body: "x", subject: "s".repeat(201) }, [], READY)).toContain("O assunto passa de 200 caracteres.");
+  expect(validateDispatch({ channels: ["email"], body: "x", subject: "s" }, [], READY)).toEqual([]);
+});
+
+test("saveDraft cria e atualiza só rascunho", async () => {
+  const id = await draft();
+  expect(await saveDraft(db, ana, { id, channels: ["email"], audience: { onlyConfirmed: true }, subject: "Novo", body: "b" })).toBe(id);
+  const [row] = await db.select().from(dispatches).where(eq(dispatches.id, id));
+  expect(row).toMatchObject({ subject: "Novo", status: "rascunho", createdBy: ana.id });
+  await confirmDispatch(db, ana, id, new Date());
+  await expect(saveDraft(db, ana, { id, channels: ["email"], audience: { onlyConfirmed: false }, body: "c" })).rejects.toThrow();
+});
+
+test("confirmar duas vezes: a segunda lança e não duplica entregas", async () => {
+  await company(0);
+  await company(1);
+  const id = await draft();
+  const now = new Date("2026-12-08T12:00:00Z");
+  const r = await confirmDispatch(db, ana, id, now);
+  expect(r.queued).toBe(2);
+  await expect(confirmDispatch(db, ana, id, now)).rejects.toThrow("Este disparo já foi enviado.");
+  const rows = await db.select().from(deliveries);
+  expect(rows).toHaveLength(2);
+  expect(new Set(rows.map((x) => x.token)).size).toBe(2);
+  expect(rows[0].token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(rows.every((x) => x.status === "na_fila" && x.nextAttemptAt.getTime() === now.getTime())).toBe(true);
+  const [d] = await db.select().from(dispatches);
+  expect(d).toMatchObject({ status: "na_fila", sentBy: ana.id });
+  expect(d.sentAt!.getTime()).toBe(now.getTime());
+  expect(d.counts).toMatchObject({ companies: 2, total: 2, byChannel: { email: 2 } });
+});
+
+test("confirmações simultâneas enfileiram uma vez", async () => {
+  await company(0);
+  const id = await draft();
+  const res = await Promise.allSettled([confirmDispatch(db, ana, id, new Date()), confirmDispatch(db, ana, id, new Date())]);
+  expect(res.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  expect(await db.select().from(deliveries)).toHaveLength(1);
+});
+
+test("cancelar: na_fila vira cancelado e enviado é preservado", async () => {
+  await company(0);
+  await company(1);
+  const id = await draft();
+  await confirmDispatch(db, ana, id, new Date());
+  const [first] = await db.select().from(deliveries);
+  await db.update(deliveries).set({ status: "enviado", sentAt: new Date() }).where(eq(deliveries.id, first.id));
+  await cancelDispatch(db, id, new Date());
+  const rows = await db.select().from(deliveries);
+  expect(rows.map((x) => x.status).sort()).toEqual(["cancelado", "enviado"]);
+  const [d] = await db.select().from(dispatches);
+  expect(d.status).toBe("cancelado");
+  expect(d.cancelledAt).not.toBeNull();
+});
+
+test("sendTest: e-mail ao usuário com [TESTE], sem entregas; WhatsApp só com WA_TEST_PHONE", async () => {
+  const sent: OutboundMessage[] = [];
+  const fake = { async send(m: OutboundMessage) { sent.push(m); return { ok: true as const }; } };
+  const channels: ChannelSet = { email: fake, whatsapp: fake, push: fake };
+  const id = await draft({ channels: ["email", "whatsapp", "push"] });
+  const r1 = await sendTest(db, ana, id, { channels });
+  expect(r1.sent).toEqual(["email"]);
+  expect(r1.skipped.sort()).toEqual(["push", "whatsapp"]);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ channel: "email", to: "ana@x.org" });
+  expect(sent[0].subject).toBe("[TESTE] Assunto");
+  expect(await db.select().from(deliveries)).toHaveLength(0);
+  process.env.WA_TEST_PHONE = "5551999990000";
+  const r2 = await sendTest(db, ana, id, { channels });
+  expect(r2.sent.sort()).toEqual(["email", "whatsapp"]);
+  expect(sent.find((m) => m.channel === "whatsapp")!.to).toBe("5551999990000");
+});
+
+test("relatório: clicado, falhou com motivos, descadastros e votaramDepois", async () => {
+  const c0 = await company(0);
+  const c1 = await company(1);
+  const c2 = await company(2);
+  const id = await draft();
+  const now = new Date("2026-12-08T12:00:00Z");
+  await confirmDispatch(db, ana, id, now);
+  const rows = await db.select().from(deliveries);
+  const by = (cid: string) => rows.find((r) => r.companyId === cid)!;
+  await db.update(deliveries).set({ status: "lido", sentAt: now, readAt: now, clickedAt: now }).where(eq(deliveries.id, by(c0.id).id));
+  await db.update(deliveries).set({ status: "falhou", error: "caixa cheia", unsubscribedAt: now }).where(eq(deliveries.id, by(c1.id).id));
+  const before = new Date("2026-12-07T00:00:00Z");
+  const after = new Date("2026-12-09T00:00:00Z");
+  const ev = { billId, following: true, source: "representa" };
+  await db.insert(billInterestEvents).values([
+    { ...ev, companyId: c0.id, at: after },
+    { ...ev, companyId: c0.id, at: after },
+    { ...ev, companyId: c1.id, at: before },
+    { ...ev, companyId: c2.id, at: after }, // c2 também recebeu (e-mail sem consentimento? tem) -> conta
+  ]);
+  const rep = await getDispatchReport(db, id);
+  expect(rep.channels.email).toMatchObject({ na_fila: 1, enviado: 1, entregue: 1, lido: 1, clicado: 1, falhou: 1 });
+  expect(rep.channels.email.motivos).toEqual([{ motivo: "caixa cheia", total: 1 }]);
+  expect(rep.descadastros).toBe(1);
+  expect(rep.votaramDepois).toBe(2);
+});
+
+test("relatório sem projeto: votaramDepois 0", async () => {
+  await company(0);
+  const id = await draft({ billId: undefined });
+  await confirmDispatch(db, ana, id, new Date());
+  expect((await getDispatchReport(db, id)).votaramDepois).toBe(0);
+});
+
+test("billMobilization e listDispatches; nada é removido", async () => {
+  const c0 = await company(0);
+  const c1 = await company(1);
+  await db.insert(billInterests).values([
+    { companyId: c0.id, billId, following: true, stance: "apoia", relevance: 4, source: "x" },
+    { companyId: c1.id, billId, following: true, stance: "nao_apoia", relevance: 2, source: "x" },
+  ]);
+  const id = await draft();
+  expect((await billMobilization(db, billId)).dispatches).toHaveLength(0);
+  const now = new Date("2026-12-08T12:00:00Z");
+  await confirmDispatch(db, ana, id, now);
+  const m = await billMobilization(db, billId);
+  expect(m).toMatchObject({ following: 2, apoia: 1, naoApoia: 1, relevanciaMedia: 3 });
+  expect(m.dispatches).toEqual([{ id, sentAt: now, sentBy: "Ana", channels: ["email"] }]);
+  await cancelDispatch(db, id, now);
+  const list = await listDispatches(db, { page: 1 });
+  expect(list.total).toBe(1);
+  expect(list.rows[0].id).toBe(id);
+  expect(await db.select().from(dispatches)).toHaveLength(1);
+});

@@ -1,0 +1,280 @@
+import { randomBytes } from "node:crypto";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import type { Db } from "@/lib/db";
+import { billInterests, deliveries, dispatches, messageTemplates, users } from "@/db/schema";
+import type { User } from "@/lib/auth/types";
+import { countAudience, resolveAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
+import { billContext, renderEmail, renderText, type RenderContext } from "@/lib/mobilization/render";
+import type { ChannelSet, ChannelState, OutboundMessage } from "@/lib/mobilization/channels";
+
+type Template = typeof messageTemplates.$inferSelect;
+export type DraftInput = {
+  id?: string;
+  billId?: string | null;
+  templateId?: string | null;
+  channels: Channel[];
+  audience: AudienceFilter;
+  subject?: string | null;
+  body: string;
+};
+const CHANNELS: Channel[] = ["whatsapp", "email", "push"];
+const CHANNEL_NAME: Record<Channel, string> = { whatsapp: "WhatsApp", email: "E-mail", push: "Notificação" };
+export const MAX_BODY = 4000;
+export const MAX_SUBJECT = 200;
+const PAGE_SIZE = 20;
+
+/** Cria ou atualiza um rascunho; devolve o id. Só rascunhos podem ser editados. */
+export async function saveDraft(db: Db, user: User, d: DraftInput): Promise<string> {
+  const values = {
+    billId: d.billId ?? null,
+    templateId: d.templateId ?? null,
+    channels: d.channels,
+    audience: d.audience,
+    subject: d.subject ?? null,
+    body: d.body,
+  };
+  if (d.id) {
+    const [row] = await db
+      .update(dispatches)
+      .set(values)
+      .where(and(eq(dispatches.id, d.id), eq(dispatches.status, "rascunho")))
+      .returning({ id: dispatches.id });
+    if (!row) throw new Error("Só é possível editar um disparo que ainda é rascunho.");
+    return row.id;
+  }
+  const [row] = await db.insert(dispatches).values({ ...values, createdBy: user.id }).returning({ id: dispatches.id });
+  return row.id;
+}
+
+/** Mensagens de erro (em português) que impedem o envio; vazio = pode enviar. */
+export function validateDispatch(
+  d: { channels: Channel[]; subject?: string | null; body: string; templateId?: string | null },
+  templates: Template[],
+  status: Record<Channel, ChannelState>,
+): string[] {
+  const errors: string[] = [];
+  if (!d.channels.length) errors.push("Escolha ao menos um canal.");
+  if (!d.body.trim()) errors.push("Escreva o texto da mensagem.");
+  if (d.body.length > MAX_BODY) errors.push(`O texto passa de ${MAX_BODY} caracteres.`);
+  if (d.channels.includes("email")) {
+    if (!d.subject?.trim()) errors.push("Informe o assunto do e-mail.");
+    else if (d.subject.length > MAX_SUBJECT) errors.push(`O assunto passa de ${MAX_SUBJECT} caracteres.`);
+  }
+  if (d.channels.includes("whatsapp")) {
+    const t = d.templateId ? templates.find((x) => x.id === d.templateId) : undefined;
+    if (!t || t.kind !== "whatsapp") errors.push("Escolha um modelo de WhatsApp aprovado pela Meta.");
+    else if (t.waStatus !== "aprovado") errors.push("O modelo de WhatsApp ainda não foi aprovado pela Meta.");
+  }
+  for (const c of CHANNELS) {
+    if (d.channels.includes(c) && status[c] !== "pronto") errors.push(`O canal ${CHANNEL_NAME[c]} ainda não está configurado.`);
+  }
+  return errors;
+}
+
+/**
+ * Confirma o disparo: rascunho -> na_fila e cria uma entrega por (pessoa, canal).
+ * A troca de status é condicional, então duas confirmações ao mesmo tempo enfileiram uma só vez.
+ */
+export async function confirmDispatch(db: Db, user: User, id: string, now: Date): Promise<{ queued: number }> {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const [claimed] = await t
+      .update(dispatches)
+      .set({ status: "na_fila", sentBy: user.id, sentAt: now })
+      .where(and(eq(dispatches.id, id), eq(dispatches.status, "rascunho")))
+      .returning();
+    if (!claimed) throw new Error("Este disparo já foi enviado.");
+
+    const channels = claimed.channels as Channel[];
+    const filter = claimed.audience as AudienceFilter;
+    const recipients = await resolveAudience(t, filter, channels);
+    const counts = await countAudience(t, filter, channels);
+    let queued = 0;
+    for (let i = 0; i < recipients.length; i += 500) {
+      const chunk = recipients.slice(i, i + 500).map((r) => ({
+        dispatchId: id,
+        personId: r.personId,
+        companyId: r.companyId,
+        channel: r.channel,
+        token: randomBytes(32).toString("base64url"),
+        nextAttemptAt: now,
+      }));
+      const inserted = await t.insert(deliveries).values(chunk).onConflictDoNothing().returning({ id: deliveries.id });
+      queued += inserted.length;
+    }
+    await t.update(dispatches).set({ counts: { ...counts, total: queued } }).where(eq(dispatches.id, id));
+    return { queued };
+  });
+}
+
+/** Cancela o que ainda está na fila; o que já foi enviado fica como está. */
+export async function cancelDispatch(db: Db, id: string, now: Date): Promise<void> {
+  await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const [row] = await t
+      .update(dispatches)
+      .set({ status: "cancelado", cancelledAt: now })
+      .where(and(eq(dispatches.id, id), sql`${dispatches.status} in ('rascunho','na_fila','enviando')`))
+      .returning({ id: dispatches.id });
+    if (!row) throw new Error("Este disparo não pode mais ser cancelado.");
+    await t
+      .update(deliveries)
+      .set({ status: "cancelado", lockedUntil: null })
+      .where(and(eq(deliveries.dispatchId, id), eq(deliveries.status, "na_fila")));
+  });
+}
+
+/** Envia o disparo só ao próprio usuário (e-mail dele; WhatsApp só com WA_TEST_PHONE). Não cria entregas. */
+export async function sendTest(
+  db: Db,
+  user: User,
+  id: string,
+  deps: { channels: ChannelSet },
+): Promise<{ sent: Channel[]; skipped: Channel[] }> {
+  const [d] = await db.select().from(dispatches).where(eq(dispatches.id, id));
+  if (!d) throw new Error("Disparo não encontrado.");
+  const ctx: RenderContext = {
+    ...(d.billId ? await billContext(db, d.billId) : {}),
+    empresa: "Empresa de teste",
+    pessoa: user.name,
+  };
+  const base = process.env.APP_URL ?? "http://localhost:3000";
+  const sent: Channel[] = [];
+  const skipped: Channel[] = [];
+  for (const channel of d.channels as Channel[]) {
+    const sender = deps.channels[channel];
+    let msg: OutboundMessage | null = null;
+    if (channel === "email" && sender) {
+      const mail = renderEmail(d.subject ?? "", d.body, ctx, { click: `${base}/r/teste`, unsubscribe: `${base}/descadastro/teste` });
+      msg = { channel, to: user.email, subject: `[TESTE] ${mail.subject}`, text: mail.text, html: mail.html };
+    } else if (channel === "whatsapp" && sender && process.env.WA_TEST_PHONE) {
+      const [t] = d.templateId ? await db.select().from(messageTemplates).where(eq(messageTemplates.id, d.templateId)) : [];
+      msg = {
+        channel,
+        to: process.env.WA_TEST_PHONE,
+        text: `[TESTE] ${renderText(d.body, ctx)}`,
+        ...(t?.kind === "whatsapp" && t.waName && t.waLanguage
+          ? { waTemplate: { name: t.waName, language: t.waLanguage, params: (t.waParams ?? []).map((f) => ctx[f as keyof RenderContext] ?? "") } }
+          : {}),
+      };
+    }
+    if (!msg) {
+      skipped.push(channel);
+      continue;
+    }
+    const res = await sender!.send(msg);
+    if (!res.ok) throw new Error(`Falha no teste por ${CHANNEL_NAME[channel]}: ${res.error}`);
+    sent.push(channel);
+  }
+  return { sent, skipped };
+}
+
+export async function listDispatches(db: Db, { page = 1 }: { page?: number }) {
+  const p = Math.max(1, page);
+  const rows = await db
+    .select({
+      id: dispatches.id,
+      billId: dispatches.billId,
+      channels: dispatches.channels,
+      subject: dispatches.subject,
+      status: dispatches.status,
+      createdAt: dispatches.createdAt,
+      sentAt: dispatches.sentAt,
+      sentByName: users.name,
+      counts: dispatches.counts,
+    })
+    .from(dispatches)
+    .leftJoin(users, eq(users.id, dispatches.sentBy))
+    .orderBy(desc(dispatches.createdAt), desc(dispatches.id))
+    .limit(PAGE_SIZE)
+    .offset((p - 1) * PAGE_SIZE);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(dispatches);
+  return { rows, total: n, pageSize: PAGE_SIZE };
+}
+
+export type ChannelReport = {
+  na_fila: number;
+  enviado: number;
+  entregue: number;
+  lido: number;
+  clicado: number;
+  falhou: number;
+  cancelado: number;
+  motivos: { motivo: string; total: number }[];
+};
+
+/**
+ * Relatório por canal. Os números do funil são acumulados: enviado inclui entregue e lido,
+ * entregue inclui lido. `clicado` é independente do status (quem clicou, em qualquer estado).
+ */
+export async function getDispatchReport(db: Db, id: string) {
+  const [d] = await db.select().from(dispatches).where(eq(dispatches.id, id));
+  if (!d) throw new Error("Disparo não encontrado.");
+  const channels = Object.fromEntries(
+    CHANNELS.map((c) => [c, { na_fila: 0, enviado: 0, entregue: 0, lido: 0, clicado: 0, falhou: 0, cancelado: 0, motivos: [] } as ChannelReport]),
+  ) as Record<Channel, ChannelReport>;
+
+  const rows = (await db.execute(sql`
+    select channel, status, count(*)::int as n,
+      count(clicked_at)::int as clicked, count(unsubscribed_at)::int as unsub
+    from deliveries where dispatch_id = ${id} group by channel, status`)) as unknown as {
+    rows: { channel: Channel; status: string; n: number; clicked: number; unsub: number }[];
+  };
+  let descadastros = 0;
+  for (const r of rows.rows) {
+    const c = channels[r.channel];
+    if (!c) continue;
+    c.clicado += r.clicked;
+    descadastros += r.unsub;
+    if (r.status === "na_fila") c.na_fila += r.n;
+    else if (r.status === "falhou") c.falhou += r.n;
+    else if (r.status === "cancelado") c.cancelado += r.n;
+    else {
+      c.enviado += r.n;
+      if (r.status === "entregue" || r.status === "lido") c.entregue += r.n;
+      if (r.status === "lido") c.lido += r.n;
+    }
+  }
+  const why = (await db.execute(sql`
+    select channel, coalesce(error, 'Motivo não informado') as motivo, count(*)::int as total
+    from deliveries where dispatch_id = ${id} and status = 'falhou'
+    group by channel, 2 order by total desc, motivo`)) as unknown as { rows: { channel: Channel; motivo: string; total: number }[] };
+  for (const r of why.rows) channels[r.channel]?.motivos.push({ motivo: r.motivo, total: r.total });
+
+  let votaramDepois = 0;
+  if (d.billId && d.sentAt) {
+    const res = (await db.execute(sql`
+      select count(distinct e.company_id)::int as n
+      from bill_interest_events e
+      where e.bill_id = ${d.billId} and e.at > ${d.sentAt}
+        and e.company_id in (select company_id from deliveries where dispatch_id = ${id})`)) as unknown as { rows: { n: number }[] };
+    votaramDepois = res.rows[0]?.n ?? 0;
+  }
+  return { dispatch: d, channels, descadastros, votaramDepois };
+}
+
+/** Resumo da mobilização de um projeto: interesses das empresas e os disparos já feitos. */
+export async function billMobilization(db: Db, billId: string) {
+  const [s] = await db
+    .select({
+      following: sql<number>`count(*) filter (where ${billInterests.following})::int`,
+      apoia: sql<number>`count(*) filter (where ${billInterests.stance} = 'apoia')::int`,
+      naoApoia: sql<number>`count(*) filter (where ${billInterests.stance} = 'nao_apoia')::int`,
+      media: sql<string | null>`avg(${billInterests.relevance})`,
+    })
+    .from(billInterests)
+    .where(eq(billInterests.billId, billId));
+  const sentRows = await db
+    .select({ id: dispatches.id, sentAt: dispatches.sentAt, sentBy: users.name, channels: dispatches.channels })
+    .from(dispatches)
+    .leftJoin(users, eq(users.id, dispatches.sentBy))
+    .where(and(eq(dispatches.billId, billId), isNotNull(dispatches.sentAt)))
+    .orderBy(desc(dispatches.sentAt));
+  return {
+    following: s.following,
+    apoia: s.apoia,
+    naoApoia: s.naoApoia,
+    relevanciaMedia: s.media === null ? null : Math.round(Number(s.media) * 10) / 10,
+    dispatches: sentRows.map((r) => ({ id: r.id, sentAt: r.sentAt, sentBy: r.sentBy, channels: r.channels })),
+  };
+}
