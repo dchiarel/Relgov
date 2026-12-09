@@ -218,7 +218,7 @@ export function DispatchForm({
             <input type="checkbox" checked={audience.onlyConfirmed} onChange={(e) => set("onlyConfirmed", e.target.checked)} className={`${checkbox} mt-0.5`} />
             <span>
               Só cadastros confirmados
-              <span className="block text-[13px] text-ink-faint">Desligado, entram também as empresas que ainda não confirmaram o cadastro.</span>
+              <span className="block text-[13px] text-ink-faint">Desligado, entram também as empresas que ainda não confirmaram o cadastro. Empresas em conferência nunca entram.</span>
             </span>
           </label>
 

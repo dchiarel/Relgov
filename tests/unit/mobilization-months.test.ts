@@ -10,3 +10,12 @@ test("lastMonths: 12 meses até o atual, com zero onde não houve confirmação,
   const jan = lastMonths([], new Date("2027-01-15T00:00:00Z"), 3);
   expect(jan.map((m) => m.month)).toEqual(["2026-11", "2026-12", "2027-01"]);
 });
+
+test("lastMonths: o mês atual é o de Porto Alegre (23h30 do último dia ainda é o mês que termina)", () => {
+  // 2026-12-01T02:30Z = 30/11/2026 23:30 em America/Sao_Paulo.
+  const r = lastMonths([{ month: "2026-11", n: 2 }], new Date("2026-12-01T02:30:00Z"), 2);
+  expect(r).toEqual([
+    { month: "2026-10", label: "out/26", n: 0 },
+    { month: "2026-11", label: "nov/26", n: 2 },
+  ]);
+});

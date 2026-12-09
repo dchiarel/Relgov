@@ -4,9 +4,10 @@ import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
 import { billInterests, bills, companies, companyPeople, consentTexts, consents, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
-import { REPRESENTA_TERMS_VERSION, addPerson, confirmCompany, currentConsent, reviewCompany, setConsent, upsertCompany } from "@/lib/data/mobilization/companies";
+import { REPRESENTA_TERMS_VERSION, addPerson, confirmCompany, currentConsent, reviewCompany, setConsent, unsubscribe, upsertCompany } from "@/lib/data/mobilization/companies";
 import { parseCompaniesCsv } from "@/lib/import/companies-csv";
 import { importCompanies, markRepresentaSynced, pendingRepresentaCsv } from "@/lib/data/mobilization/import";
+import { normalizePhone } from "@/lib/mobilization/ids";
 
 let db: Db;
 let admin: User;
@@ -175,4 +176,37 @@ test("aceite já registrado não ganha data nova numa importação com outra dat
   const all = await db.select().from(consents);
   expect(all).toHaveLength(2);
   expect(all.every((c) => c.at.toISOString() === "2025-05-10T15:00:00.000Z")).toBe(true);
+});
+
+test("reimportação não concede e-mail a endereço descadastrado em qualquer linha do cadastro", async () => {
+  await importCompanies(db, rowsOf(), "representa");
+  const [ana] = await db.select().from(companyPeople).where(eq(companyPeople.email, "ana@um.com.br"));
+  await unsubscribe(db, ana.id, "email", "descadastro");
+  // O mesmo e-mail aparece numa empresa nova do arquivo, em outra pessoa (outro telefone).
+  const csv = [
+    "CNPJ;Razão social;Nome;E-mail;Telefone;Município;UF;Projetos acompanhados;Aceite",
+    "11.222.333/0001-81;Loja Um Ltda;Ana;ana@um.com.br;51999990001;Porto Alegre;RS;;10/05/2025",
+    "33000167000101;Loja Quatro Ltda;Ana;ANA@um.com.br;51999990004;Porto Alegre;RS;;10/05/2025",
+  ].join("\n");
+  const r = await importCompanies(db, rowsOf(csv), "representa");
+  const [twin] = await db.select().from(companyPeople).where(eq(companyPeople.phone, normalizePhone("51999990004")!));
+  expect(twin).toBeDefined();
+  expect(await currentConsent(db, ana.id, "email")).toBe(false);
+  expect(await currentConsent(db, twin.id, "email")).toBe(false);
+  // Notificação é da empresa: segue o aceite.
+  expect(await currentConsent(db, twin.id, "push")).toBe(true);
+  expect(r.consents).toBe(1);
+});
+
+test("pessoa casada pelo telefone com outro e-mail no arquivo: o e-mail gravado fica e há aviso", async () => {
+  const c = await upsertCompany(db, { cnpj: "11222333000181", legalName: "Loja Um", origin: "whatsapp" });
+  const p = await addPerson(db, c.id, { name: "Ana", email: "antigo@um.com.br", phone: "51999990001", origin: "whatsapp" });
+  const r = await importCompanies(db, rowsOf(), "representa");
+  const [row] = await db.select().from(companyPeople).where(eq(companyPeople.id, p));
+  expect(row.email).toBe("antigo@um.com.br");
+  expect(await db.select().from(companyPeople).where(eq(companyPeople.companyId, c.id))).toHaveLength(1);
+  expect(r.warnings.some((w) => w.line === 2 && /e-mail/i.test(w.message))).toBe(true);
+  // O aceite veio com outro endereço: não vira consentimento para o e-mail gravado.
+  expect(await currentConsent(db, p, "email")).toBe(false);
+  expect(await currentConsent(db, p, "push")).toBe(true);
 });

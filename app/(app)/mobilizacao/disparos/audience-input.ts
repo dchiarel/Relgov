@@ -81,7 +81,7 @@ export function audienceToInput(f: Partial<AudienceFilter> | null | undefined): 
 
 /** O filtro em linguagem comum, para a confirmação e o relatório. */
 export function describeAudience(f: Partial<AudienceFilter>, names: { bill?: string | null; topics: Map<string, string> }): string[] {
-  const parts: string[] = [f.onlyConfirmed === false ? "Empresas confirmadas e ainda não confirmadas (exceto descadastradas)" : "Só empresas com cadastro confirmado"];
+  const parts: string[] = [f.onlyConfirmed === false ? "Empresas confirmadas e ainda não confirmadas (exceto em conferência e descadastradas)" : "Só empresas com cadastro confirmado"];
   if (f.billId) {
     const bill = names.bill ?? "o projeto";
     if (f.following) parts.push(`Que acompanham ${bill}`);

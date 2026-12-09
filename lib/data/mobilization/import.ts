@@ -25,9 +25,10 @@ export type ImportCompaniesReport = {
  * Grava as linhas já validadas por parseCompaniesCsv. Pode rodar de novo com um arquivo mais novo:
  * - situação e origem da empresa ficam como estão (upsertCompany só completa os dados cadastrais);
  * - pessoa é casada pelo e-mail ou pelo telefone; se os dois mudaram, entra como pessoa nova. O nome do arquivo só vale
- *   para pessoa nova (correções feitas aqui ficam);
+ *   para pessoa nova (correções feitas aqui ficam). Pessoa casada que já tem outro e-mail fica com o dela (aviso);
  * - consentimento (versão REPRESENTA_TERMS_VERSION) só entra onde a pessoa não tem registro algum naquele canal: nunca
- *   passa por cima de uma revogação, e um aceite já registrado não ganha data nova;
+ *   passa por cima de uma revogação, e um aceite já registrado não ganha data nova. O de e-mail só entra para o
+ *   endereço que veio no arquivo, e nunca para um endereço descadastrado em qualquer linha do cadastro. WhatsApp nunca;
  * - projeto acompanhado só entra onde a empresa ainda não tem interesse registrado;
  * - nada é apagado. A empresa que está no arquivo já existe no Representa+, então sai da fila de envio para lá.
  */
@@ -51,15 +52,19 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
           origin,
         });
         await t.update(companies).set({ pendingRepresentaSync: false }).where(eq(companies.id, id));
-        const counts = { created, people: 0, consents: 0, interests: 0, unknown: [] as string[] };
+        const counts = { created, people: 0, consents: 0, interests: 0, unknown: [] as string[], emailKept: false };
 
         if (row.name || row.email || row.phone) {
           // O nome do arquivo só vale para pessoa nova: quem já existe mantém o nome que tem aqui.
           const name = row.name ?? row.email ?? `Contato de ${row.legalName}`;
-          const personId = await addPerson(t, id, { name, role: row.role, email: row.email, phone: row.phone, origin }, { keepName: true });
+          const personId = await addPerson(t, id, { name, role: row.role, email: row.email, phone: row.phone, origin }, { keepName: true, keepEmail: true });
           counts.people++;
+          const fileEmail = row.email?.trim().toLowerCase() || null;
+          const [stored] = await t.select({ email: companyPeople.email }).from(companyPeople).where(eq(companyPeople.id, personId));
+          const sameEmail = !!fileEmail && stored?.email?.toLowerCase() === fileEmail;
+          counts.emailKept = !!fileEmail && !sameEmail;
           if (row.acceptedAt) {
-            const channels: Channel[] = row.email ? ["email", "push"] : ["push"];
+            const channels: Channel[] = sameEmail && !(await emailSuppressed(t, fileEmail!)) ? ["email", "push"] : ["push"];
             const had = new Set(
               (await t.selectDistinct({ ch: consents.channel }).from(consents).where(and(eq(consents.personId, personId), inArray(consents.channel, channels)))).map(
                 (c) => c.ch,
@@ -88,6 +93,9 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
         return counts;
       });
       // Só depois de a linha estar gravada.
+      if (done.emailKept) {
+        report.warnings.push({ line: row.line, message: "A pessoa encontrada pelo telefone já tem outro e-mail no cadastro; o e-mail do arquivo não foi gravado." });
+      }
       if (done.unknown.length) report.warnings.push({ line: row.line, message: `Projeto não encontrado no RelGov (código do CMS): ${done.unknown.join(", ")}.` });
       if (done.created) report.created++;
       else report.updated++;
@@ -99,6 +107,16 @@ export async function importCompanies(db: Db, rows: CompanyCsvRow[], origin: Ori
     }
   }
   return report;
+}
+
+/** O endereço tem uma revogação vigente de e-mail em alguma linha do cadastro (qualquer empresa). */
+async function emailSuppressed(db: Db, email: string): Promise<boolean> {
+  const res = (await db.execute(sql`
+    select 1 from company_people p
+    where lower(p.email) = ${email}
+      and (select c.granted from consents c where c.person_id = p.id and c.channel = 'email' order by c.at desc, c.id desc limit 1) = false
+    limit 1`)) as unknown as { rows: unknown[] };
+  return res.rows.length > 0;
 }
 
 const dateBr = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });

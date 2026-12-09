@@ -322,3 +322,49 @@ test("listTopics e listCompanyCities em ordem alfabética, sem repetir municípi
   expect(cities[0]).toBe("Canoas");
   expect(cities[1].toLowerCase()).toBe("porto alegre");
 });
+
+test("descadastro pela equipe (página da empresa ou conferência) revoga todos os canais de todas as pessoas, com origem manual", async () => {
+  for (const [i, act] of [
+    [0, (id: string) => markCompanyUnsubscribed(db, id, ana)],
+    [1, async (id: string) => {
+      await toReview(id);
+      expect(await reviewCompany(db, id, "descadastrar", ana)).toBe(true);
+    }],
+  ] as const) {
+    const c = await company(i);
+    const a = await addPerson(db, c.id, { name: "A", phone: `5551999990${i}01`, email: `a${i}@x.com`, origin: "representa" });
+    const b = await addPerson(db, c.id, { name: "B", phone: `5551999990${i}02`, origin: "representa" });
+    for (const ch of ["whatsapp", "email", "push"] as const) await setConsent(db, a, ch, true, "representa");
+    await setConsent(db, b, "whatsapp", true, "robo");
+    await act(c.id);
+    expect(await statusOf(c.id)).toBe("descadastrado");
+    for (const p of [a, b]) for (const ch of ["whatsapp", "email", "push"] as const) expect(await currentConsent(db, p, ch)).toBe(false);
+    const revoked = (await db.select().from(consents).where(eq(consents.personId, a))).filter((r) => !r.granted);
+    expect(revoked.map((r) => r.source)).toEqual(["manual", "manual", "manual"]);
+    // Acrescenta, nunca apaga.
+    expect(await db.select().from(consents).where(eq(consents.personId, a))).toHaveLength(6);
+  }
+});
+
+test("unsubscribe de e-mail pela equipe vale para o mesmo endereço em outra empresa, com a mesma origem e versão", async () => {
+  const a = await company(0);
+  const b = await company(1);
+  const pa = await addPerson(db, a.id, { name: "A", email: "dono@x.com", origin: "representa" });
+  const pb = await addPerson(db, b.id, { name: "B", email: "Dono@X.com", origin: "representa" });
+  const pc = await addPerson(db, b.id, { name: "C", phone: "5551999990003", origin: "representa" });
+  for (const p of [pa, pb]) await setConsent(db, p, "email", true, "representa");
+  await setConsent(db, pc, "whatsapp", true, "robo");
+  await unsubscribe(db, pa, "email", "manual");
+  expect(await currentConsent(db, pb, "email")).toBe(false);
+  const [rec] = (await db.select().from(consents).where(eq(consents.personId, pb))).filter((r) => !r.granted);
+  expect(rec).toMatchObject({ source: "manual", textVersion: CONSENT_TEXT_VERSION });
+  // A outra empresa ainda tem quem receba: segue como está.
+  expect(await statusOf(b.id)).not.toBe("descadastrado");
+});
+
+test("mobilizationSummary agrupa a confirmação pelo mês de Porto Alegre", async () => {
+  const a = await company(0);
+  // 30/11/2026 23:30 em America/Sao_Paulo (já é 1º/12 em UTC).
+  await confirmCompany(db, a.id, {}, new Date("2026-12-01T02:30:00Z"));
+  expect((await mobilizationSummary(db)).confirmedByMonth).toEqual([{ month: "2026-11", n: 1 }]);
+});

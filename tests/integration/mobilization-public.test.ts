@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
-import { bills, companies, companyPeople, deliveries, dispatches, users, waMessages } from "@/db/schema";
+import { bills, companies, companyPeople, consents, deliveries, dispatches, users, waMessages } from "@/db/schema";
 import { currentConsent, setConsent } from "@/lib/data/mobilization/companies";
 import { applyStatuses, describeUnsubscribe, recordClick, recordInbound, unsubscribeByToken } from "@/lib/data/mobilization/public";
 
@@ -174,4 +174,35 @@ test("um clique: aceita urlencoded e multipart; recusa corpo sem List-Unsubscrib
 
   const unknown = await oneClick(new Request(url, { method: "POST", body: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" } }), { params: Promise.resolve({ token: "nada" }) });
   expect(unknown.status).toBe(404);
+});
+
+test("descadastro de e-mail pelo token cala o mesmo endereço em todas as empresas", async () => {
+  const [other] = await db.insert(companies).values({ cnpj: "10000000000002", legalName: "Outra Ltda", origin: "representa", status: "confirmado" }).returning();
+  const [twin] = await db.insert(companyPeople).values({ companyId: other.id, name: "Pessoa", email: "P@X.org", phone: "5551999990009", origin: "representa" }).returning();
+  for (const id of [personId, twin.id]) {
+    await setConsent(db, id, "email", true, "representa", "representa-termos");
+    await setConsent(db, id, "whatsapp", true, "robo");
+  }
+  await delivery("tok-twin");
+  expect(await unsubscribeByToken(db, "tok-twin", "canal", T0)).toBe("ok");
+  expect(await currentConsent(db, personId, "email")).toBe(false);
+  expect(await currentConsent(db, twin.id, "email")).toBe(false);
+  // Só o canal do descadastro; o WhatsApp (outro telefone) segue.
+  expect(await currentConsent(db, twin.id, "whatsapp")).toBe(true);
+  const [rec] = await db.select().from(consents).where(eq(consents.personId, twin.id)).orderBy(desc(consents.at)).limit(1);
+  expect(rec).toMatchObject({ channel: "email", granted: false, source: "descadastro" });
+  // Nada é apagado: a concessão anterior continua no histórico.
+  expect(await db.select().from(consents).where(eq(consents.personId, twin.id))).toHaveLength(3);
+});
+
+test("descadastro de tudo pelo token cala também o mesmo telefone em outra empresa", async () => {
+  const [other] = await db.insert(companies).values({ cnpj: "10000000000002", legalName: "Outra Ltda", origin: "representa", status: "confirmado" }).returning();
+  const [twin] = await db.insert(companyPeople).values({ companyId: other.id, name: "Pessoa", email: "outra@x.org", phone: "5551999990000", origin: "representa" }).returning();
+  for (const id of [personId, twin.id]) await setConsent(db, id, "whatsapp", true, "robo");
+  await setConsent(db, twin.id, "email", true, "representa");
+  await delivery("tok-all");
+  await unsubscribeByToken(db, "tok-all", "todos", T0);
+  expect(await currentConsent(db, twin.id, "whatsapp")).toBe(false);
+  // Outro e-mail: segue valendo.
+  expect(await currentConsent(db, twin.id, "email")).toBe(true);
 });

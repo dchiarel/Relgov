@@ -98,8 +98,11 @@ export async function addPerson(
   db: Db,
   companyId: string,
   p: { name: string; role?: string; email?: string; phone?: string; origin: Origin; representaUserId?: string },
-  /** keepName: pessoa já existente mantém o nome que tem aqui (a importação não desfaz correções feitas no RelGov). */
-  opts: { matchBy?: "any" | "phone"; keepName?: boolean } = {},
+  /**
+   * keepName: pessoa já existente mantém o nome que tem aqui (a importação não desfaz correções feitas no RelGov).
+   * keepEmail: pessoa já existente que tem outro e-mail mantém o dela (o e-mail não passa de uma pessoa para outra).
+   */
+  opts: { matchBy?: "any" | "phone"; keepName?: boolean; keepEmail?: boolean } = {},
 ): Promise<string> {
   let email = clean(p.email)?.toLowerCase() ?? null;
   const rawPhone = clean(p.phone);
@@ -110,7 +113,7 @@ export async function addPerson(
   if (phone) same.push(eq(companyPeople.phone, phone));
   const [found] = same.length
     ? await db
-        .select({ id: companyPeople.id })
+        .select({ id: companyPeople.id, email: companyPeople.email })
         .from(companyPeople)
         .where(and(eq(companyPeople.companyId, companyId), or(...same)))
         .orderBy(asc(companyPeople.createdAt))
@@ -125,6 +128,7 @@ export async function addPerson(
       .limit(1);
     if (owner && owner.id !== found?.id) email = null;
   }
+  if (found && opts.keepEmail && email && found.email && found.email.toLowerCase() !== email) email = null;
   if (found) {
     await db
       .update(companyPeople)
@@ -237,24 +241,75 @@ export async function reviewCompany(db: Db, companyId: string, decision: "aprova
           .where(where)
           .returning({ id: companies.id })
       : await db.update(companies).set({ status: "descadastrado" }).where(where).returning({ id: companies.id });
+  // Descadastrar é decisão da equipe que tem de ficar: os consentimentos de todos da empresa são revogados.
+  if (rows.length && decision === "descadastrar") await revokeCompanyConsents(db, companyId, "manual");
   return rows.length > 0;
 }
 
 export async function markCompanyUnsubscribed(db: Db, companyId: string, _user: User): Promise<void> {
   await db.update(companies).set({ status: "descadastrado" }).where(eq(companies.id, companyId));
+  await revokeCompanyConsents(db, companyId, "manual");
 }
 
-/** Revoga o consentimento; sem ninguém consentindo em canal algum, a empresa é descadastrada. */
-export async function unsubscribe(db: Db, personId: string, channel: Channel | "todos", source: ConsentSource = "descadastro"): Promise<void> {
+/**
+ * Revoga todos os canais de todas as pessoas da empresa (acrescenta registros; nada é apagado). Vale só para esta
+ * empresa: a decisão é sobre a empresa, não sobre o endereço da pessoa.
+ */
+async function revokeCompanyConsents(db: Db, companyId: string, source: ConsentSource): Promise<void> {
+  const people = await db.select({ id: companyPeople.id }).from(companyPeople).where(eq(companyPeople.companyId, companyId));
+  const state = await currentConsents(db, people.map((p) => p.id));
+  for (const p of people) {
+    for (const ch of CHANNELS) if (state.get(p.id)![ch]) await setConsent(db, p.id, ch, false, source);
+  }
+}
+
+/**
+ * Pessoas que compartilham o endereço do canal com `personId` (ela inclusa), em qualquer empresa:
+ * e-mail pelo endereço sem diferenciar maiúsculas, WhatsApp pelo telefone. Push é da empresa: só a própria pessoa.
+ */
+export async function peopleSharingAddress(db: Db, personId: string, channel: Channel): Promise<{ id: string; companyId: string }[]> {
+  const [p] = await db
+    .select({ id: companyPeople.id, companyId: companyPeople.companyId, email: companyPeople.email, phone: companyPeople.phone })
+    .from(companyPeople)
+    .where(eq(companyPeople.id, personId));
+  if (!p) return [];
+  const self = [{ id: p.id, companyId: p.companyId }];
+  const email = clean(p.email)?.toLowerCase();
+  const same = channel === "email" && email ? sql`lower(${companyPeople.email}) = ${email}` : channel === "whatsapp" && clean(p.phone) ? eq(companyPeople.phone, p.phone!) : null;
+  if (!same) return self;
+  const rows = await db.select({ id: companyPeople.id, companyId: companyPeople.companyId }).from(companyPeople).where(same);
+  return rows.some((r) => r.id === p.id) ? rows : [...self, ...rows];
+}
+
+/**
+ * Revoga o consentimento da pessoa e de todas as que têm o mesmo endereço no canal (o mesmo e-mail ou telefone em
+ * outras empresas): quem pediu para sair não volta a receber por outra linha do cadastro. Sempre acrescenta registros,
+ * com a mesma origem e versão. Empresa em que ninguém mais consente em canal algum é descadastrada.
+ */
+export async function unsubscribe(
+  db: Db,
+  personId: string,
+  channel: Channel | "todos",
+  source: ConsentSource = "descadastro",
+  textVersion: string = CONSENT_TEXT_VERSION,
+): Promise<void> {
   const [person] = await db.select({ companyId: companyPeople.companyId }).from(companyPeople).where(eq(companyPeople.id, personId));
   if (!person) return;
+  const touched = new Set<string>([person.companyId]);
   for (const ch of channel === "todos" ? CHANNELS : [channel]) {
-    if (await currentConsent(db, personId, ch)) await setConsent(db, personId, ch, false, source);
+    for (const p of await peopleSharingAddress(db, personId, ch)) {
+      if (await currentConsent(db, p.id, ch)) {
+        await setConsent(db, p.id, ch, false, source, textVersion);
+        touched.add(p.companyId);
+      }
+    }
   }
-  const people = await db.select({ id: companyPeople.id }).from(companyPeople).where(eq(companyPeople.companyId, person.companyId));
-  const state = await currentConsents(db, people.map((p) => p.id));
-  const anyone = [...state.values()].some((c) => CHANNELS.some((ch) => c[ch]));
-  if (!anyone) await db.update(companies).set({ status: "descadastrado" }).where(eq(companies.id, person.companyId));
+  for (const companyId of touched) {
+    const people = await db.select({ id: companyPeople.id }).from(companyPeople).where(eq(companyPeople.companyId, companyId));
+    const state = await currentConsents(db, people.map((p) => p.id));
+    const anyone = [...state.values()].some((c) => CHANNELS.some((ch) => c[ch]));
+    if (!anyone) await db.update(companies).set({ status: "descadastrado" }).where(eq(companies.id, companyId));
+  }
 }
 
 export type CompanyFilters = { q?: string; status?: Status; origin?: Origin; topicId?: string; city?: string; page?: number };
@@ -440,7 +495,8 @@ export async function mobilizationSummary(db: Db): Promise<{
     byStatus[g.status as Status] += g.n;
     byOrigin[g.origin as Origin] += g.n;
   }
-  const month = sql<string>`to_char(${companies.confirmedAt} at time zone 'UTC', 'YYYY-MM')`;
+  // Mês de Porto Alegre, o mesmo de lastMonths (uma confirmação às 23h30 do dia 30/11 é de novembro).
+  const month = sql<string>`to_char(${companies.confirmedAt} at time zone 'America/Sao_Paulo', 'YYYY-MM')`;
   const confirmedByMonth = await db
     .select({ month, n: sql<number>`count(*)::int` })
     .from(companies)

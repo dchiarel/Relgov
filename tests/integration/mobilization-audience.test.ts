@@ -26,7 +26,7 @@ async function base() {
   const c0 = await mk(0, "confirmado", { consent: ["email", "whatsapp"], city: "Porto Alegre" });
   const c1 = await mk(1, "descadastrado", { consent: ["email", "whatsapp"] });
   const c2 = await mk(2, "confirmado", { consent: ["whatsapp"], city: "Canoas" });
-  const c3 = await mk(3, "em_conferencia", { consent: ["email"] });
+  const c3 = await mk(3, "nao_confirmado", { consent: ["email"] });
   const c4 = await mk(4, "nao_confirmado", { consent: ["email"] });
   return { c0, c1, c2, c3, c4 };
 }
@@ -114,4 +114,27 @@ test("countAudience: empresas distintas e total por canal", async () => {
   const n = await countAudience(db, F(), ["email", "whatsapp"]);
   expect(n.byChannel).toEqual({ email: 3, whatsapp: 2, push: 0 });
   expect(n.companies).toBe(4);
+});
+
+test("empresa em conferência nunca entra no público, nem com onlyConfirmed desligado", async () => {
+  const c = await base();
+  await db.update(companies).set({ status: "em_conferencia" }).where(eq(companies.id, c.c3.id));
+  for (const onlyConfirmed of [false, true]) {
+    const r = await resolveAudience(db, F({ onlyConfirmed }), ["email", "whatsapp", "push"]);
+    expect(r.map((x) => x.companyId)).not.toContain(c.c3.id);
+  }
+  expect((await countAudience(db, F(), ["email"])).byChannel.email).toBe(2);
+});
+
+test("mesmo e-mail (sem diferenciar maiúsculas) ou telefone em duas empresas: uma entrega só, da pessoa mais antiga", async () => {
+  const a = await mk(0, "confirmado", { email: "dono@x.org", phone: "5551999990001", consent: ["email", "whatsapp"] });
+  const b = await mk(1, "confirmado", { email: "dono@x.org", phone: "5551999990001", consent: ["email", "whatsapp"] });
+  // Registro antigo gravado com maiúsculas continua sendo o mesmo endereço.
+  await db.update(companyPeople).set({ email: "Dono@X.org" }).where(eq(companyPeople.id, b.person));
+  const r = await resolveAudience(db, F(), ["email", "whatsapp"]);
+  expect(keys(r)).toEqual(keys([{ personId: a.person, channel: "email" }, { personId: a.person, channel: "whatsapp" }]));
+  expect(await countAudience(db, F(), ["email", "whatsapp"])).toEqual({ companies: 1, byChannel: { email: 1, whatsapp: 1, push: 0 } });
+  // A escolha é entre quem pode receber: sem consentimento na mais antiga, vai pela outra linha (ainda uma só).
+  await setConsent(db, a.person, "email", false, "manual");
+  expect(keys(await resolveAudience(db, F(), ["email"]))).toEqual([`${b.person}:email`]);
 });
