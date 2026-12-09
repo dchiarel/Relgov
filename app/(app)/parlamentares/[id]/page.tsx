@@ -5,6 +5,8 @@ import { AdherenceList, AdherenceMeter } from "@/components/adherence-panel";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listContactsForLegislator } from "@/lib/data/contacts";
+import { personRequestTally } from "@/lib/data/requests";
+import { successRate } from "@/lib/requests/kinds";
 import { getLegislator } from "@/lib/data/pickers";
 import { getCommittees } from "@/lib/data/legislators";
 import { isUuid } from "@/lib/ids";
@@ -27,7 +29,7 @@ async function committeesWithin(promise: Promise<{ list: Committee[]; supported:
   return Promise.race([promise, new Promise<typeof fallback>((resolve) => setTimeout(() => resolve(fallback), 4000))]);
 }
 
-function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+function Stat({ label, value, sub }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 px-4 py-3 sm:px-5">
       <span className="text-[13px] text-ink-faint">{label}</span>
@@ -44,11 +46,13 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
   const db = getDb();
   const legislator = await getLegislator(db, user, id);
   if (!legislator) notFound();
-  const [contacts, record, committees] = await Promise.all([
+  const [contacts, record, committees, requests] = await Promise.all([
     listContactsForLegislator(db, user, id),
     legislatorAdherence(db, user, id),
     committeesWithin(getCommittees(db, user, id, (h) => sourceFor(h)), { list: legislator.committees ?? [], supported: legislator.house !== "alrs" }),
+    personRequestTally(db, user, { legislatorId: id }),
   ]);
+  const requestRate = successRate(requests.yes, requests.no);
   const party = legislator.party ? (legislator.house === "alrs" || !legislator.state ? legislator.party : `${legislator.party}-${legislator.state}`) : null;
   const role = legislator.house === "senado" ? "Senado Federal" : legislator.house === "camara" ? "Câmara dos Deputados" : "Assembleia Legislativa do RS";
   const last = contacts[0];
@@ -106,7 +110,7 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
             Registrar contato
           </ButtonLink>
         </div>
-        <div className="grid grid-cols-1 divide-y divide-line border-t border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-line border-t border-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <Stat
             label="Aderência à Fecomércio"
             value={counted ? `${Math.round((aligned / counted) * 100)}%` : "sem dado"}
@@ -117,6 +121,15 @@ export default async function LegislatorPage({ params }: { params: Promise<{ id:
             label="Comissões e órgãos"
             value={committees.supported ? committees.list.length : "—"}
             sub={committees.supported ? `${titulares.length} como titular` : "A ALRS não publica"}
+          />
+          <Stat
+            label={
+              <Link href="/pedidos" className="hover:text-brand hover:underline">
+                Pedidos atendidos
+              </Link>
+            }
+            value={requestRate === null ? "poucos dados" : `${requestRate}%`}
+            sub={`${requests.yes} de ${requests.yes + requests.no} respondidos · ${requests.pending} aguardando`}
           />
         </div>
       </section>

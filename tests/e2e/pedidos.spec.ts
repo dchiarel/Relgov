@@ -37,4 +37,18 @@ test("registra um pedido de voto e marca que o parlamentar atendeu", async ({ pa
   await historico.getByRole("link", { name: "Editar registro" }).first().click();
   await expect(page.getByLabel("Pedido (opcional)")).toHaveValue("voto_comissao");
   await expect(page.getByRole("radiogroup", { name: /Deputada Teste Fulana/ }).getByRole("radio", { name: "Atendeu", exact: true })).toBeChecked();
+
+  // A página Pedidos (no celular, os itens de Dados não estão na barra inferior): um atendido, pessoa com poucos dados, nada aguardando dela.
+  await page.goto("/pedidos");
+  await expect(page.getByRole("heading", { name: "Pedidos", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("stat-atendidos")).toHaveText(/1/);
+  const pessoa = page.locator("#por-pessoa").getByRole("listitem").filter({ hasText: "Deputada Teste Fulana" });
+  await expect(pessoa).toContainText("poucos dados");
+  await expect(pessoa).toContainText("1 de 1");
+  await expect(page.locator("#aguardando")).not.toContainText("Deputada Teste Fulana");
+
+  // Na página do parlamentar, o número de pedidos.
+  await pessoa.getByRole("link").click();
+  await expect(page.getByText("Pedidos atendidos")).toBeVisible();
+  await expect(page.getByText("1 de 1 respondidos · 0 aguardando")).toBeVisible();
 });

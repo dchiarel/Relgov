@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { personRequestTally } from "@/lib/data/requests";
+import { successRate } from "@/lib/requests/kinds";
 import { notFound } from "next/navigation";
 import { IconCake, IconMail, IconMapPin, IconMessages, IconPencil, IconPencilPlus, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
@@ -23,7 +26,8 @@ export default async function StakeholderPage({ params, searchParams }: { params
   const db = getDb();
   const s = await getStakeholder(db, user, id);
   if (!s) notFound();
-  const contacts = await listContactsForStakeholder(db, user, id);
+  const [contacts, requests] = await Promise.all([listContactsForStakeholder(db, user, id), personRequestTally(db, user, { stakeholderId: id })]);
+  const requestRate = successRate(requests.yes, requests.no);
   const last = contacts[0];
 
   return (
@@ -82,6 +86,17 @@ export default async function StakeholderPage({ params, searchParams }: { params
           )}
         </div>
         {s.notes && <p className="mt-2 whitespace-pre-line">{s.notes}</p>}
+        {requests.yes + requests.no + requests.pending > 0 && (
+          <p className="mt-2 text-sm">
+            <Link href="/pedidos" className="font-medium text-ink hover:text-brand hover:underline">
+              Pedidos atendidos
+            </Link>
+            : <span className="tabular font-semibold text-ink">{requestRate === null ? "poucos dados" : `${requestRate}%`}</span>{" "}
+            <span className="text-ink-faint">
+              ({requests.yes} de {requests.yes + requests.no} respondidos · {requests.pending} aguardando)
+            </span>
+          </p>
+        )}
       </PageHeader>
 
       {/* No celular o botão fica abaixo do cabeçalho, em largura total, para não espremer o nome. */}
