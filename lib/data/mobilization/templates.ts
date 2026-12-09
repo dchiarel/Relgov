@@ -113,8 +113,9 @@ export async function syncWhatsappTemplates(db: Db, fetchFn: typeof fetch = fetc
   const { data = [] } = (await res.json()) as { data?: MetaTemplate[] };
 
   const existing = await listTemplates(db, { includeArchived: true });
-  // A sincronização não tem usuário: modelos novos ficam em nome do primeiro admin (ou de qualquer usuário).
-  const [creator] = await db.select({ id: users.id }).from(users).orderBy(asc(users.role), asc(users.createdAt)).limit(1);
+  // A sincronização não tem usuário: o admin mais antigo assina os modelos novos; sem admin, o usuário mais antigo.
+  const [admin] = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin")).orderBy(asc(users.createdAt)).limit(1);
+  const [creator] = admin ? [admin] : await db.select({ id: users.id }).from(users).orderBy(asc(users.createdAt)).limit(1);
   if (!creator && data.length) throw new Error("Nenhum usuário cadastrado para assinar os modelos.");
   for (const m of data) {
     const body = m.components?.find((c) => c.type === "BODY")?.text ?? "";

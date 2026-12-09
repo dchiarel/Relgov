@@ -89,6 +89,7 @@ test("billContext monta apelido, situação, próxima pauta e parlamentares", as
   await db.insert(legislators).values([
     { house: "camara", officialId: "1", name: "Maria Souza", email: "maria@camara.leg.br" },
     { house: "camara", officialId: "2", name: "João Lima", email: "joao@camara.leg.br", committees: [{ acronym: "CTRAB", name: "Trabalho", role: "Titular" }] },
+    { house: "camara", officialId: "4", name: "Inativo", email: "i@camara.leg.br", active: false, committees: [{ acronym: "CTRAB", name: "Trabalho", role: "Titular" }] },
     { house: "camara", officialId: "3", name: "Outro", email: "o@camara.leg.br", committees: [{ acronym: "CCJC", name: "CCJ", role: "Titular" }] },
   ]);
   const c = await billContext(db, b.id, now);
@@ -100,6 +101,7 @@ test("billContext monta apelido, situação, próxima pauta e parlamentares", as
   expect(c.link).toBe("https://representa.fecomercio-rs.org.br/projects/abc-1");
   expect(c.link_whatsapp).toBe("https://wa.me/5551999990000?text=Quero%20receber%20os%20alertas");
   expect(c.parlamentares!.split("\n").sort()).toEqual(["João Lima — joao@camara.leg.br", "Maria Souza — maria@camara.leg.br"]);
+  expect(c.parlamentares).not.toContain("Inativo");
 });
 
 test("billContext sem pauta, sem cmsId e sem env", async () => {

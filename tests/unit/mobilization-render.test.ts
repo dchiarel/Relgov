@@ -23,6 +23,7 @@ test("renderEmail escapa o html, usa o link de clique e leva o rodapé", () => {
   expect(mail.html).toContain("A&amp;B");
   expect(mail.html).toContain("<p>");
   expect(mail.html).toContain("<br>");
+  expect(mail.html).toContain('<a href="https://x.org/c/abc">https://x.org/c/abc</a>');
   expect(mail.text).toContain("https://x.org/c/abc");
   expect(mail.text).not.toContain("ignorado");
   for (const part of [mail.text, mail.html]) {

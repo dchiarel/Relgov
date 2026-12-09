@@ -30,6 +30,7 @@ export function renderText(body: string, ctx: RenderContext): string {
   });
 }
 
+const LINK_MARK = "\u0001LINK\u0001";
 const FOOTER = "Você recebe este aviso porque se cadastrou no Representa+. Para não receber mais:";
 
 export function renderEmail(
@@ -40,9 +41,13 @@ export function renderEmail(
 ): Mail {
   const filled = { ...ctx, link: links.click };
   const text = renderText(body, filled).trim();
-  const paragraphs = text
+  // O endereço de clique vira link no html: entra por uma marca que o escape não toca.
+  const click = escapeHtml(links.click);
+  const anchor = `<a href="${click}">${click}</a>`;
+  const htmlText = renderText(body, { ...ctx, link: LINK_MARK }).trim();
+  const paragraphs = htmlText
     .split(/\n{2,}/)
-    .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
+    .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>").replaceAll(LINK_MARK, anchor)}</p>`)
     .join("\n");
   const unsub = escapeHtml(links.unsubscribe);
   return {
@@ -82,7 +87,10 @@ export async function billContext(db: Db, billId: string, now: Date = new Date()
 
   let parlamentares = "";
   if (next) {
-    const all = await db.select().from(legislators).where(eq(legislators.house, next.house));
+    const all = await db
+      .select()
+      .from(legislators)
+      .where(and(eq(legislators.house, next.house), eq(legislators.active, true)));
     const body = norm(next.body);
     const picked = new Map<string, (typeof all)[number]>();
     if (next.rapporteur) {
