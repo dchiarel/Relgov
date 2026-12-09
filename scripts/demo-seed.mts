@@ -31,6 +31,8 @@ import { seedMobilizationDemo } from "@/lib/data/mobilization/demo";
 import { sourceFor, type House } from "@/lib/sources";
 import type { Position, Vote } from "@/lib/votes/position";
 import type { RequestKind, RequestResult } from "@/lib/requests/kinds";
+import { mkdirSync, writeFileSync } from "node:fs";
+import sharp from "sharp";
 
 if (process.env.DATABASE_URL !== "pglite:./.data/demo") {
   console.error("Por segurança, este script só roda na base de demonstração (pglite:./.data/demo).");
@@ -43,6 +45,34 @@ const sources = { alrs: sourceFor("alrs"), camara: sourceFor("camara"), senado: 
 const at = (date: string, hour = "10:00") => `${date}T${hour}:00-03:00`;
 
 // ---------- Pessoas (fictícias) ----------
+/** Gráfico de barras fictício (cores da marca) para a figura de exemplo da nota. Também salvo em video/. */
+async function exampleChart(): Promise<Uint8Array> {
+  const data = [
+    ["2023", 62],
+    ["2024", 71],
+    ["2025", 78],
+  ] as const;
+  const bars = data
+    .map(([year, v], i) => {
+      const x = 120 + i * 200;
+      const h = v * 3.2;
+      return `<rect x="${x}" y="${330 - h}" width="120" height="${h}" rx="6" fill="${i === 2 ? "#2f5b9a" : "#9db3d6"}"/>
+<text x="${x + 60}" y="${320 - h}" text-anchor="middle" font-size="22" font-weight="600" fill="#1f2a3a">${v}</text>
+<text x="${x + 60}" y="365" text-anchor="middle" font-size="20" fill="#4a5568">${year}</text>`;
+    })
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" font-family="Arial, sans-serif">
+<rect width="800" height="400" fill="#ffffff"/>
+<text x="40" y="44" font-size="22" font-weight="700" fill="#1f2a3a">Vendas do varejo (índice, exemplo)</text>
+<line x1="90" y1="330" x2="760" y2="330" stroke="#c9a54a" stroke-width="3"/>
+${bars}
+</svg>`;
+  const png = await sharp(Buffer.from(svg)).png().toBuffer();
+  mkdirSync("video", { recursive: true });
+  writeFileSync("video/grafico-exemplo.png", png);
+  return new Uint8Array(png);
+}
+
 async function person(email: string, name: string, role: "admin" | "team", canApprove: boolean, password?: string): Promise<User> {
   await db.insert(allowedEmails).values({ email, role, canApprove }).onConflictDoNothing();
   const [u] = await db
@@ -202,7 +232,11 @@ const args: [string, string, string][] = [
   ["IconUsers", "Efeito sobre o emprego formal", "Exemplo: sem ganho de produtividade, a mudança pode estimular a informalidade e reduzir contratações."],
   ["IconScale", "Negociação coletiva", "Exemplo: a jornada já pode ser ajustada por acordo coletivo, respeitando as diferenças entre setores e regiões."],
 ];
-for (const [icon, title, body] of args) await addArgument(db, ana, note, { icon, title, body });
+// Gráfico de exemplo na primeira figura da nota aprovada; o mesmo PNG fica em video/ para a gravação.
+const chart = await exampleChart();
+const [first, ...rest] = args;
+await addArgument(db, ana, note, { icon: first[0], title: first[1], body: first[2], figure: { upload: chart, caption: "Exemplo: vendas do varejo por ano", position: "depois" } });
+for (const [icon, title, body] of rest) await addArgument(db, ana, note, { icon, title, body });
 await approveDraft(db, demo, note);
 const draft = await startDraft(db, bruno, bill["PL 1087/2025"]);
 await updateDraftHeader(db, bruno, draft, { shortName: "Isenção do IR até R$ 5 mil", summary: "Exemplo: amplia a faixa de isenção do imposto de renda e cria compensações.", position: "favor_reservas" });

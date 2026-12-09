@@ -236,7 +236,7 @@ export const EXPORTS = {
   argumentos: {
     filename: "argumentos.csv",
     label: "Argumentos das notas",
-    columns: cols(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "nota_id"]),
+    columns: cols(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "figura_legenda", "nota_id"]),
     rows: async (db) =>
       (
         await db
@@ -254,6 +254,7 @@ export const EXPORTS = {
         simbolo_chave: a.icon,
         titulo: a.title,
         texto: a.body,
+        figura_legenda: a.figureId ? (a.figureCaption ?? "") : "",
         nota_id: n.id,
       })),
   },

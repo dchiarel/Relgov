@@ -146,7 +146,8 @@ test("notas e argumentos: cada versão com situação, posição e quem aprovou;
   const id = await startDraft(db, ana, pec.id);
   await updateDraftHeader(db, ana, id, { shortName: "Escala 6x1", summary: "Reduz a jornada.", position: "contra" });
   await addArgument(db, ana, id, { icon: "IconCoin", title: "Custo", body: "Aumenta o custo; e muito." });
-  await addArgument(db, ana, id, { icon: "IconHourglass", title: "Prazo", body: "Prazo curto." });
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  await addArgument(db, ana, id, { icon: "IconHourglass", title: "Prazo", body: "Prazo curto.", figure: { upload: png, caption: "Linha do tempo", position: "depois" } });
   await approveDraft(db, { id: bia.id, email: bia.email, name: bia.name, role: "team", mustChangePassword: false }, id);
   const v2 = await startDraft(db, ana, pec.id);
 
@@ -159,8 +160,8 @@ test("notas e argumentos: cada versão com situação, posição e quem aprovou;
   expect(notas[2][10]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
 
   const args = await exportCsv(db, ana, "argumentos");
-  expect(parse(args)[0]).toEqual(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "nota_id"]);
-  expect(args).toContain(`PEC 8/2025;1;aprovada;1;Moeda;IconCoin;Custo;"Aumenta o custo; e muito.";${id}`);
-  expect(args).toContain(`PEC 8/2025;1;aprovada;2;Prazo;IconHourglass;Prazo;Prazo curto.;${id}`);
+  expect(parse(args)[0]).toEqual(["projeto", "versao", "situacao", "ordem", "simbolo", "simbolo_chave", "titulo", "texto", "figura_legenda", "nota_id"]);
+  expect(args).toContain(`PEC 8/2025;1;aprovada;1;Moeda;IconCoin;Custo;"Aumenta o custo; e muito.";;${id}`);
+  expect(args).toContain(`PEC 8/2025;1;aprovada;2;Prazo;IconHourglass;Prazo;Prazo curto.;Linha do tempo;${id}`);
   expect(args).toContain(`PEC 8/2025;2;rascunho;1;Moeda;IconCoin;Custo;`);
 });
