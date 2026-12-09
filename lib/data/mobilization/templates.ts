@@ -1,7 +1,9 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gte, ne } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { messageTemplates, users } from "@/db/schema";
+import { agendaItems, bills, messageTemplates, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
+import { isUuid } from "@/lib/ids";
+import { FIELDS, billContext, type RenderContext } from "@/lib/mobilization/render";
 
 export type Template = typeof messageTemplates.$inferSelect;
 export type TemplateInput = {
@@ -143,4 +145,67 @@ export async function syncWhatsappTemplates(db: Db, fetchFn: typeof fetch = fetc
     }
   }
   return { total: data.length };
+}
+
+export async function getTemplate(db: Db, id: string): Promise<Template | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db.select().from(messageTemplates).where(eq(messageTemplates.id, id));
+  return row ?? null;
+}
+
+/**
+ * Grava qual campo preenche cada {{1}}, {{2}}... de um modelo do WhatsApp.
+ * A quantidade tem de ser a do modelo; "" deixa o parâmetro sem campo.
+ */
+export async function setWhatsappParams(db: Db, id: string, params: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const t = await getTemplate(db, id);
+  if (!t || t.kind !== "whatsapp") return { ok: false, error: "Modelo do WhatsApp não encontrado." };
+  const expected = t.waParams?.length ?? 0;
+  if (params.length !== expected) return { ok: false, error: "O modelo mudou na Meta. Recarregue a página e tente de novo." };
+  if (params.some((p) => p !== "" && !(FIELDS as readonly string[]).includes(p))) return { ok: false, error: "Campo desconhecido." };
+  await db.update(messageTemplates).set({ waParams: params, updatedAt: new Date() }).where(eq(messageTemplates.id, id));
+  return { ok: true };
+}
+
+/** Valores de exemplo para a prévia, usados onde o projeto de exemplo não tem dado. */
+const SAMPLE: Required<RenderContext> = {
+  empresa: "Empresa Exemplo Ltda",
+  pessoa: "Maria",
+  projeto: "Escala 6x1",
+  numero: "PL 123/2026",
+  situacao: "Aguardando parecer na comissão",
+  pauta_data: "15/12/2026 às 10h00",
+  pauta_comissao: "Comissão de Constituição e Justiça",
+  link: "https://representa.fecomercio-rs.org.br/projects/exemplo",
+  parlamentares: "Dep. Fulano de Tal\nDep. Beltrana Souza",
+  link_whatsapp: "https://wa.me/5551999999999?text=Quero%20receber%20os%20alertas",
+};
+
+/**
+ * Contexto da prévia dos modelos: um projeto acompanhado (de preferência o próximo em pauta)
+ * com empresa e pessoa de exemplo. Campos sem dado ficam com o valor de exemplo.
+ */
+export async function previewContext(db: Db, now: Date = new Date()): Promise<{ ctx: Required<RenderContext>; billId: string | null }> {
+  const [onAgenda] = await db
+    .select({ id: bills.id })
+    .from(bills)
+    .innerJoin(agendaItems, eq(agendaItems.billId, bills.id))
+    .where(and(eq(bills.tracked, true), eq(agendaItems.status, "scheduled"), gte(agendaItems.startsAt, now)))
+    .orderBy(asc(agendaItems.startsAt))
+    .limit(1);
+  const [any] = onAgenda
+    ? [onAgenda]
+    : await db
+        .select({ id: bills.id })
+        .from(bills)
+        .where(and(eq(bills.tracked, true), ne(bills.house, "manual")))
+        .orderBy(asc(bills.createdAt), asc(bills.id))
+        .limit(1);
+  const fromBill = any ? await billContext(db, any.id, now) : {};
+  const ctx = { ...SAMPLE };
+  for (const k of FIELDS) {
+    const v = fromBill[k];
+    if (v) ctx[k] = v;
+  }
+  return { ctx, billId: any?.id ?? null };
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconBriefcase, IconChevronRight, IconDownload, IconFileText, IconPlus, IconScale, IconSearch, IconSettings, IconTemperature } from "@tabler/icons-react";
+import { IconBriefcase, IconChevronRight, IconDownload, IconFileText, IconPlus, IconScale, IconSearch, IconSettings, IconSpeakerphone, IconTemperature } from "@tabler/icons-react";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guard";
 import { listBills } from "@/lib/data/bills";
@@ -90,6 +90,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         </ButtonLink>
         <ButtonLink href="/aderencia" variant="ghost" size="sm" icon={<IconScale stroke={1.75} />}>
           Aderência
+        </ButtonLink>
+        <ButtonLink href="/mobilizacao" variant="ghost" size="sm" icon={<IconSpeakerphone stroke={1.75} />}>
+          Mobilização
         </ButtonLink>
         <ButtonLink href="/exportar" variant="ghost" size="sm" icon={<IconDownload stroke={1.75} />}>
           Exportar dados

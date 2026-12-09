@@ -5,7 +5,16 @@ import type { Db } from "@/lib/db";
 import { agendaItems, bills, legislators, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { billContext } from "@/lib/mobilization/render";
-import { archiveTemplate, listTemplates, saveTemplate, seedDefaultTemplates, syncWhatsappTemplates } from "@/lib/data/mobilization/templates";
+import {
+  archiveTemplate,
+  getTemplate,
+  listTemplates,
+  previewContext,
+  saveTemplate,
+  seedDefaultTemplates,
+  setWhatsappParams,
+  syncWhatsappTemplates,
+} from "@/lib/data/mobilization/templates";
 
 let db: Db;
 let ana: User;
@@ -108,4 +117,45 @@ test("billContext sem pauta, sem cmsId e sem env", async () => {
   const [b] = await db.insert(bills).values({ house: "camara", type: "PL", number: 5, year: 2026 }).returning();
   const c = await billContext(db, b.id);
   expect(c).toMatchObject({ pauta_data: "", pauta_comissao: "", parlamentares: "", link: "", link_whatsapp: "", projeto: "PL 5/2026" });
+});
+
+test("getTemplate com id malformado ou inexistente devolve null", async () => {
+  expect(await getTemplate(db, "nao-e-uuid")).toBeNull();
+  expect(await getTemplate(db, "00000000-0000-0000-0000-000000000000")).toBeNull();
+  const t = await saveTemplate(db, ana, { name: "A", kind: "livre", channels: ["email"], body: "B" });
+  expect((await getTemplate(db, t.id))!.name).toBe("A");
+});
+
+test("setWhatsappParams grava o mapeamento e recusa campo desconhecido, contagem errada e modelo livre", async () => {
+  const wa = await saveTemplate(db, ana, { name: "alerta", kind: "whatsapp", channels: ["whatsapp"], body: "Olá {{1}}, {{2}}", waName: "alerta", waLanguage: "pt_BR", waStatus: "aprovado", waParams: ["", ""] });
+  const livre = await saveTemplate(db, ana, { name: "L", kind: "livre", channels: ["email"], body: "B" });
+  expect(await setWhatsappParams(db, wa.id, ["pessoa", ""])).toEqual({ ok: true });
+  expect((await getTemplate(db, wa.id))!.waParams).toEqual(["pessoa", ""]);
+  expect(await setWhatsappParams(db, wa.id, ["pessoa", "senha"])).toEqual({ ok: false, error: "Campo desconhecido." });
+  expect((await setWhatsappParams(db, wa.id, ["pessoa"])).ok).toBe(false);
+  expect((await setWhatsappParams(db, livre.id, [])).ok).toBe(false);
+  expect((await setWhatsappParams(db, "nao-e-uuid", [])).ok).toBe(false);
+  expect((await getTemplate(db, wa.id))!.waParams).toEqual(["pessoa", ""]);
+});
+
+test("previewContext sem projeto usa os valores de exemplo", async () => {
+  const { ctx, billId } = await previewContext(db);
+  expect(billId).toBeNull();
+  expect(ctx.empresa).toBe("Empresa Exemplo Ltda");
+  expect(ctx.pessoa).toBe("Maria");
+  expect(ctx.projeto).toBeTruthy();
+  expect(ctx.pauta_data).toBeTruthy();
+});
+
+test("previewContext prefere o projeto acompanhado com a próxima pauta e completa o que falta", async () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  await db.insert(bills).values({ house: "camara", type: "PL", number: 1, year: 2020, nickname: "Antigo" });
+  await db.insert(bills).values({ house: "camara", type: "PL", number: 3, year: 2026, nickname: "Não acompanhado", tracked: false });
+  const [b] = await db.insert(bills).values({ house: "camara", type: "PL", number: 2, year: 2026, nickname: "Em pauta" }).returning();
+  await db.insert(agendaItems).values({ house: "camara", billId: b.id, body: "CTRAB", startsAt: new Date("2026-12-10T15:00:00Z"), source: "manual", sourceKey: "k", signature: "s" });
+  const { ctx, billId } = await previewContext(db, now);
+  expect(billId).toBe(b.id);
+  expect(ctx).toMatchObject({ projeto: "Em pauta", numero: "PL 2/2026", pauta_comissao: "CTRAB", empresa: "Empresa Exemplo Ltda" });
+  // Sem cmsId o projeto não tem link: fica o de exemplo.
+  expect(ctx.link).toMatch(/^https:/);
 });

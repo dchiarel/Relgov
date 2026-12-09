@@ -12,6 +12,7 @@ import {
   IconPencilPlus,
   IconScale,
   IconSettings,
+  IconSpeakerphone,
   IconTemperature,
   type Icon,
 } from "@tabler/icons-react";
@@ -31,6 +32,7 @@ const EXTRA: Item[] = [
   { href: "/relacionamento", label: "Relacionamento", icon: IconTemperature },
   { href: "/stakeholders", label: "Stakeholders", icon: IconBriefcase },
   { href: "/aderencia", label: "Aderência", icon: IconScale },
+  { href: "/mobilizacao", label: "Mobilização", icon: IconSpeakerphone },
   { href: "/exportar", label: "Exportar dados", icon: IconDownload },
 ];
 const ADMIN: Item = { href: "/admin", label: "Administração", icon: IconSettings };

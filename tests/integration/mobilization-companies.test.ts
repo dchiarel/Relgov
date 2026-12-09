@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
-import { bills, billInterests, companies, companyTopics, consents, consentTexts, topics, users } from "@/db/schema";
+import { bills, billInterests, companies, companyTopics, consents, consentTexts, deliveries, dispatches, topics, users } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import {
   CONSENT_TEXT_VERSION,
@@ -13,6 +13,8 @@ import {
   ensureConsentText,
   getCompany,
   listCompanies,
+  listCompanyCities,
+  listTopics,
   markCompanyUnsubscribed,
   mobilizationSummary,
   reviewCompany,
@@ -265,4 +267,36 @@ test("reviewCompany aprovar marca pendingRepresentaSync só para origem whatsapp
   const flag = async (id: string) => (await db.select().from(companies).where(eq(companies.id, id)))[0].pendingRepresentaSync;
   expect(await flag(wa.id)).toBe(true);
   expect(await flag(rp.id)).toBe(false);
+});
+
+test("getCompany traz o consentimento vigente com data e origem, e as entregas com o projeto do disparo", async () => {
+  const { id } = await company(0);
+  const p = await addPerson(db, id, { name: "Ana", phone: "51999990001", origin: "whatsapp" });
+  await setConsent(db, p, "whatsapp", true, "robo");
+  await setConsent(db, p, "email", true, "representa");
+  await setConsent(db, p, "email", false, "descadastro");
+  const [b] = await db.insert(bills).values({ house: "camara", type: "PL", number: 7, year: 2025, nickname: "Reforma X" }).returning();
+  const [d] = await db.insert(dispatches).values({ billId: b.id, channels: ["email"], audience: {}, subject: "Assunto", body: "B", createdBy: ana.id }).returning();
+  await db.insert(deliveries).values({ dispatchId: d.id, personId: p, companyId: id, channel: "email", token: "t1", status: "enviado", sentAt: NOW });
+  const c = (await getCompany(db, id))!;
+  const info = c.people[0].consentInfo;
+  expect(info.whatsapp).toMatchObject({ granted: true, source: "robo" });
+  expect(info.whatsapp!.at).toBeInstanceOf(Date);
+  expect(info.email).toMatchObject({ granted: false, source: "descadastro" });
+  expect(info.push).toBeNull();
+  expect(c.deliveries[0]).toMatchObject({ channel: "email", status: "enviado", personName: "Ana", subject: "Assunto", billNickname: "Reforma X", billNumber: 7 });
+  expect(await getCompany(db, "nao-e-uuid")).toBeNull();
+});
+
+test("listTopics e listCompanyCities em ordem alfabética, sem repetir município", async () => {
+  await db.insert(topics).values([{ name: "Varejo" }, { name: "Saúde", active: false }, { name: "Turismo" }]);
+  expect((await listTopics(db)).map((t) => t.name)).toEqual(["Saúde", "Turismo", "Varejo"]);
+  await company(0, { city: "Porto Alegre" });
+  await company(1, { city: "Canoas" });
+  await company(2, { city: "porto alegre" });
+  await company(3);
+  const cities = await listCompanyCities(db);
+  expect(cities).toHaveLength(2);
+  expect(cities[0]).toBe("Canoas");
+  expect(cities[1].toLowerCase()).toBe("porto alegre");
 });

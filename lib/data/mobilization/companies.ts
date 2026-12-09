@@ -1,29 +1,33 @@
-import { and, asc, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { billInterests, bills, companies, companyPeople, companyTopics, consentTexts, consents, deliveries } from "@/db/schema";
+import { billInterests, bills, companies, companyPeople, companyTopics, consentTexts, consents, deliveries, dispatches, topics } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { formatCnpj, normalizeCnpj, normalizePhone } from "@/lib/mobilization/ids";
 import { toCsv } from "@/lib/export/csv";
+import { isUuid } from "@/lib/ids";
 
 export type Status = "nao_confirmado" | "em_conferencia" | "confirmado" | "descadastrado";
 export type Origin = "representa" | "whatsapp" | "manual" | "demonstracao";
 export type Channel = "whatsapp" | "email" | "push";
 export type ConsentSource = "robo" | "representa" | "manual" | "descadastro";
 
-const STATUSES: Status[] = ["nao_confirmado", "em_conferencia", "confirmado", "descadastrado"];
-const ORIGINS: Origin[] = ["representa", "whatsapp", "manual", "demonstracao"];
+export const STATUSES: Status[] = ["nao_confirmado", "em_conferencia", "confirmado", "descadastrado"];
+export const ORIGINS: Origin[] = ["representa", "whatsapp", "manual", "demonstracao"];
 const CHANNELS: Channel[] = ["whatsapp", "email", "push"];
-const PAGE_SIZE = 50;
+export const COMPANIES_PAGE_SIZE = 50;
 /** Mais empresas que isto com o mesmo telefone ou e-mail vão para conferência. */
 const MAX_COMPANIES_PER_CONTACT = 3;
 
-const STATUS_LABEL: Record<Status, string> = {
+export const STATUS_LABEL: Record<Status, string> = {
   nao_confirmado: "Não confirmada",
   em_conferencia: "Em conferência",
   confirmado: "Confirmada",
   descadastrado: "Descadastrada",
 };
-const ORIGIN_LABEL: Record<Origin, string> = { representa: "Representa+", whatsapp: "WhatsApp", manual: "Manual", demonstracao: "Demonstração" };
+export const ORIGIN_LABEL: Record<Origin, string> = { representa: "Representa+", whatsapp: "WhatsApp", manual: "Manual", demonstracao: "Demonstração" };
+
+export const isStatus = (s: string): s is Status => (STATUSES as string[]).includes(s);
+export const isOrigin = (s: string): s is Origin => (ORIGINS as string[]).includes(s);
 
 export const CONSENT_TEXT_VERSION = "2026-12-v1";
 const CONSENT_TEXT_BODY =
@@ -290,17 +294,40 @@ export async function listCompanies(db: Db, f: CompanyFilters): Promise<{ rows: 
     .from(companies)
     .where(w)
     .orderBy(asc(sql`lower(${companies.legalName})`), asc(companies.id))
-    .limit(PAGE_SIZE)
-    .offset((page - 1) * PAGE_SIZE);
+    .limit(COMPANIES_PAGE_SIZE)
+    .offset((page - 1) * COMPANIES_PAGE_SIZE);
   return { rows: rows as CompanyRow[], total: n };
 }
 
+export type ConsentInfo = { granted: boolean; at: Date; source: ConsentSource };
+
+/** Registro vigente (o mais recente) por canal, com data e origem; null onde nunca houve registro. */
+async function currentConsentDetails(db: Db, personIds: string[]): Promise<Map<string, Record<Channel, ConsentInfo | null>>> {
+  const out = new Map<string, Record<Channel, ConsentInfo | null>>(personIds.map((id) => [id, { whatsapp: null, email: null, push: null }]));
+  if (!personIds.length) return out;
+  const rows = await db
+    .selectDistinctOn([consents.personId, consents.channel], {
+      personId: consents.personId,
+      channel: consents.channel,
+      granted: consents.granted,
+      source: consents.source,
+      at: consents.at,
+    })
+    .from(consents)
+    .where(inArray(consents.personId, personIds))
+    .orderBy(consents.personId, consents.channel, desc(consents.at), desc(consents.id));
+  for (const r of rows) out.get(r.personId)![r.channel as Channel] = { granted: r.granted, at: r.at, source: r.source as ConsentSource };
+  return out;
+}
+
 export async function getCompany(db: Db, id: string) {
+  if (!isUuid(id)) return null;
   const [company] = await db.select().from(companies).where(eq(companies.id, id));
   if (!company) return null;
   const peopleRows = await db.select().from(companyPeople).where(eq(companyPeople.companyId, id)).orderBy(asc(companyPeople.createdAt));
-  const state = await currentConsents(db, peopleRows.map((p) => p.id));
-  const people = peopleRows.map((p) => ({ ...p, consents: state.get(p.id)! }));
+  const ids = peopleRows.map((p) => p.id);
+  const [state, details] = await Promise.all([currentConsents(db, ids), currentConsentDetails(db, ids)]);
+  const people = peopleRows.map((p) => ({ ...p, consents: state.get(p.id)!, consentInfo: details.get(p.id)! }));
   const interests = await db
     .select({
       billId: billInterests.billId,
@@ -319,12 +346,40 @@ export async function getCompany(db: Db, id: string) {
     .where(eq(billInterests.companyId, id))
     .orderBy(desc(billInterests.updatedAt));
   const recent = await db
-    .select()
+    .select({
+      ...getTableColumns(deliveries),
+      personName: companyPeople.name,
+      subject: dispatches.subject,
+      billType: bills.type,
+      billNumber: bills.number,
+      billYear: bills.year,
+      billNickname: bills.nickname,
+    })
     .from(deliveries)
+    .innerJoin(companyPeople, eq(companyPeople.id, deliveries.personId))
+    .innerJoin(dispatches, eq(dispatches.id, deliveries.dispatchId))
+    .leftJoin(bills, eq(bills.id, dispatches.billId))
     .where(eq(deliveries.companyId, id))
     .orderBy(desc(sql`coalesce(${deliveries.sentAt}, ${deliveries.nextAttemptAt})`))
     .limit(20);
   return { company, people, interests, deliveries: recent };
+}
+
+/** Temas de interesse, em ordem alfabética (inclui os desativados, para o filtro). */
+export async function listTopics(db: Db): Promise<{ id: string; name: string; active: boolean }[]> {
+  const rows = await db.select({ id: topics.id, name: topics.name, active: topics.active }).from(topics);
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/** Municípios que aparecem no cadastro de empresas, sem repetição, em ordem alfabética. */
+export async function listCompanyCities(db: Db): Promise<string[]> {
+  const rows = await db.selectDistinct({ city: companies.city }).from(companies).where(sql`coalesce(trim(${companies.city}), '') <> ''`);
+  const seen = new Map<string, string>();
+  for (const r of rows) {
+    const key = fold(r.city!.trim());
+    if (!seen.has(key)) seen.set(key, r.city!.trim());
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
 export async function companiesCsv(db: Db, f: CompanyFilters): Promise<string> {
