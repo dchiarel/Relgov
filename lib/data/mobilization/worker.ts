@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { companies, companyPeople, deliveries, dispatches, messageTemplates, pushSubscriptions } from "@/db/schema";
 import type { Channel } from "@/lib/data/mobilization/audience";
@@ -9,6 +9,8 @@ import type { ChannelSender, ChannelSet, OutboundMessage, SendResult } from "@/l
 type Delivery = typeof deliveries.$inferSelect;
 type Dispatch = typeof dispatches.$inferSelect;
 type Template = typeof messageTemplates.$inferSelect;
+/** Entrega em processamento e a trava que esta execução detém (atualizada a cada renovação). */
+type Held = { id: string; lock: string };
 /** Entrega travada por esta execução; `lock` é o locked_until gravado, em texto (precisão de microssegundo). */
 type Claimed = { row: Delivery; lock: string };
 
@@ -30,6 +32,7 @@ const DEFAULT_LIMITS: Record<Channel, number> = { email: 200, whatsapp: 60, push
 const CHANNELS: Channel[] = ["email", "whatsapp", "push"];
 const MAX_ATTEMPTS = 3;
 const DEFAULT_BUDGET_MS = 45_000;
+const MAX_PUSH_SUBSCRIPTIONS = 10;
 // A trava (5 min) precisa ser maior que o orçamento da execução (45 s) mais o prazo de um envio
 // (remetentes desistem em 20–30 s); é renovada antes de cada envio. Se mudar um, revise os outros.
 const LOCK_SQL = sql`date_trunc('milliseconds', clock_timestamp()) + interval '5 minutes'`;
@@ -57,10 +60,10 @@ async function claim(db: Db, channel: Channel, limit: number, now: Date): Promis
  * Logo antes de enviar: confirma que a trava ainda é desta execução e a renova.
  * Se outra execução pegou a entrega (trava vencida) ou ela saiu da fila, devolve null e não se envia.
  */
-async function renew(db: Db, c: Claimed): Promise<string | null> {
+async function renew(db: Db, h: Held): Promise<string | null> {
   const res = (await db.execute(sql`
     update deliveries set locked_until = ${LOCK_SQL}
-    where id = ${c.row.id} and status = 'na_fila' and locked_until = ${c.lock}::timestamptz
+    where id = ${h.id} and status = 'na_fila' and locked_until = ${h.lock}::timestamptz
     returning locked_until::text as lock`)) as unknown as { rows: { lock: string }[] };
   return res.rows[0]?.lock ?? null;
 }
@@ -71,9 +74,6 @@ async function release(db: Db, c: Claimed): Promise<void> {
     update deliveries set locked_until = null
     where id = ${c.row.id} and status = 'na_fila' and locked_until = ${c.lock}::timestamptz`);
 }
-
-/** Entrega em processamento e a trava que esta execução detém (atualizada a cada renovação). */
-type Held = { id: string; lock: string };
 
 /**
  * Atualização final (exceto sucesso): só vale se a entrega ainda estiver na fila (um cancelamento vence)
@@ -239,7 +239,10 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
     const subs = await db
       .select()
       .from(pushSubscriptions)
-      .where(and(eq(pushSubscriptions.companyId, del.companyId), eq(pushSubscriptions.active, true)));
+      .where(and(eq(pushSubscriptions.companyId, del.companyId), eq(pushSubscriptions.active, true)))
+      // No máximo as 10 mais recentes: cada uma é um envio de até 20 s dentro da mesma entrega.
+      .orderBy(desc(pushSubscriptions.createdAt), desc(pushSubscriptions.id))
+      .limit(MAX_PUSH_SUBSCRIPTIONS);
     if (!subs.length) {
       await skip(h, "nenhuma inscrição de notificação ativa");
       return null;
@@ -267,34 +270,37 @@ export async function runDeliveryWorker(db: Db, deps: WorkerDeps): Promise<Worke
     try {
       const built = await build(del, h, channel, attempts);
       if (!built) return;
-      const renewed = await renew(db, c);
-      if (!renewed) return; // outra execução assumiu a entrega, ou ela saiu da fila
-      h.lock = renewed;
-
+      // Renova a trava antes de CADA mensagem (o push manda uma por inscrição). Se outra execução
+      // assumiu a entrega ou ela saiu da fila, para aqui: o que já saiu é registrado, o resto não sai.
       const results: SendResult[] = [];
+      let lost = false;
       for (const m of built.messages) {
+        const renewed = await renew(db, h).catch(() => null);
+        if (!renewed) {
+          lost = true;
+          break;
+        }
+        h.lock = renewed;
         try {
           results.push(await sender.send(m));
         } catch (err) {
           results.push({ ok: false, permanent: false, error: message(err) });
         }
+        if (results.at(-1)!.ok) sent = true;
       }
 
       const ok = results.find((r) => r.ok);
-      if (ok) {
-        sent = true;
-        await recordSent(del.id, attempts, ok.providerId ?? null);
-      }
+      if (ok) await recordSent(del.id, attempts, ok.providerId ?? null);
 
       // Push: a inscrição que sumiu é desativada, qualquer que seja o resultado das outras.
       if (channel === "push") {
         const gone = built.subscriptionIds.filter((_, i) => {
           const r = results[i];
-          return !r.ok && r.permanent && r.invalidRecipient;
+          return !!r && !r.ok && r.permanent && r.invalidRecipient;
         });
         if (gone.length) await db.update(pushSubscriptions).set({ active: false }).where(inArray(pushSubscriptions.id, gone));
       }
-      if (ok) return;
+      if (ok || lost) return; // sem a trava, quem a tem decide o destino da entrega
 
       const failures = results.filter((r): r is Extract<SendResult, { ok: false }> => !r.ok);
       const temporary = failures.find((r) => !r.permanent);

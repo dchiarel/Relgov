@@ -449,8 +449,8 @@ test("WhatsApp: número inválido marca invalidPhone", async () => {
 test("push: envia a cada inscrição ativa e desativa a que sumiu (404/410)", async () => {
   const [c] = await companiesWith(1, ["push"]);
   await db.insert(pushSubscriptions).values([
-    { companyId: c.companyId, endpoint: "https://push.test/a", p256dh: "k1", auth: "a1" },
-    { companyId: c.companyId, endpoint: "https://push.test/b", p256dh: "k2", auth: "a2" },
+    { companyId: c.companyId, endpoint: "https://push.test/a", p256dh: "k1", auth: "a1", createdAt: min(-1) },
+    { companyId: c.companyId, endpoint: "https://push.test/b", p256dh: "k2", auth: "a2", createdAt: min(-2) },
   ]);
   await queued(["push"]);
   const push = fake((m) =>
@@ -465,4 +465,34 @@ test("push: envia a cada inscrição ativa e desativa a que sumiu (404/410)", as
   expect(d.status).toBe("enviado");
   const subs = await db.select().from(pushSubscriptions);
   expect(Object.fromEntries(subs.map((s) => [s.endpoint, s.active]))).toEqual({ "https://push.test/a": true, "https://push.test/b": false });
+});
+
+test("push: renova a trava antes de cada inscrição; perdida a trava, as outras não recebem", async () => {
+  const [c] = await companiesWith(1, ["push"]);
+  await db.insert(pushSubscriptions).values(
+    [1, 2, 3].map((i) => ({ companyId: c.companyId, endpoint: `https://push.test/${i}`, p256dh: `k${i}`, auth: `a${i}`, createdAt: min(-i) })),
+  );
+  await queued(["push"]);
+  const push = fake(async () => {
+    // Depois do primeiro envio, outra execução assume a entrega.
+    if (push.calls.length === 1) await db.update(deliveries).set({ lockedUntil: new Date(Date.now() + 10 * 60_000) });
+    return { ok: true };
+  });
+  await runDeliveryWorker(db, { channels: { push: push.sender }, now: T0, appUrl: APP });
+  expect(push.calls).toHaveLength(1);
+  expect(JSON.parse(push.calls[0].to).endpoint).toBe("https://push.test/1");
+  // O que saiu fica registrado.
+  expect((await rows())[0]).toMatchObject({ status: "enviado", lockedUntil: null });
+});
+
+test("push: no máximo 10 inscrições por entrega, as mais recentes", async () => {
+  const [c] = await companiesWith(1, ["push"]);
+  await db.insert(pushSubscriptions).values(
+    Array.from({ length: 12 }, (_, i) => ({ companyId: c.companyId, endpoint: `https://push.test/${i}`, p256dh: "k", auth: "a", createdAt: min(-i) })),
+  );
+  await queued(["push"]);
+  const push = fake();
+  await runDeliveryWorker(db, { channels: { push: push.sender }, now: T0, appUrl: APP });
+  expect(push.calls).toHaveLength(10);
+  expect(push.calls.map((m) => JSON.parse(m.to).endpoint)).toEqual(Array.from({ length: 10 }, (_, i) => `https://push.test/${i}`));
 });
