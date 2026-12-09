@@ -18,7 +18,10 @@ test("argumento com figura: inclui, edita sem perder a figura e imprime", async 
   await novo.getByRole("button", { name: "Alta", exact: true }).click();
   await novo.getByLabel("Título do argumento").fill("Vendas em queda");
   await novo.getByLabel("Texto", { exact: true }).fill("As vendas caem quando a jornada muda.");
+  await expect(novo.getByText("Escolher imagem")).toBeVisible();
+  await expect(novo.getByText("Nenhuma imagem escolhida")).toBeVisible();
   await novo.getByLabel("Figura (opcional)").setInputFiles("tests/fixtures/grafico.png");
+  await expect(novo.getByText("grafico.png")).toBeVisible();
   await novo.getByLabel("Legenda").fill("Evolução das vendas");
   await novo.getByText("Antes do texto").click();
   await expect(novo.getByRole("radio", { name: "Antes do texto" })).toBeChecked();
@@ -29,6 +32,7 @@ test("argumento com figura: inclui, edita sem perder a figura e imprime", async 
   const img = lista.getByRole("img", { name: "Evolução das vendas" });
   await expect(img).toBeVisible();
   await expect(lista.getByText("Figura 1 — Evolução das vendas")).toBeVisible();
+  await img.scrollIntoViewIfNeeded();
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   const src = (await img.getAttribute("src"))!;
 

@@ -98,6 +98,7 @@ export function ArgumentForm({
 function FigureFields({ saved, errors }: { saved: NoteFigureRef | null; errors: Record<string, string> }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [tooBig, setTooBig] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
   const [position, setPosition] = useState<FigurePosition>(saved?.position ?? "depois");
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -119,11 +120,19 @@ function FigureFields({ saved, errors }: { saved: NoteFigureRef | null; errors: 
             const big = !!file && file.size > MAX_FIGURE_BYTES;
             setTooBig(big);
             if (big) e.currentTarget.value = "";
+            setFileName(file && !big ? file.name : null);
             setPreview(file && !big ? URL.createObjectURL(file) : null);
             if (file && !big) setRemove(false);
           }}
-          className="block w-full text-sm text-ink-soft file:mr-3 file:min-h-10 file:rounded-control file:border file:border-line file:bg-surface file:px-3 file:text-sm file:font-medium file:text-ink hover:file:border-brand"
+          className="peer sr-only"
         />
+        {/* Botão próprio: o do navegador muda de idioma conforme a máquina ("Choose File"). */}
+        <span className="flex min-w-0 items-center gap-3 peer-focus-visible:[&>span:first-child]:ring-2 peer-focus-visible:[&>span:first-child]:ring-brand">
+          <span className="flex min-h-10 shrink-0 cursor-pointer items-center rounded-control border border-line bg-surface px-3 text-sm font-medium text-ink hover:border-brand">
+            Escolher imagem
+          </span>
+          <span className="truncate text-sm text-ink-soft">{fileName ?? (saved && !remove ? "Figura salva" : "Nenhuma imagem escolhida")}</span>
+        </span>
       </Field>
       {shown && (
         // eslint-disable-next-line @next/next/no-img-element -- prévia local ou rota autenticada
