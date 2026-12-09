@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { IconBell, IconCheckbox, IconChecklist, IconFileText, IconMapPin, IconMessageCircle, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute, IconSend, IconSpeakerphone } from "@tabler/icons-react";
+import { IconBell, IconCheckbox, IconChecklist, IconFileText, IconMapPin, IconMessageCircle, IconMessages, IconPencil, IconPencilPlus, IconPlus, IconPrinter, IconRefresh, IconRoute, IconSend, IconSpeakerphone, IconTargetArrow } from "@tabler/icons-react";
 import { getTimeline } from "@/lib/data/timeline";
 import { Timeline } from "@/components/timeline";
 import { isManual, originLabel } from "@/lib/manual";
@@ -9,11 +9,14 @@ import { requireUser } from "@/lib/auth/guard";
 import { getBill, listTeam } from "@/lib/data/bills";
 import { listContactsForBill } from "@/lib/data/contacts";
 import { listVotingsForBill } from "@/lib/data/votes";
+import { voteRequestSuggestions } from "@/lib/data/requests";
+import { ConfirmResultButton } from "@/components/request-result";
+import { REQUEST_KIND_LABEL } from "@/lib/requests/kinds";
 import { POSITIONS, POSITION_LABEL, type Position } from "@/lib/votes/position";
 import { VotingList } from "@/components/voting-list";
 import { isUuid } from "@/lib/ids";
 import Link from "next/link";
-import { billLabel, formatDateTime, summaryText } from "@/lib/labels";
+import { billLabel, formatDate, formatDateTime, summaryText } from "@/lib/labels";
 import { ContactList } from "@/components/contact-list";
 import { ButtonLink } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
@@ -31,6 +34,8 @@ import { billMobilization } from "@/lib/data/mobilization/dispatches";
 
 export const metadata = { title: "Projeto" };
 
+const VOTE_WORD = { sim: "Sim", nao: "Não" } as const;
+
 export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string; votacao?: string; manual?: string; tramitacao?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
@@ -45,12 +50,13 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const note = await getNoteState(db, user, id);
   const timeline = await getTimeline(db, user, id, { votings: votingList });
   const today = todayInSaoPaulo();
-  const [taskList, conversa, colleagues, myReminders, mobilization] = await Promise.all([
+  const [taskList, conversa, colleagues, myReminders, mobilization, suggestions] = await Promise.all([
     listTasksForBill(db, user, id, today),
     listComments(db, user, id),
     activeColleagues(db),
     listMyRemindersForBill(db, user, id, today),
     billMobilization(db, id),
+    voteRequestSuggestions(db, user, id),
   ]);
   const openTasks = taskList.filter((t) => t.status !== "done");
   const position = bill.position as Position;
@@ -340,6 +346,34 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           }
         />
       </Panel>
+
+      {suggestions.length > 0 && (
+        <Panel
+          id="pedidos-de-voto"
+          title="Pedidos de voto aguardando resposta"
+          description="O voto registrado sugere o resultado. Quem registrou o pedido confirma."
+          icon={<IconTargetArrow stroke={1.75} />}
+          flush
+        >
+          <ul className="divide-y divide-line">
+            {suggestions.map((s) => (
+              <li key={s.partyId} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+                <span className="min-w-0 flex-1 text-[15px] text-ink">
+                  <Link href={`/parlamentares/${s.legislatorId}`} className="font-semibold hover:text-brand hover:underline">
+                    {s.personName}
+                  </Link>{" "}
+                  votou {VOTE_WORD[s.vote]} (orientação {VOTE_WORD[s.orientation]}) em {formatDate(s.votedOn)}
+                  <span className="block text-[13px] text-ink-faint">
+                    {REQUEST_KIND_LABEL[s.kind]}, pedido em {formatDate(s.contactDate)}
+                    {s.authorId !== user.id && ` · pedido de ${s.authorName}`}
+                  </span>
+                </span>
+                {s.authorId === user.id && <ConfirmResultButton partyId={s.partyId} result={s.suggestion} />}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel
         id="votacoes"

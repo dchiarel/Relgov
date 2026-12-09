@@ -1,6 +1,6 @@
-import { and, asc, between, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { bills, cmsActions, contactBills, contactParties, contacts, legislators, stakeholders, users } from "@/db/schema";
+import { bills, cmsActions, contactBills, contactParties, contacts, legislators, stakeholders, users, votes, votings } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import type { House } from "@/lib/sources/types";
 import { fold } from "@/lib/import/cms/projects";
@@ -221,4 +221,69 @@ export async function listAwaitingRequests(db: Db, _user: User, opts: { limit?: 
     authorId: r.authorId,
     authorName: r.authorName,
   }));
+}
+
+export type VoteSuggestion = {
+  partyId: string;
+  contactId: string;
+  contactDate: string;
+  personName: string;
+  legislatorId: string;
+  kind: RequestKind;
+  authorId: string;
+  authorName: string;
+  suggestion: "atendeu" | "nao_atendeu";
+  votingId: string;
+  votedOn: string;
+  vote: "sim" | "nao";
+  orientation: "sim" | "nao";
+};
+
+/**
+ * Pedidos de voto aguardando resposta neste projeto que já têm votação registrada: o voto do
+ * parlamentar (Sim ou Não) na votação mais recente desde o pedido, com orientação Sim ou Não,
+ * sugere o resultado. Abstenção, ausência, orientação liberada e votos de antes do pedido não sugerem nada.
+ */
+export async function voteRequestSuggestions(db: Db, _user: User, billId: string): Promise<VoteSuggestion[]> {
+  const open = await db
+    .select({
+      partyId: contactParties.id,
+      contactId: contacts.id,
+      contactDate: contacts.contactDate,
+      legislatorId: contactParties.legislatorId,
+      personName: legislators.name,
+      kind: contacts.requestKind,
+      authorId: contacts.authorId,
+      authorName: users.name,
+    })
+    .from(contactParties)
+    .innerJoin(contacts, eq(contacts.id, contactParties.contactId))
+    .innerJoin(contactBills, and(eq(contactBills.contactId, contacts.id), eq(contactBills.billId, billId)))
+    .innerJoin(legislators, eq(legislators.id, contactParties.legislatorId))
+    .innerJoin(users, eq(users.id, contacts.authorId))
+    .where(and(inArray(contacts.requestKind, ["voto_comissao", "voto_plenario"]), eq(contactParties.requestResult, "aguardando")))
+    .orderBy(asc(contacts.contactDate), asc(contactParties.id));
+  const out: VoteSuggestion[] = [];
+  for (const p of open) {
+    const [v] = await db
+      .select({ votingId: votings.id, votedOn: votings.votedOn, orientation: votings.orientation, vote: votes.vote })
+      .from(votes)
+      .innerJoin(votings, eq(votings.id, votes.votingId))
+      .where(
+        and(
+          eq(votings.billId, billId),
+          eq(votes.legislatorId, p.legislatorId!),
+          gte(votings.votedOn, p.contactDate),
+          inArray(votings.orientation, ["sim", "nao"]),
+          inArray(votes.vote, ["sim", "nao"]),
+        ),
+      )
+      .orderBy(desc(votings.votedOn), desc(votings.createdAt))
+      .limit(1);
+    if (!v) continue;
+    const vote = v.vote as "sim" | "nao";
+    const orientation = v.orientation as "sim" | "nao";
+    out.push({ ...p, legislatorId: p.legislatorId!, kind: p.kind as RequestKind, votingId: v.votingId, votedOn: v.votedOn, vote, orientation, suggestion: vote === orientation ? "atendeu" : "nao_atendeu" });
+  }
+  return out;
 }

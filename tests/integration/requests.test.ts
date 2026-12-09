@@ -1,11 +1,11 @@
 import { beforeEach, expect, test } from "vitest";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
-import { bills, cmsActions, legislators, stakeholders, users } from "@/db/schema";
+import { bills, cmsActions, legislators, stakeholders, users, votes, votings } from "@/db/schema";
 import type { User } from "@/lib/auth/types";
 import { saveContact, setRequestResult } from "@/lib/data/contacts";
 import type { ContactInput } from "@/lib/contacts/validate";
-import { linkCmsRequests, listAwaitingRequests, personRequestTally, requestStats } from "@/lib/data/requests";
+import { linkCmsRequests, listAwaitingRequests, personRequestTally, requestStats, voteRequestSuggestions } from "@/lib/data/requests";
 import { eq } from "drizzle-orm";
 
 const TODAY = "2026-12-09";
@@ -130,4 +130,43 @@ test("CMS sem parlamentar ligado entra no filtro de Casa pela casa da ação", a
   // Ações sem contagem não são pedidos.
   await db.update(cmsActions).set({ yes: 0, no: 0, pending: 0 }).where(eq(cmsActions.yes, 5));
   expect((await requestStats(db, ana, PERIOD)).total).toEqual({ yes: 2, no: 1, pending: 0 });
+});
+
+/** Votação do projeto com o voto do Frederico. */
+async function votacao(votedOn: string, orientation: string, vote: string) {
+  const [v] = await db.insert(votings).values({ billId: bill, votedOn, body: "CCJ", orientation, result: "aprovado" }).returning();
+  await db.insert(votes).values({ votingId: v.id, legislatorId: fred, vote });
+  return v.id;
+}
+
+test("sugestão: voto igual à orientação atendeu, contrário não atendeu, vale a mais recente", async () => {
+  await pedido("voto_comissao", [{ legislatorId: fred, viaAide: false }], "2026-06-01");
+  await votacao("2026-06-10", "sim", "nao");
+  const last = await votacao("2026-06-20", "sim", "sim");
+  const [s] = await voteRequestSuggestions(db, ana, bill);
+  expect(s).toMatchObject({ suggestion: "atendeu", votingId: last, votedOn: "2026-06-20", vote: "sim", orientation: "sim", personName: "Frederico Antunes", kind: "voto_comissao", authorName: "Ana" });
+});
+
+test("sugestão: voto contrário à orientação não atendeu", async () => {
+  await pedido("voto_plenario", [{ legislatorId: fred, viaAide: false }], "2026-06-01");
+  await votacao("2026-06-10", "nao", "sim");
+  expect((await voteRequestSuggestions(db, ana, bill)).map((s) => s.suggestion)).toEqual(["nao_atendeu"]);
+});
+
+test.each([
+  ["voto antes do pedido", "2026-05-30", "sim", "sim"],
+  ["abstenção", "2026-06-10", "sim", "abstencao"],
+  ["ausente", "2026-06-10", "sim", "ausente"],
+  ["orientação liberado", "2026-06-10", "liberado", "sim"],
+])("sem sugestão: %s", async (_name, date, orientation, vote) => {
+  await pedido("voto_comissao", [{ legislatorId: fred, viaAide: false }], "2026-06-01");
+  await votacao(date, orientation, vote);
+  expect(await voteRequestSuggestions(db, ana, bill)).toEqual([]);
+});
+
+test("sem sugestão para pedido já respondido ou que não é de voto", async () => {
+  await pedido("voto_comissao", [{ legislatorId: fred, viaAide: false, result: "nao_atendeu" }], "2026-06-01");
+  await pedido("vista", [{ legislatorId: fred, viaAide: false }], "2026-06-01");
+  await votacao("2026-06-10", "sim", "sim");
+  expect(await voteRequestSuggestions(db, ana, bill)).toEqual([]);
 });

@@ -8,6 +8,19 @@ export function RequestResultBadge({ result }: { result: RequestResult }) {
   return <Badge tone={TONE[result]}>{REQUEST_RESULT_LABEL[result]}</Badge>;
 }
 
+/** Um botão que grava o resultado sugerido (ex.: pela votação). */
+export function ConfirmResultButton({ partyId, result }: { partyId: string; result: RequestResult }) {
+  return (
+    <form action={setRequestResultAction}>
+      <input type="hidden" name="partyId" value={partyId} />
+      <input type="hidden" name="result" value={result} />
+      <button type="submit" className="min-h-9 rounded-control border border-brand bg-brand-soft px-3 text-[13px] font-semibold text-brand hover:bg-brand hover:text-white">
+        Confirmar: {REQUEST_RESULT_LABEL[result]}
+      </button>
+    </form>
+  );
+}
+
 /** Botões para mudar o resultado do pedido de uma pessoa, sem abrir a edição. Só para o autor do registro. */
 export function RequestResultButtons({ partyId, result, compact = false }: { partyId: string; result: RequestResult; compact?: boolean }) {
   const options: { value: RequestResult; label: string }[] =
