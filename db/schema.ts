@@ -495,3 +495,287 @@ export const cmsActions = pgTable(
   },
   (t) => [index('cms_actions_bill').on(t.billId)],
 )
+
+// ---------------------------------------------------------------------------------------------
+// Mobilização: empresas (Representa+ e WhatsApp), consentimentos, interesses, modelos, disparos,
+// envios e conversas do robô de WhatsApp.
+// ---------------------------------------------------------------------------------------------
+
+/** Empresa a mobilizar. CNPJ só com os 14 dígitos. */
+export const companies = pgTable(
+  'companies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    cnpj: text('cnpj').notNull().unique(),
+    legalName: text('legal_name').notNull(),
+    tradeName: text('trade_name'),
+    city: text('city'),
+    uf: text('uf'),
+    cnae: text('cnae'),
+    status: text('status').notNull().default('nao_confirmado'),
+    origin: text('origin').notNull(),
+    // Código da empresa no Representa+ (quando veio de lá).
+    representaId: text('representa_id').unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    // Houve mudança aqui que ainda não voltou para o Representa+.
+    pendingRepresentaSync: boolean('pending_representa_sync').notNull().default(false),
+  },
+  (t) => [
+    check('companies_cnpj_check', sql`${t.cnpj} ~ '^[0-9]{14}$'`),
+    check('companies_status_check', sql`${t.status} in ('nao_confirmado','em_conferencia','confirmado','descadastrado')`),
+    check('companies_origin_check', sql`${t.origin} in ('representa','whatsapp','manual','demonstracao')`),
+  ],
+)
+
+/** Pessoa de contato de uma empresa. Telefone em E.164 sem o "+". */
+export const companyPeople = pgTable(
+  'company_people',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    role: text('role'),
+    email: text('email'),
+    phone: text('phone'),
+    origin: text('origin').notNull(),
+    representaUserId: text('representa_user_id').unique(),
+    invalidEmail: boolean('invalid_email').notNull().default(false),
+    invalidPhone: boolean('invalid_phone').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('company_people_origin_check', sql`${t.origin} in ('representa','whatsapp','manual','demonstracao')`),
+    index('company_people_company').on(t.companyId),
+  ],
+)
+
+/** Histórico de consentimentos: vale o registro mais recente por (pessoa, canal). */
+export const consents = pgTable(
+  'consents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => companyPeople.id, { onDelete: 'cascade' }),
+    channel: text('channel').notNull(),
+    granted: boolean('granted').notNull(),
+    source: text('source').notNull(),
+    textVersion: text('text_version').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('consents_channel_check', sql`${t.channel} in ('whatsapp','email','push')`),
+    check('consents_source_check', sql`${t.source} in ('robo','representa','manual','descadastro')`),
+    index('consents_person_channel_at').on(t.personId, t.channel, t.at.desc()),
+  ],
+)
+
+/** Textos de consentimento, por versão. */
+export const consentTexts = pgTable('consent_texts', {
+  version: text('version').primaryKey(),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Temas de interesse das empresas. */
+export const topics = pgTable('topics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  active: boolean('active').notNull().default(true),
+})
+
+export const companyTopics = pgTable(
+  'company_topics',
+  {
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    topicId: uuid('topic_id')
+      .notNull()
+      .references(() => topics.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.topicId] })],
+)
+
+/** Situação atual do interesse da empresa em um projeto. */
+export const billInterests = pgTable(
+  'bill_interests',
+  {
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id, { onDelete: 'cascade' }),
+    following: boolean('following').notNull().default(false),
+    stance: text('stance'),
+    relevance: smallint('relevance'),
+    source: text('source').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.companyId, t.billId] }),
+    check('bill_interests_stance_check', sql`${t.stance} is null or ${t.stance} in ('apoia','nao_apoia')`),
+    check('bill_interests_relevance_check', sql`${t.relevance} is null or ${t.relevance} between 1 and 5`),
+    index('bill_interests_bill').on(t.billId),
+  ],
+)
+
+/** Histórico de cada mudança de interesse. */
+export const billInterestEvents = pgTable(
+  'bill_interest_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => bills.id, { onDelete: 'cascade' }),
+    following: boolean('following').notNull(),
+    stance: text('stance'),
+    relevance: smallint('relevance'),
+    source: text('source').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('bill_interest_events_stance_check', sql`${t.stance} is null or ${t.stance} in ('apoia','nao_apoia')`),
+    check('bill_interest_events_relevance_check', sql`${t.relevance} is null or ${t.relevance} between 1 and 5`),
+    index('bill_interest_events_company_bill').on(t.companyId, t.billId, t.at),
+  ],
+)
+
+/** Inscrições de notificação push (navegador). */
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  companyId: uuid('company_id').references(() => companies.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Modelos de mensagem: texto livre ou modelo do WhatsApp (aprovado pela Meta). */
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    channels: text('channels').array().notNull(),
+    subject: text('subject'),
+    body: text('body').notNull(),
+    waName: text('wa_name'),
+    waLanguage: text('wa_language'),
+    waStatus: text('wa_status'),
+    // Campos que preenchem {{1}}, {{2}}... na ordem.
+    waParams: jsonb('wa_params').$type<string[]>(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (t) => [
+    check('message_templates_kind_check', sql`${t.kind} in ('livre','whatsapp')`),
+    check('message_templates_wa_status_check', sql`${t.waStatus} is null or ${t.waStatus} in ('aprovado','em_analise','recusado')`),
+  ],
+)
+
+/** Disparo às empresas. `audience` guarda o AudienceFilter; `counts`, os números por canal na confirmação. */
+export const dispatches = pgTable(
+  'dispatches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    templateId: uuid('template_id').references(() => messageTemplates.id, { onDelete: 'set null' }),
+    channels: text('channels').array().notNull(),
+    audience: jsonb('audience').notNull(),
+    subject: text('subject'),
+    body: text('body').notNull(),
+    status: text('status').notNull().default('rascunho'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    sentBy: uuid('sent_by').references(() => users.id),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    counts: jsonb('counts').notNull().default(sql`'{}'::jsonb`),
+  },
+  (t) => [
+    check('dispatches_status_check', sql`${t.status} in ('rascunho','na_fila','enviando','concluido','cancelado')`),
+    index('dispatches_bill').on(t.billId),
+  ],
+)
+
+/** Um envio: uma pessoa, um canal, um disparo. É também a fila de envio. */
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dispatchId: uuid('dispatch_id')
+      .notNull()
+      .references(() => dispatches.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => companyPeople.id, { onDelete: 'cascade' }),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    channel: text('channel').notNull(),
+    // Identifica o envio no link de clique e no de descadastro.
+    token: text('token').notNull().unique(),
+    status: text('status').notNull().default('na_fila'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    // Id da Meta (WhatsApp) ou Message-ID (e-mail).
+    providerId: text('provider_id'),
+    error: text('error'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    clickedAt: timestamp('clicked_at', { withTimezone: true }),
+    unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('deliveries_dispatch_person_channel').on(t.dispatchId, t.personId, t.channel),
+    check('deliveries_channel_check', sql`${t.channel} in ('whatsapp','email','push')`),
+    check('deliveries_status_check', sql`${t.status} in ('na_fila','enviado','entregue','lido','falhou','cancelado')`),
+    index('deliveries_status_next').on(t.status, t.nextAttemptAt),
+    index('deliveries_provider').on(t.providerId),
+  ],
+)
+
+/** Estado da conversa com o robô de WhatsApp, por telefone. */
+export const waConversations = pgTable('wa_conversations', {
+  phone: text('phone').primaryKey(),
+  step: text('step').notNull(),
+  data: jsonb('data').notNull().default(sql`'{}'::jsonb`),
+  // Fim da janela de 24 h em que se pode responder com texto livre.
+  windowUntil: timestamp('window_until', { withTimezone: true }).notNull(),
+  failedTries: integer('failed_tries').notNull().default(0),
+  needsHuman: boolean('needs_human').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const waMessages = pgTable(
+  'wa_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    phone: text('phone').notNull(),
+    direction: text('direction').notNull(),
+    waMessageId: text('wa_message_id').unique(),
+    body: text('body').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('wa_messages_direction_check', sql`${t.direction} in ('in','out')`),
+    index('wa_messages_phone_at').on(t.phone, t.at),
+  ],
+)
