@@ -8,7 +8,17 @@ import { bills, dispatches } from "@/db/schema";
 import { requireUser } from "@/lib/auth/guard";
 import { isUuid } from "@/lib/ids";
 import { countAudience, type Channel } from "@/lib/data/mobilization/audience";
-import { MAX_BODY, MAX_SUBJECT, cancelDispatch, confirmDispatch, saveDraft, sendTest, validateDispatch } from "@/lib/data/mobilization/dispatches";
+import {
+  DispatchError,
+  MAX_BODY,
+  MAX_SUBJECT,
+  cancelDispatch,
+  confirmDispatch,
+  dispatchFingerprint,
+  saveDraft,
+  sendTest,
+  validateDispatch,
+} from "@/lib/data/mobilization/dispatches";
 import { dispatchPreviewContext, listTemplates } from "@/lib/data/mobilization/templates";
 import { channelStatus, channelsFromEnv } from "@/lib/mobilization/channels";
 import type { RenderContext } from "@/lib/mobilization/text";
@@ -42,7 +52,15 @@ export type DispatchInput = {
   subject: string;
   body: string;
 };
-export type Intent = "salvar" | "teste" | "revisar";
+const INTENTS = ["salvar", "teste", "revisar"] as const;
+export type Intent = (typeof INTENTS)[number];
+
+/** Só mensagens que nós escrevemos chegam à tela; o resto vira texto genérico e vai para o log. */
+function shown(e: unknown, fallback: string): string[] {
+  if (e instanceof DispatchError) return e.messages;
+  console.error("Mobilização:", fallback, e);
+  return [fallback];
+}
 export type DispatchFormResult = { id?: string; errors: string[]; notice?: string };
 
 /** Confere e grava o rascunho; devolve o id ou os erros. */
@@ -84,13 +102,14 @@ async function save(input: DispatchInput): Promise<{ id: string } | { errors: st
     });
     return { id: saved };
   } catch (e) {
-    return { errors: [e instanceof Error ? e.message : "Não foi possível salvar o rascunho."] };
+    return { errors: shown(e, "Não foi possível salvar o rascunho. Tente de novo.") };
   }
 }
 
 /** Os três botões do formulário: salvar rascunho, enviar teste para mim e revisar antes de enviar. */
 export async function dispatchFormAction(input: DispatchInput, intent: Intent): Promise<DispatchFormResult> {
   const user = await requireUser();
+  if (!(INTENTS as readonly string[]).includes(intent)) return { errors: ["Ação inválida."] };
   const saved = await save(input);
   if ("errors" in saved) return { errors: saved.errors };
   const { id } = saved;
@@ -135,6 +154,7 @@ export type ConfirmState = { errors: string[] } | null;
 export async function confirmDispatchAction(_prev: ConfirmState, fd: FormData): Promise<ConfirmState> {
   const user = await requireUser();
   const id = String(fd.get("id") ?? "");
+  const fingerprint = String(fd.get("revisado") ?? "");
   if (!isUuid(id)) return { errors: ["Disparo não encontrado."] };
   const db = getDb();
   const [d] = await db.select().from(dispatches).where(eq(dispatches.id, id));
@@ -143,10 +163,14 @@ export async function confirmDispatchAction(_prev: ConfirmState, fd: FormData): 
   const templates = await listTemplates(db, { includeArchived: true });
   const errors = validateDispatch({ channels: d.channels as Channel[], subject: d.subject, body: d.body, templateId: d.templateId }, templates, channelStatus());
   if (errors.length) return { errors };
+  if (dispatchFingerprint(d) !== fingerprint) return { errors: ["O rascunho mudou depois da revisão; confira de novo."] };
   try {
-    await confirmDispatch(db, user, id, new Date());
+    // A conferência se repete dentro da transação, sobre a linha travada.
+    await confirmDispatch(db, user, id, new Date(), { fingerprint, status: channelStatus() });
   } catch (e) {
-    return { errors: [e instanceof Error ? e.message : "Não foi possível enviar."] };
+    // Outro clique já enviou: mostra o relatório em vez de um erro.
+    if (e instanceof DispatchError && e.code === "nao_rascunho") redirect(`/mobilizacao/disparos/${id}`);
+    return { errors: shown(e, "Não foi possível enviar agora. Tente de novo.") };
   }
   revalidatePath("/mobilizacao");
   revalidatePath("/mobilizacao/disparos");
@@ -161,8 +185,12 @@ export async function cancelDispatchAction(fd: FormData) {
   let feito = "cancelado";
   try {
     await cancelDispatch(getDb(), id, new Date());
-  } catch {
-    feito = "nao-cancelado";
+  } catch (e) {
+    if (e instanceof DispatchError) feito = "nao-cancelado";
+    else {
+      console.error("Mobilização: falha ao cancelar o disparo.", e);
+      feito = "erro";
+    }
   }
   revalidatePath("/mobilizacao/disparos");
   redirect(`/mobilizacao/disparos/${id}?feito=${feito}`);

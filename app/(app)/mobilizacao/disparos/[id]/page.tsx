@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth/guard";
 import { isUuid } from "@/lib/ids";
 import { billLabel } from "@/lib/labels";
 import { countAudience, type AudienceFilter, type Channel } from "@/lib/data/mobilization/audience";
-import { getDispatchReport, validateDispatch, type ChannelReport } from "@/lib/data/mobilization/dispatches";
+import { dispatchFingerprint, getDispatchReport, validateDispatch, type ChannelReport } from "@/lib/data/mobilization/dispatches";
 import { dispatchPreviewContext, listTemplates } from "@/lib/data/mobilization/templates";
 import { listTopics } from "@/lib/data/mobilization/companies";
 import { channelStatus } from "@/lib/mobilization/channels";
@@ -29,6 +29,7 @@ const DONE: Record<string, { tone: "ok" | "warn"; text: string }> = {
   enviado: { tone: "ok", text: "Disparo confirmado. As mensagens saem pela fila nos próximos minutos." },
   cancelado: { tone: "ok", text: "Envios pendentes cancelados. O que já tinha saído continua registrado." },
   "nao-cancelado": { tone: "warn", text: "Este disparo não pode mais ser cancelado." },
+  erro: { tone: "warn", text: "Não foi possível cancelar agora. Tente de novo." },
 };
 const n = (x: number) => x.toLocaleString("pt-BR");
 
@@ -130,7 +131,7 @@ export default async function DisparoPage({ params, searchParams }: { params: Pr
           </div>
         </Panel>
 
-        <ConfirmDispatch id={d.id} blocked={errors.length > 0 || count.companies === 0} />
+        <ConfirmDispatch id={d.id} fingerprint={dispatchFingerprint(d)} blocked={errors.length > 0 || count.companies === 0} />
       </div>
     );
   }

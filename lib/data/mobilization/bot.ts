@@ -202,13 +202,13 @@ export type ReplyDeps = {
   send: (to: string, body: string) => Promise<SendResult>;
   now: () => Date;
 };
-export type ReplyResult = { ok: true } | { ok: false; reason: "janela_fechada" | "falha" | "vazia" };
+export type ReplyResult = { ok: true } | { ok: false; reason: "janela_fechada" | "falha" | "vazia" | "nao_aguarda" };
 
 /** Tamanho máximo da resposta da equipe (o WhatsApp aceita 4096 caracteres de texto). */
 export const MAX_REPLY = 4000;
 
 /**
- * Resposta da equipe a uma conversa, em texto livre. Só sai com a janela de 24 h aberta
+ * Resposta da equipe a uma conversa que aguarda a equipe, em texto livre. Só sai com a janela de 24 h aberta
  * (a Meta não aceita texto livre fora dela). Falha do envio volta como "falha", sem o texto da Meta.
  */
 export async function replyInWindow(
@@ -220,8 +220,13 @@ export async function replyInWindow(
 ): Promise<ReplyResult> {
   const body = text.replace(/\r\n/g, "\n").trim();
   if (!body || body.length > MAX_REPLY) return { ok: false, reason: "vazia" };
-  const [conv] = await db.select({ windowUntil: waConversations.windowUntil }).from(waConversations).where(eq(waConversations.phone, phone));
+  const [conv] = await db
+    .select({ windowUntil: waConversations.windowUntil, needsHuman: waConversations.needsHuman })
+    .from(waConversations)
+    .where(eq(waConversations.phone, phone));
   const now = deps.now();
+  // Só conversa que pediu a equipe: a equipe não fala por cima do robô.
+  if (conv && !conv.needsHuman) return { ok: false, reason: "nao_aguarda" };
   if (!conv || conv.windowUntil <= now) return { ok: false, reason: "janela_fechada" };
   let res: SendResult;
   try {

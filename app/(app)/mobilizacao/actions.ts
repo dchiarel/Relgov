@@ -13,6 +13,7 @@ const REASON: Record<string, string> = {
   janela_fechada: "A janela de 24 horas fechou; a empresa precisa escrever de novo.",
   falha: "A mensagem não saiu. Tente de novo em alguns minutos.",
   vazia: `Escreva a resposta (até ${MAX_REPLY} caracteres).`,
+  nao_aguarda: "Esta conversa não aguarda mais a equipe.",
 };
 
 /** Resposta da equipe pelo WhatsApp, em texto livre, só com a janela de 24 h aberta. */

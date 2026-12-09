@@ -7,11 +7,13 @@ import { Notice } from "@/components/ui/feedback";
 import { confirmDispatchAction } from "../actions";
 
 /** "Confirmar envio" (primário) e "Voltar"; os erros da última conferência aparecem aqui. */
-export function ConfirmDispatch({ id, blocked }: { id: string; blocked: boolean }) {
+export function ConfirmDispatch({ id, fingerprint, blocked }: { id: string; fingerprint: string; blocked: boolean }) {
   const [state, action, pending] = useActionState(confirmDispatchAction, null);
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="id" value={id} />
+      {/* O que foi revisto nesta tela: se o rascunho mudar antes do clique, nada sai. */}
+      <input type="hidden" name="revisado" value={fingerprint} />
       {state?.errors.length ? (
         <Notice tone="danger" title="O disparo não foi enviado">
           <ul className="list-disc pl-4">

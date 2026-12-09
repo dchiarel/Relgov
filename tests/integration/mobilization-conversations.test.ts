@@ -104,3 +104,11 @@ test("listWaitingConversations: só as que pedem a equipe, mais antiga primeiro,
     ["out", "m7"],
   ]);
 });
+
+test("replyInWindow só responde conversa que aguarda a equipe", async () => {
+  await conversation({ needsHuman: false });
+  const d = deps({ ok: true });
+  expect(await replyInWindow(db, PHONE, "Oi", ana, d)).toEqual({ ok: false, reason: "nao_aguarda" });
+  expect(d.send).not.toHaveBeenCalled();
+  expect(await out()).toHaveLength(0);
+});

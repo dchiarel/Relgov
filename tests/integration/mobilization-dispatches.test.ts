@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/tests/helpers/db";
 import type { Db } from "@/lib/db";
@@ -9,8 +9,10 @@ import { saveTemplate } from "@/lib/data/mobilization/templates";
 import type { ChannelSet, OutboundMessage } from "@/lib/mobilization/channels";
 import {
   billMobilization,
+  DispatchError,
   cancelDispatch,
   dispatchBills,
+  dispatchFingerprint,
   confirmDispatch,
   getDispatchReport,
   listDispatches,
@@ -230,4 +232,50 @@ test("listDispatches filtra por projeto e traz projeto, autor e quem enviou; dis
   expect(limited.pageSize).toBe(2);
 
   expect((await dispatchBills(db)).map((x) => x.number)).toEqual([1, 2]);
+});
+
+describe("confirmDispatch com o que foi revisado", () => {
+  const status = { ...READY };
+  const statusOf = async (id: string) => (await db.select().from(dispatches).where(eq(dispatches.id, id)))[0];
+
+  test("rascunho editado entre a revisão e a confirmação não sai e continua rascunho", async () => {
+    await company(0);
+    const id = await draft();
+    const reviewed = dispatchFingerprint(await statusOf(id));
+    await saveDraft(db, ana, { id, billId, channels: ["email"], audience: { onlyConfirmed: false }, subject: "Assunto", body: "Texto trocado" });
+    await expect(confirmDispatch(db, ana, id, new Date(), { fingerprint: reviewed, status })).rejects.toMatchObject({
+      code: "mudou",
+      message: "O rascunho mudou depois da revisão; confira de novo.",
+    });
+    expect((await statusOf(id)).status).toBe("rascunho");
+    expect(await db.select().from(deliveries)).toHaveLength(0);
+  });
+
+  test("linha travada inválida (canal sem configuração) não sai e continua rascunho", async () => {
+    await company(0);
+    const id = await draft();
+    const fp = dispatchFingerprint(await statusOf(id));
+    const err = await confirmDispatch(db, ana, id, new Date(), { fingerprint: fp, status: { ...READY, email: "aguardando configuração" } }).catch((e) => e);
+    expect(err).toBeInstanceOf(DispatchError);
+    expect(err.code).toBe("invalido");
+    expect(err.messages).toEqual(["O canal E-mail ainda não está configurado."]);
+    const row = await statusOf(id);
+    expect(row).toMatchObject({ status: "rascunho", sentAt: null, sentBy: null });
+    expect(await db.select().from(deliveries)).toHaveLength(0);
+  });
+
+  test("com a impressão digital certa e tudo válido, sai; a segunda vez dá nao_rascunho", async () => {
+    await company(0);
+    const id = await draft();
+    const fp = dispatchFingerprint(await statusOf(id));
+    expect(await confirmDispatch(db, ana, id, new Date(), { fingerprint: fp, status })).toEqual({ queued: 1 });
+    await expect(confirmDispatch(db, ana, id, new Date(), { fingerprint: fp, status })).rejects.toMatchObject({ code: "nao_rascunho" });
+  });
+
+  test("a impressão digital não depende da ordem das chaves nem dos canais", () => {
+    const base = { channels: ["email", "push"], audience: { onlyConfirmed: true, billId: "x" }, subject: "s", body: "b", templateId: null, billId: "x" };
+    expect(dispatchFingerprint(base)).toBe(dispatchFingerprint({ ...base, channels: ["push", "email"], audience: { billId: "x", onlyConfirmed: true } }));
+    expect(dispatchFingerprint(base)).not.toBe(dispatchFingerprint({ ...base, body: "c" }));
+    expect(dispatchFingerprint(base)).not.toBe(dispatchFingerprint({ ...base, audience: { onlyConfirmed: false, billId: "x" } }));
+  });
 });

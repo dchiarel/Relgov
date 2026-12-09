@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { alias } from "drizzle-orm/pg-core";
@@ -24,6 +24,52 @@ export const MAX_BODY = 4000;
 export const MAX_SUBJECT = 200;
 const PAGE_SIZE = 20;
 
+/** Erro esperado, com mensagem própria para a tela. Qualquer outro erro vira texto genérico. */
+export class DispatchError extends Error {
+  constructor(
+    public code: "nao_rascunho" | "nao_cancelavel" | "mudou" | "invalido" | "nao_encontrado",
+    message: string,
+    public messages: string[] = [message],
+  ) {
+    super(message);
+    this.name = "DispatchError";
+  }
+}
+
+/** JSON com as chaves em ordem, para o mesmo conteúdo dar sempre o mesmo texto. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/** Impressão digital do conteúdo revisado: canais, público, assunto, texto, modelo e projeto. */
+export function dispatchFingerprint(d: {
+  channels: string[];
+  audience: unknown;
+  subject: string | null;
+  body: string;
+  templateId: string | null;
+  billId: string | null;
+}): string {
+  const content = {
+    channels: [...d.channels].sort(),
+    audience: d.audience ?? null,
+    subject: d.subject ?? null,
+    body: d.body,
+    templateId: d.templateId ?? null,
+    billId: d.billId ?? null,
+  };
+  return createHash("sha256").update(stableJson(content)).digest("hex");
+}
+
 /** Cria ou atualiza um rascunho; devolve o id. Só rascunhos podem ser editados. */
 export async function saveDraft(db: Db, user: User, d: DraftInput): Promise<string> {
   const values = {
@@ -40,7 +86,7 @@ export async function saveDraft(db: Db, user: User, d: DraftInput): Promise<stri
       .set(values)
       .where(and(eq(dispatches.id, d.id), eq(dispatches.status, "rascunho")))
       .returning({ id: dispatches.id });
-    if (!row) throw new Error("Só é possível editar um disparo que ainda é rascunho.");
+    if (!row) throw new DispatchError("nao_rascunho", "Só é possível editar um disparo que ainda é rascunho.");
     return row.id;
   }
   const [row] = await db.insert(dispatches).values({ ...values, createdBy: user.id }).returning({ id: dispatches.id });
@@ -76,7 +122,13 @@ export function validateDispatch(
  * Confirma o disparo: rascunho -> na_fila e cria uma entrega por (pessoa, canal).
  * A troca de status é condicional, então duas confirmações ao mesmo tempo enfileiram uma só vez.
  */
-export async function confirmDispatch(db: Db, user: User, id: string, now: Date): Promise<{ queued: number }> {
+export async function confirmDispatch(
+  db: Db,
+  user: User,
+  id: string,
+  now: Date,
+  expected?: { fingerprint: string; status: Record<Channel, ChannelState> },
+): Promise<{ queued: number }> {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     const [claimed] = await t
@@ -84,7 +136,20 @@ export async function confirmDispatch(db: Db, user: User, id: string, now: Date)
       .set({ status: "na_fila", sentBy: user.id, sentAt: now })
       .where(and(eq(dispatches.id, id), eq(dispatches.status, "rascunho")))
       .returning();
-    if (!claimed) throw new Error("Este disparo já foi enviado.");
+    if (!claimed) throw new DispatchError("nao_rascunho", "Este disparo já foi enviado.");
+    if (expected) {
+      // O que sai tem de ser exatamente o que foi revisto, e ainda válido; senão a transação desfaz a troca de status.
+      if (dispatchFingerprint(claimed) !== expected.fingerprint) {
+        throw new DispatchError("mudou", "O rascunho mudou depois da revisão; confira de novo.");
+      }
+      const templates = await t.select().from(messageTemplates);
+      const errors = validateDispatch(
+        { channels: claimed.channels as Channel[], subject: claimed.subject, body: claimed.body, templateId: claimed.templateId },
+        templates,
+        expected.status,
+      );
+      if (errors.length) throw new DispatchError("invalido", errors.join(" "), errors);
+    }
 
     const channels = claimed.channels as Channel[];
     const filter = claimed.audience as AudienceFilter;
@@ -123,7 +188,7 @@ export async function cancelDispatch(db: Db, id: string, now: Date): Promise<voi
       .set({ status: "cancelado", cancelledAt: now })
       .where(and(eq(dispatches.id, id), sql`${dispatches.status} in ('rascunho','na_fila','enviando')`))
       .returning({ id: dispatches.id });
-    if (!row) throw new Error("Este disparo não pode mais ser cancelado.");
+    if (!row) throw new DispatchError("nao_cancelavel", "Este disparo não pode mais ser cancelado.");
     await t
       .update(deliveries)
       .set({ status: "cancelado", lockedUntil: null })
@@ -139,7 +204,7 @@ export async function sendTest(
   deps: { channels: ChannelSet },
 ): Promise<{ sent: Channel[]; skipped: Channel[] }> {
   const [d] = await db.select().from(dispatches).where(eq(dispatches.id, id));
-  if (!d) throw new Error("Disparo não encontrado.");
+  if (!d) throw new DispatchError("nao_encontrado", "Disparo não encontrado.");
   const ctx: RenderContext = {
     ...(d.billId ? await billContext(db, d.billId) : {}),
     empresa: "Empresa de teste",
