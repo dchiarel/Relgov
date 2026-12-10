@@ -39,6 +39,13 @@ npm run test:e2e  # ponta a ponta no Chrome, em tela de celular
 
 ## Acesso
 
+> **Acesso definitivo: conta Microsoft da empresa.** O RelGov vai entrar com a conta Microsoft
+> corporativa (Microsoft Entra ID, antigo Azure AD), o mesmo acesso seguro do CMS antigo. O
+> projeto está apenas aguardando a TI registrar o aplicativo no Azure da Fecomércio-RS para
+> fazer essa troca (o que a TI precisa entregar está em `deploy/setup.md`, "Acesso pela conta
+> Microsoft"). Até lá, vale o login provisório com e-mail e senha descrito abaixo, restrito
+> às pessoas cadastradas pelo administrador.
+
 Login com e-mail e senha. O primeiro administrador é criado com `--admin` no comando de
 migração, que mostra uma senha provisória. Os demais são cadastrados pelo próprio
 aplicativo, em Projetos → Administração → Acessos, também com senha provisória.

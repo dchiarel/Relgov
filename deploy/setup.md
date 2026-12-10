@@ -370,6 +370,23 @@ sudo -u relgov bash -c 'cd /opt/relgov && set -a; . /etc/relgov.env; set +a; npx
 Ele imprime quantas ações têm pedido e quantas foram ligadas a um parlamentar. Pode rodar de novo
 sem efeito colateral. Em desenvolvimento: `npm run cms:pedidos`.
 
+## Acesso pela conta Microsoft
+
+O acesso definitivo ao RelGov é a conta Microsoft da empresa (Microsoft Entra ID, antigo Azure AD),
+o mesmo acesso seguro do CMS antigo. O projeto está apenas aguardando o registro do aplicativo no
+Azure para fazer a troca. Enquanto isso, vale o login provisório com e-mail e senha, só para as
+pessoas cadastradas em Administração → Acessos.
+
+O que a TI precisa entregar, pelo canal seguro combinado com a equipe (nunca por e-mail):
+
+- Registro do aplicativo "RelGov" no Entra ID da Fecomércio-RS, só para contas da organização.
+- ID do locatário (tenant ID) e ID do aplicativo (client ID).
+- Segredo ou certificado do aplicativo, com a data de validade.
+- Endereço de retorno (redirect URI) no domínio do RelGov, que a equipe informa quando o local de
+  publicação estiver definido.
+- Quem pode entrar: o grupo do Entra ID da equipe de relações governamentais, ou a lista de
+  e-mails que o administrador já mantém no RelGov.
+
 ## Atualizações
 
 Como usuário `relgov`: `/opt/relgov/deploy/deploy.sh`.
