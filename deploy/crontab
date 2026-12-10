@@ -3,8 +3,11 @@
 CRON_TZ=America/Sao_Paulo
 SHELL=/bin/bash
 
-# Pauta das três Casas e avisos por e-mail: todo dia às 6h.
-0 6 * * * /opt/relgov/deploy/cron.sh agenda 900 >> /var/log/relgov/cron.log 2>&1
+# Pauta das três Casas e avisos por e-mail: às 8h, completa (também atualiza a tramitação, as
+# ementas pendentes, os lembretes e as sessões); às 12h e às 16h, só a pauta e os avisos, para pegar
+# o que a Câmara, o Senado e o Congresso publicam em cima da hora. O aviso só sai do que mudou.
+0 8 * * * /opt/relgov/deploy/cron.sh agenda 900 >> /var/log/relgov/cron.log 2>&1
+0 12,16 * * * /opt/relgov/deploy/cron.sh 'agenda?parte=pauta' 300 >> /var/log/relgov/cron.log 2>&1
 
 # Lista de parlamentares: toda segunda-feira às 5h.
 0 5 * * 1 /opt/relgov/deploy/cron.sh legislators 900 >> /var/log/relgov/cron.log 2>&1

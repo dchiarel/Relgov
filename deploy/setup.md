@@ -313,7 +313,12 @@ descartável, nunca no servidor de produção (`/etc/relgov.env` não deve ter `
   ```bash
   sudo -u relgov /opt/relgov/deploy/cron.sh legislators 900
   sudo -u relgov /opt/relgov/deploy/cron.sh agenda 900
+  sudo -u relgov /opt/relgov/deploy/cron.sh 'agenda?parte=pauta' 300   # só pauta e avisos (a das 12h e 16h)
   ```
+
+  A pauta é lida às 8h (rotina completa), ao meio-dia e às 16h (só pauta e avisos), porque a Câmara,
+  o Senado e o Congresso publicam pautas de comissão em cima da hora. Quem atualiza uma instalação
+  antiga precisa reinstalar o crontab (`crontab -u relgov /opt/relgov/deploy/crontab`).
 
 - Rode `deploy/backup.sh` e restaure a cópia num banco vazio, para provar que ela serve:
 

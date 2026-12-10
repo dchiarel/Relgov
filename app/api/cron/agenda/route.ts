@@ -10,6 +10,7 @@ import { generateDueReminders } from "@/lib/data/notifications";
 import { sendMail } from "@/lib/mail";
 import { sourceFor } from "@/lib/sources";
 import { deleteExpiredSessions } from "@/lib/auth/session";
+import { agendaRoutineParts } from "@/lib/agenda/routine";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 900;
@@ -24,7 +25,8 @@ const HISTORIES_PER_RUN = 400;
 const HISTORY_CONCURRENCY = 4;
 
 /**
- * Rotina diária: lê as pautas, grava o que mudou e envia os avisos.
+ * Rotina da pauta: lê as pautas, grava o que mudou e envia os avisos. Às 8h, completa (com a
+ * manutenção); às 12h e às 16h, com `?parte=pauta`, só a pauta e os avisos.
  * Chamada pelo crontab da VPS com `Authorization: Bearer $CRON_SECRET`.
  */
 export async function GET(request: Request) {
@@ -44,6 +46,7 @@ export async function GET(request: Request) {
       appUrl: process.env.APP_URL ?? "http://localhost:3000",
       failures: collected.failures,
     });
+    if (!agendaRoutineParts(new URL(request.url)).upkeep) return Response.json({ today, collected, notified });
     // Segunda-feira: lembrete das votações sem registro.
     const votesReminder = await remindUnrecordedVotes(db, { sendMail, today, appUrl: process.env.APP_URL ?? "http://localhost:3000" });
     const bills = await refreshPendingBills(db, (house) => sources[house], PENDING_BILLS_PER_RUN);

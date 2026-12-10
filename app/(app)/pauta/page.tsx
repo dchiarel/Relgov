@@ -54,7 +54,7 @@ export default async function AgendaPage() {
           items={items}
           empty={
             <EmptyState icon={<IconCalendarEvent stroke={1.75} />} title="Nenhum projeto acompanhado em pauta">
-              A rotina diária lê as pautas da Câmara, do Senado e do plenário da ALRS às 6h. Pautas de comissão da ALRS entram pelo lançamento manual.
+              A rotina diária lê as pautas da Câmara, do Senado e do plenário da ALRS às 8h, ao meio-dia e às 16h. Pautas de comissão da ALRS entram pelo lançamento manual.
             </EmptyState>
           }
         />

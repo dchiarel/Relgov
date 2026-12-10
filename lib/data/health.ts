@@ -4,7 +4,7 @@ import type { Db } from "@/lib/db";
 import { allowedEmails, collectorRuns, routineAlerts } from "@/db/schema";
 import type { Mail } from "@/lib/mail";
 
-/** A rotina roda todo dia às 6h; passou de 26 horas sem rodar, algo parou. */
+/** A rotina lê a pauta todo dia (8h, 12h e 16h); passou de 26 horas sem rodar, algo parou. */
 export const ROUTINE_STALE_HOURS = 26;
 
 export type Health = {
